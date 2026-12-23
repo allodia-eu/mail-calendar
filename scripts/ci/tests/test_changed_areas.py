@@ -200,6 +200,11 @@ class ChangedAreas(unittest.TestCase):
             if area != "rust":
                 self.assertRegex(result.stdout, rf"{area}\s+false")
 
+    def test_the_bench_builds_only_rust(self) -> None:
+        """No client links it, so the core's own arm must not claim it first."""
+        self.assertEqual(classify("crates/mailcal-bench/src/cells.rs"), {"rust"})
+        self.assertEqual(classify("crates/mailcal-app/src/lib.rs"), set(AREAS))
+
     def test_a_file_a_job_reads_builds_what_reads_it(self) -> None:
         """Paths whose directory builds nothing, or not enough, but which one job runs or reads."""
         for path, expected in (

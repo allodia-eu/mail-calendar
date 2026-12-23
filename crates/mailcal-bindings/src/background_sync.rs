@@ -12,7 +12,9 @@ use mailcal_app::{
     NewMailPreview as AppNewMailPreview,
 };
 
-use crate::{DeviceInfo, LogLevel, Logger, MailcalApp, MailcalError, Observer, boot};
+use crate::{
+    DeviceInfo, LogLevel, Logger, MailcalApp, MailcalError, Observer, account_registry::Offer, boot,
+};
 
 /// The floor for a background-sync budget (seconds): below this a pass can't meaningfully
 /// connect and sync, so a smaller host value is clamped up.
@@ -190,9 +192,13 @@ impl MailcalApp {
         let budget =
             Duration::from_secs(u64::from(budget_seconds).clamp(MIN_BUDGET_SECS, MAX_BUDGET_SECS));
         let app = Arc::clone(&self.app);
-        self.runtime
-            .block_on(|| async move { app.run_background_sync(budget).await })
-            .into()
+        let outcome = self
+            .runtime
+            .block_on(|| async move { app.run_background_sync(budget).await });
+        // The process may be suspended or ended from here on.
+        self.credential_store
+            .store_refused_within(Offer::NotDeclined, crate::credential_store::LONGEST_WAIT);
+        outcome.into()
     }
 }
 

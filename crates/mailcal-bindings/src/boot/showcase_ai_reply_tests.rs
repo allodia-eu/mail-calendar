@@ -149,6 +149,12 @@ fn a_file_signals_the_record_only_when_it_changes_the_card() {
 
     draft(&app);
     let script = eventually(|| record(&app).and_then(|record| record.editor_script));
+    // The draft is queued, made and over; the last is signalled after its text can be read.
+    let mut drafting = 0;
+    eventually(|| {
+        drafting += signalled(&rx);
+        (drafting >= 3).then_some(())
+    });
     report(script.serial, "draft", true);
     assert!(!attached(&app));
     signalled(&rx);

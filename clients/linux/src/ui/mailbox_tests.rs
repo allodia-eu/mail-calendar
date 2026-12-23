@@ -288,6 +288,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         a_control_spins_while_its_work_runs_and_tells_only_what_the_person_did();
     crate::ui::controls::tests::a_confirmation_closed_without_its_action_answers_no();
     crate::ui::controls::tests::a_switch_keeps_its_place_and_quick_work_draws_nothing_held();
+    crate::ui::launch::tests::a_failed_launch_says_why_and_retry_spins_while_it_runs();
     crate::ui::controls::form::tests::all();
     crate::ui::controls::time::tests::all();
     crate::ui::server_change::tests::the_question_holds_while_allow_runs_and_says_a_failure();
@@ -481,5 +482,6 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::setup_onboarding_tests::the_first_account_screen_offers_an_allodia_account(&window);
     crate::outside_request::tests::
         a_request_from_another_app_brings_the_window_forward_without_activating_the_app();
+    crate::closing::tests::a_signal_that_ends_the_app_makes_it_quit();
     crate::ui::gtk_test_display::assert_no_criticals();
 }

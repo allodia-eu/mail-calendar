@@ -8,7 +8,10 @@ use std::{
 
 use engine_api::AccountId;
 
-use crate::{MailcalApp, account_registry, reconnect, reconnect::Reconnected};
+use crate::{
+    MailcalApp, account_registry, reconnect,
+    reconnect::{Plans, Reconnected},
+};
 
 /// The ids being dialled again right now, each with whether a dial was asked for it meanwhile:
 /// the dial under way was planned from what the account was before that ask.
@@ -244,6 +247,8 @@ impl MailcalApp {
             return;
         }
         claim.ids.clone_from(&ids);
+        // Before the plans, so a sign-in replaced from here on is not judged by its old one's dial.
+        let seen = self.app.sign_ins_seen();
         // Snapshot each account's reconnection plan under the registry lock (so no lock is held
         // across the re-dial); an id whose registry entry is gone (removed meanwhile) drops out.
         // The catch-up sync after a successful reconnect resolves the account's own depth.
@@ -272,14 +277,14 @@ impl MailcalApp {
             Arc::clone(&self.registry),
             Arc::clone(&self.disconnected),
             Arc::clone(&self.redialling),
-            whole,
+            Plans { dials: whole, seen },
             self.device_zone.clone(),
         );
         let reconnect_uses = reconnect::reconnect_uses(
             Arc::clone(&self.app),
             Arc::clone(&self.registry),
             Arc::clone(&self.redialling),
-            uses,
+            Plans { dials: uses, seen },
             self.device_zone.clone(),
         );
         let app = self.rediscovery.app();

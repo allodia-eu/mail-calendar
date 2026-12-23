@@ -166,7 +166,7 @@ pub enum FolderAction {
     Delete,
 }
 
-/// Why a folder change did not happen.
+/// Why a folder change did not happen, or is not known to have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FolderProblem {
     /// The folder was changed, moved or removed elsewhere since this device last saw it, so
@@ -174,4 +174,7 @@ pub enum FolderProblem {
     ChangedElsewhere,
     /// The server refused it.
     Refused,
+    /// The server may have made it, and did not say so. It is not repeated; the folder list, read
+    /// again, shows what became of it.
+    Unconfirmed,
 }

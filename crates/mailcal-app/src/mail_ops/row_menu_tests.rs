@@ -7,10 +7,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use engine_core::mail::{Keyword, Message, SystemKeyword};
+use engine_core::{
+    mail::{Keyword, Message, SystemKeyword},
+    membership::Memberships,
+};
 use engine_provider::MailEdit;
 use fakes::{FakeProvider, account, app, msg, thread_ref, threaded};
-use mailcal_viewmodel::{MessageKind, RowAction, RowMenu, ViewMode};
+use mailcal_viewmodel::{MessageKind, RowAction, RowMenu, SearchScope, ViewMode};
 
 use crate::{App, BulkAction, Intent, MessageRef, RowRef, tests_fakes as fakes};
 
@@ -287,4 +290,66 @@ async fn the_pane_lands_on_the_next_rows_newest_message_and_says_it_is_a_draft()
     let removed = MessageRef::from_parts("acct-1", "d1".to_owned()).unwrap();
     let stop = app.stop_after_removing(&removed, &[thread_ref("acct-1", "t")]);
     assert_eq!(stop.map(|stop| stop.key), Some("r1".to_owned()));
+}
+
+/// The app over an account with one message in Trash and in the Inbox, its Trash open.
+async fn trash_app() -> App<FakeProvider> {
+    let mut both = threaded("both", "trash", "Report", "t");
+    both.mailboxes = Memberships::new(["trash", "a"].map(|key| key.try_into().unwrap())).unwrap();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = FakeProvider::with_trash(vec![both]);
+    let app = app(vec![account("acct-1", provider)], &surfaces);
+    Box::pin(app.dispatch(Intent::RefreshMail)).await;
+    let selected = Some("acct-1".to_owned());
+    Box::pin(app.dispatch(Intent::SelectAccount(selected))).await;
+    Box::pin(app.dispatch(fakes::open_folder("acct-1", "trash"))).await;
+    app
+}
+
+/// Which Delete the menu on the message offers, and whether it stays in another folder.
+fn delete_offered(app: &App<FakeProvider>) -> (RowAction, bool) {
+    let row = RowRef::Message(msg("acct-1", "both"));
+    let menu = app.row_menu(&[row]);
+    let mut items = menu.sections.into_iter().flatten();
+    let item = items
+        .find(|item| {
+            matches!(
+                item.action,
+                RowAction::Delete | RowAction::PermanentlyDelete
+            )
+        })
+        .expect("a Delete");
+    (item.action, item.stays_elsewhere)
+}
+
+/// Only a connected account says whether its folders are labels, which do not keep a message
+/// deleted from Trash, so until then nothing promises that it stays anywhere.
+#[tokio::test]
+async fn an_account_not_connected_promises_no_folder_beside_trash() {
+    let app = Box::pin(trash_app()).await;
+    assert_eq!(delete_offered(&app), (RowAction::PermanentlyDelete, true));
+
+    app.add_account_deferred(crate::Account {
+        providers: Vec::new().into(),
+        dialled: false,
+        ..account("acct-1", FakeProvider::with_trash(Vec::new()))
+    })
+    .await;
+    app.rebuild_snapshot().await;
+
+    assert_eq!(delete_offered(&app), (RowAction::PermanentlyDelete, false));
+}
+
+/// A search from Trash looks everywhere but there; narrowed to Trash, its list is Trash's again.
+#[tokio::test]
+async fn delete_in_a_search_from_trash_follows_where_the_search_looks() {
+    let app = Box::pin(trash_app()).await;
+
+    app.dispatch(Intent::Search(Some("Report".to_owned())))
+        .await;
+    assert_eq!(app.mailbox_list().rows, []);
+
+    app.dispatch(Intent::SetSearchScope(SearchScope::CurrentFolder))
+        .await;
+    assert_eq!(delete_offered(&app), (RowAction::PermanentlyDelete, true));
 }

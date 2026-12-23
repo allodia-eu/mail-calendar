@@ -16,6 +16,9 @@ use crate::{
     tests_fakes as fakes,
 };
 
+#[path = "tests_folder_unconfirmed.rs"]
+mod unconfirmed;
+
 const ACCOUNT: &str = "acct-1";
 
 fn folder(key: &str) -> FolderRef {

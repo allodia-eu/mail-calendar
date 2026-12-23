@@ -81,9 +81,17 @@ internal sealed class CredentialStoreSink : uniffi.mailcal_bindings.AccountCrede
 #if DEBUG
     // MAILCAL_FAKE_KEYSTORE, debug builds only, for a UI suite: `slow` makes every write wait a
     // second and a half first, so a control that runs until the write is done can be seen running,
-    // the write itself real; `refuses` refuses every write, as a keystore that will not store does.
+    // the write itself real; `refuses` refuses every write, as a keystore that will not store does;
+    // `unlisted` refuses to list the stored accounts at launch, and `unlisted-once` only the first
+    // time, so that Retry succeeds.
     // Called on the core's own thread, never the UI's.
     private static readonly string? Fake = Environment.GetEnvironmentVariable("MAILCAL_FAKE_KEYSTORE")?.Trim();
+
+    private static int _listings;
+
+    /// <summary>Whether this reading of the stored accounts is to find that they cannot be listed.</summary>
+    internal static bool FakesUnlisted() =>
+        Fake == "unlisted" || (Fake == "unlisted-once" && Interlocked.Increment(ref _listings) == 1);
 #endif
 
     public void Persist(string accountId, string configToml)

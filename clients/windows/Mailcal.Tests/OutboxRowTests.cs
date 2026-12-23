@@ -22,6 +22,7 @@ public class OutboxRowTests
         "Sending…",
         "Delivery not confirmed",
         "Not sent",
+        "Draft may not be saved",
         "clock",
         "plane",
         "warning",
@@ -100,6 +101,21 @@ public class OutboxRowTests
         Assert.Equal("error", row.StateGlyph);
         Assert.Equal([QueuedAction.SendAgain, QueuedAction.Edit, QueuedAction.Discard], row.Actions);
         Assert.True(row.IsActionable);
+    }
+
+    [Fact]
+    public void A_held_draft_offers_only_to_save_it_again_or_discard_it()
+    {
+        var row = Assert.Single(Build(Queued(state: QueuedState.DraftUnconfirmed, editable: false)));
+
+        Assert.Equal(QueuedSendState.DraftUnconfirmed, row.State);
+        Assert.Equal("Draft may not be saved", row.StateText);
+        Assert.Equal("warning", row.StateGlyph);
+        Assert.Equal([QueuedAction.SaveAgain, QueuedAction.Discard], row.Actions);
+        Assert.True(row.IsActionable);
+        Assert.Equal(
+            new OutboxIntent.ConfirmNotSent("acct-1", 7),
+            OutboxRows.IntentFor(QueuedAction.SaveAgain, "acct-1", 7, Staging));
     }
 
     [Fact]

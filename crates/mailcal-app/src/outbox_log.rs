@@ -15,7 +15,7 @@ use engine_core::error::FailureClass;
 use crate::App;
 
 /// What a queued write is, in the words a log reader uses.
-fn kind_words(kind: PendingOpKind) -> &'static str {
+pub(crate) fn kind_words(kind: PendingOpKind) -> &'static str {
     match kind {
         PendingOpKind::MailSubmit => "send",
         PendingOpKind::MailEdit => "message change",
@@ -49,13 +49,16 @@ pub(crate) fn class_words(class: FailureClass) -> &'static str {
     }
 }
 
-/// The reason a person's action on a queued send did not take effect.
-pub(crate) fn refusal_words(refusal: OpRejection) -> &'static str {
+/// The reason a person's action on a queued write did not take effect.
+pub(crate) fn refusal_words(kind: PendingOpKind, refusal: OpRejection) -> &'static str {
     match refusal {
         OpRejection::Unknown => "it is no longer queued",
         OpRejection::Settled => "it has already finished",
-        OpRejection::InFlight => "it is being sent right now",
-        OpRejection::AwaitingConfirmation => "it may already have been delivered",
+        OpRejection::InFlight => "it is on its way to the server right now",
+        OpRejection::AwaitingConfirmation if kind == PendingOpKind::MailSubmit => {
+            "it may already have been delivered"
+        }
+        OpRejection::AwaitingConfirmation => "the server may already have made it",
         OpRejection::NotAwaitingConfirmation => "nothing is waiting on that answer",
     }
 }
@@ -97,15 +100,22 @@ pub(crate) fn log_drain_report(acct: usize, report: &DrainReport, after: &[Pendi
                 class_words(*class)
             ),
             DrainOutcome::AwaitingConfirmation { detail } => log::warn!(
-                "outbox[a{acct}]: queued send {id} may have been delivered, but the server did not \
-                 confirm it; it will not be sent again unless the user says it did not arrive: \
-                 {detail}"
+                "outbox[a{acct}]: queued {what} {id} {}: {detail}",
+                unconfirmed_words(op.kind)
             ),
             DrainOutcome::Undecodable { detail } => log::error!(
                 "outbox[a{acct}]: queued {what} {id} could not be read by this version of the app \
                  and was dropped: {detail}"
             ),
         }
+    }
+    for op in &report.withdrawn {
+        log::info!(
+            "outbox[a{acct}]: queued {} {} is not made: a later change, {}, took its place",
+            kind_words(op.kind),
+            op.id.get(),
+            op.by.get()
+        );
     }
     if report.deferred > 0 {
         log::info!(
@@ -115,37 +125,67 @@ pub(crate) fn log_drain_report(acct: usize, report: &DrainReport, after: &[Pendi
     }
 }
 
-/// Logs a person's action on a queued send that took effect.
-pub(crate) fn log_action(acct: usize, op: PendingOpId, done: &str) {
-    log::info!("outbox[a{acct}]: queued send {}: {done}", op.get());
+/// What is known of a write the server never confirmed, and what happens to it now: a send and a
+/// draft save are held with the user's words, anything else is let go.
+fn unconfirmed_words(kind: PendingOpKind) -> &'static str {
+    match kind {
+        PendingOpKind::MailSubmit => {
+            "may have been delivered, but the server did not confirm it; it will not be sent again \
+             unless the user says it did not arrive"
+        }
+        PendingOpKind::MailDraftPut => {
+            "may have been stored, but the server did not confirm it; it is held until the draft \
+             is saved again or given up"
+        }
+        _ => {
+            "may have been made, but the server did not confirm it; it is not repeated, and the \
+             next sync shows what the server holds"
+        }
+    }
 }
 
-/// Logs why a person's action on a queued send did not take effect.
+/// Logs a person's action on a queued write that took effect.
+pub(crate) fn log_action(acct: usize, kind: PendingOpKind, op: PendingOpId, done: &str) {
+    log::info!(
+        "outbox[a{acct}]: queued {} {}: {done}",
+        kind_words(kind),
+        op.get()
+    );
+}
+
+/// Logs why a person's action on a queued write did not take effect.
 ///
 /// Every refusal is a state the user can see resolve itself, or one the row already explains,
 /// so the app says what happened and rebuilds rather than raising a question.
-pub(crate) fn log_refusal(acct: usize, op: PendingOpId, action: &str, refusal: OpRejection) {
+pub(crate) fn log_refusal(
+    acct: usize,
+    kind: PendingOpKind,
+    op: PendingOpId,
+    action: &str,
+    refusal: OpRejection,
+) {
     log::info!(
-        "outbox[a{acct}]: could not {action} queued send {}: {}",
+        "outbox[a{acct}]: could not {action} queued {} {}: {}",
+        kind_words(kind),
         op.get(),
-        refusal_words(refusal)
+        refusal_words(kind, refusal)
     );
 }
 
 impl<P: Provider> App<P> {
     /// Puts back what the previous run left unfinished in the outbox, and says what is in it.
     ///
-    /// Called once at start-up, before any drain or write runs. A send that run was cut off
-    /// before it handed the message to the server is retried at once; one cut off after it may
-    /// already have been delivered, so it waits for an answer and is never sent again on its own
-    /// (`docs/sending.md`). Without this the next run would still recover them, but only once
-    /// their lease lapsed, minutes later.
+    /// Called once at start-up, before any drain or write runs. A write that run was cut off
+    /// before it reached the server is made at once; one cut off after may already have been made
+    /// and is never repeated: a send or a draft save waits for an answer (`docs/sending.md`), and
+    /// anything else is let go for the next sync to show. Without this the next run would still
+    /// recover them, but only once their lease lapsed, minutes later.
     pub async fn recover_outbox(&self) {
         match self.engine.recover_interrupted_ops().await {
             Ok(0) => {}
             Ok(count) => log::warn!(
-                "outbox: {count} queued write(s) were cut off when the app last stopped, and \
-                 were put back"
+                "outbox: {count} queued write(s) were cut off when the app last stopped; those \
+                 that had not reached the server are made now, and the others are not repeated"
             ),
             Err(err) => log::error!(
                 "outbox: could not recover the writes the app left unfinished when it last \
@@ -166,19 +206,21 @@ impl<P: Provider> App<P> {
                 return;
             }
         };
-        let sends: Vec<&PendingOpRow> = rows
-            .iter()
-            .filter(|row| row.kind == Some(PendingOpKind::MailSubmit))
-            .collect();
-        let others = rows.len() - sends.len();
         if rows.is_empty() {
             return;
         }
+        let of = |kind: PendingOpKind| rows.iter().filter(move |row| row.kind == Some(kind));
+        let sends: Vec<&PendingOpRow> = of(PendingOpKind::MailSubmit).collect();
+        let held_drafts = of(PendingOpKind::MailDraftPut)
+            .filter(|row| row.state == PendingOpState::NeedsConfirmation)
+            .count();
+        let others = rows.len() - sends.len() - held_drafts;
         let count = |state: PendingOpState| sends.iter().filter(|row| row.state == state).count();
         let acct = self.account_ordinal(account).await;
         log::info!(
             "outbox[a{acct}]: at start-up, {} send(s) waiting, {} awaiting confirmation, {} not \
-             sent; {others} other queued write(s)",
+             sent; {held_drafts} draft save(s) awaiting confirmation; {others} other queued \
+             write(s)",
             count(PendingOpState::Pending) + count(PendingOpState::InFlight),
             count(PendingOpState::NeedsConfirmation),
             count(PendingOpState::Failed),

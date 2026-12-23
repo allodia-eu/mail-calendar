@@ -101,16 +101,15 @@ impl MailcalApp {
         uses: Vec<AccountCapability>,
     ) -> Result<AccountConfig, MailcalError> {
         let uses: Vec<Capability> = uses.into_iter().map(Capability::from).collect();
-        self.split_parts(account_id, &uses)
-            .map(|(_, calendar)| calendar)
+        self.calendar_account_of(account_id, &uses)
     }
 
-    /// The mailbox `account_id`, and the calendar and contacts account `uses` of it would become.
-    pub(crate) fn split_parts(
+    /// The calendar and contacts account `uses` of the mailbox `account_id` would become.
+    pub(crate) fn calendar_account_of(
         &self,
         account_id: &str,
         uses: &[Capability],
-    ) -> Result<(AccountConfig, AccountConfig), MailcalError> {
+    ) -> Result<AccountConfig, MailcalError> {
         let config = match self.switchable(account_id)? {
             SignInConfig::Imap(config) if config.imap.is_some() => config,
             _ => {
@@ -119,10 +118,9 @@ impl MailcalApp {
                 ));
             }
         };
-        let calendar = config
+        config
             .calendar_account_for(uses)
-            .ok_or_else(nothing_to_move)?;
-        Ok((*config, calendar))
+            .ok_or_else(nothing_to_move)
     }
 
     /// The switch a calendar and contacts account's Settings page offers: signing in with

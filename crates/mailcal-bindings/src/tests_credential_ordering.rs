@@ -1,23 +1,15 @@
-//! One property, asserted separately on **each of the three paths that open an account**: a
-//! refresh-token rotation that happens while the account is being connected reaches the host's
-//! credential store.
+//! A refresh-token rotation that happens while an account is being connected is not lost, on each
+//! of the three paths that open an account: the cold **background worker**, the **foreground app**
+//! and **adding an account**. The first two store it at once; an account being added has nothing
+//! stored yet, so the token it was last given is stored with it once it has connected.
 //!
-//! The paths are the cold **background worker**, the **foreground app**, and **adding an account**.
-//! They are tested separately on purpose. They now share one dial and one registry, so in principle
-//! one test would do, but "they share it" is exactly what was believed before, and the divergence
-//! that killed a real account lived in the one path nobody had a test for. Three tests cost
-//! seconds; being wrong about which paths are really the same cost a grant twice.
+//! They share one dial and one registry and are tested apart all the same: a path that stops
+//! sharing them loses a grant for good.
 //!
-//! Each drives the real FFI constructor over a **live loopback token endpoint that rotates**, with
-//! a mail host that refuses. That combination is deliberate: `connect_one` mints the access token
-//! *before* it dials the server, so the refresh (and its rotation) happens whether or not the
-//! mailbox is reachable, and the dial then fails fast instead of hanging on a network we do not
-//! have.
-//!
-//! Every cheaper way of asking this question cannot fail. Firing the sink *after* the constructor
-//! returns passes either way, because by then the account is registered however late, and that is
-//! precisely the test that existed while the bug shipped. The window is *inside* the call, so the
-//! test has to make a rotation happen there.
+//! Each drives the real FFI constructor over a **live loopback token endpoint that rotates**. The
+//! access token is minted *before* the server is dialled, so the refresh (and its rotation)
+//! happens inside the call whether or not the server is reachable. Firing the sink *after* the
+//! constructor returns would pass either way, the account being registered by then.
 
 use std::{
     io::{Read, Write},
@@ -38,11 +30,7 @@ use crate::{
 
 /// An OAuth JMAP account whose token endpoint answers and rotates, and whose **mail host refuses**.
 ///
-/// `who` gives each test its **own** account, and that is load-bearing rather than tidy: token
-/// state is shared per account across a process now, so two tests using one address would share it
-/// , and the second would find a cached access token and never refresh at all. That is correct
-/// behaviour and a broken test, which is exactly the shape `two_cores_over_one_account…` below
-/// asserts on purpose.
+/// `who` names the account.
 fn rotating_account(who: &str, endpoint: String) -> (String, engine_api::AccountId) {
     let config = mailcal_account::JmapAccountConfig {
         email: format!("{who}@example.com"),
@@ -173,30 +161,35 @@ fn a_rotation_during_the_foreground_background_dial_reaches_the_store() {
     drop(app);
 }
 
-/// **Adding an account.** The dial fails here (no mail host), so the add fails and rolls back; but
-/// the rotation happened first, and a grant the server has already advanced must not be lost just
-/// because the mailbox was unreachable.
-///
-/// A *successful* add cannot be tested offline: it needs a JMAP session server as well as a token
-/// endpoint. What this pins is the ordering, which is the half that broke.
+/// **Adding an account.** The interactive path: the account is new, so nothing holds its token but
+/// the add itself, and what is stored once it has connected is the token it was last given.
 #[test]
-fn a_rotation_during_add_account_reaches_the_store_even_when_the_dial_fails() {
+fn a_rotation_during_add_account_is_what_is_stored_once_it_connects() {
+    let (endpoint, refreshes) = rotating_token_endpoint("original-refresh");
+    let (config_toml, account_id) = rotating_calendar(&calendar_server(), endpoint);
+    let (app, recorder) = no_accounts_yet("add-account-stored");
+
+    app.add_account(config_toml)
+        .expect("the calendar server answers");
+
+    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
+    let written = recorder.persisted.lock().expect("recorder mutex poisoned");
+    let (stored_id, toml) = written.last().expect("the account was stored");
+    assert_eq!(stored_id, account_id.as_str());
+    let stored = mailcal_account::load_str(toml).expect("valid config TOML");
+    assert_eq!(
+        stored.oauth.expect("a grant").refresh_token.expose(),
+        "rotated-1"
+    );
+}
+
+/// An add that fails leaves nothing behind: a stored credential would come back as an account
+/// nobody added at the next launch.
+#[test]
+fn a_rotation_during_add_account_is_not_stored_when_the_dial_fails() {
     let (endpoint, refreshes) = rotating_token_endpoint("original-refresh");
     let (config_toml, account_id) = rotating_account("added", endpoint);
-    let data_dir = temp_data_dir("add-account-rotation");
-    let recorder = Arc::new(RecordingCredentialStore::default());
-    let (tx, _rx) = mpsc::channel();
-    let app = MailcalApp::new_accounts(
-        Box::new(ChannelObserver { tx }),
-        Box::new(NullLogger),
-        LogLevel::Info,
-        Vec::new(),
-        data_dir.to_string_lossy().into_owned(),
-        "Etc/UTC".to_owned(),
-        crate::analytics::test_device(),
-        Box::new(RecordingStoreHandle(Arc::clone(&recorder))),
-    )
-    .expect("an account-less app boots");
+    let (app, recorder) = no_accounts_yet("add-account-rotation");
 
     let added = app.add_account(config_toml);
 
@@ -206,13 +199,58 @@ fn a_rotation_during_add_account_reaches_the_store_even_when_the_dial_fails() {
         1,
         "the add never refreshed, so this test is not exercising a rotation at all",
     );
-    assert_rotation_reached_the_store(&recorder, &account_id, "add_account");
-    assert!(
-        !app.registry.contains(account_id.as_str()),
-        "a failed add must leave no registry entry behind",
-    );
+    assert!(recorder.persisted.lock().unwrap().is_empty());
+    assert!(!app.registry.contains(account_id.as_str()));
+}
 
-    drop(app);
+/// The app with no account set up, and what its host is asked to store.
+fn no_accounts_yet(name: &str) -> (Arc<MailcalApp>, Arc<RecordingCredentialStore>) {
+    let recorder = Arc::new(RecordingCredentialStore::default());
+    let (tx, _rx) = mpsc::channel();
+    let app = MailcalApp::new_accounts(
+        Box::new(ChannelObserver { tx }),
+        Box::new(NullLogger),
+        LogLevel::Info,
+        Vec::new(),
+        temp_data_dir(name).to_string_lossy().into_owned(),
+        "Etc/UTC".to_owned(),
+        crate::analytics::test_device(),
+        Box::new(RecordingStoreHandle(Arc::clone(&recorder))),
+    )
+    .expect("an account-less app boots");
+    (app, recorder)
+}
+
+/// A calendar server with one calendar, answering every `PROPFIND` alike once it asked who asks.
+fn calendar_server() -> String {
+    let calendar = (
+        "PROPFIND ",
+        207,
+        r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+<d:response><d:href>/dav/home/work/</d:href><d:propstat><d:prop>
+<d:current-user-principal><d:href>/dav/alice/</d:href></d:current-user-principal>
+<c:calendar-home-set><d:href>/dav/home/</d:href></c:calendar-home-set>
+<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname>
+</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
+    );
+    // Credentials go only to a server that asks for them.
+    let asks = ("PROPFIND ", 401, "");
+    let mock = crate::nextcloud_mock::mock_nextcloud(vec![asks, calendar]);
+    format!("{}/dav/", mock.base)
+}
+
+/// A calendar account at `server` that signs in with a grant renewed at `endpoint`.
+fn rotating_calendar(server: &str, endpoint: String) -> (String, engine_api::AccountId) {
+    let (config, _) = imap::rotating_imap_account("calendar", endpoint);
+    let mut config = mailcal_account::load_str(&config).expect("valid config TOML");
+    config.imap = None;
+    config.caldav = Some(mailcal_account::CalDavAccount {
+        base_url: server.to_owned(),
+        username: "alice".to_owned(),
+        password: None,
+    });
+    let id = config.account_id().expect("a valid account id");
+    (config.to_toml().expect("serializable config"), id)
 }
 
 /// A token endpoint that answers one refresh and **rotates** the refresh token, like Fastmail.
@@ -222,12 +260,22 @@ fn a_rotation_during_add_account_reaches_the_store_even_when_the_dial_fails() {
 /// every step where the ordering could go wrong. Returns the URL and the count of refreshes seen,
 /// so a test can tell "the rotation was dropped" from "no refresh ever happened", which look
 /// identical at the store.
-fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+pub(crate) fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+    token_endpoint(initial, false)
+}
+
+/// [`rotating_token_endpoint`] that takes each token once, as a server does that treats a second
+/// use as theft.
+fn single_use_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+    token_endpoint(initial, true)
+}
+
+fn token_endpoint(initial: &str, single_use: bool) -> (String, Arc<AtomicUsize>) {
     let refreshes = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&refreshes);
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
     let addr = listener.local_addr().expect("the bound address");
-    let initial = initial.to_owned();
+    let mut live = initial.to_owned();
     std::thread::spawn(move || {
         let mut generation = 0usize;
         for stream in listener.incoming() {
@@ -235,9 +283,12 @@ fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
             let request = read_request(&mut stream);
             // Only count a request that actually presents the live refresh token, so a malformed
             // one cannot make the assertion above pass for the wrong reason.
-            let body = if request.contains(&format!("refresh_token={initial}")) {
+            let body = if request.contains(&format!("refresh_token={live}")) {
                 seen.fetch_add(1, Ordering::SeqCst);
                 generation += 1;
+                if single_use {
+                    live = format!("rotated-{generation}");
+                }
                 format!(
                     r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"AT-{generation}","refresh_token":"rotated-{generation}"}}"#
                 )
@@ -315,15 +366,16 @@ fn two_cores_over_one_account_refresh_once() {
     let (config_toml, account_id) = rotating_account("two-cores", endpoint);
     let recorder = Arc::new(RecordingCredentialStore::default());
 
-    // Two cores, built concurrently, exactly as two overlapping workers do it. Separate data dirs
-    // so this is a test of the *credential* rather than of SQLite: the token state is keyed by
-    // account across the whole process, which is the point; it does not care whose store is whose.
-    let cores: Vec<_> = ["two-cores-a", "two-cores-b"]
-        .into_iter()
-        .map(|name| {
+    // Two cores, built concurrently, exactly as two overlapping workers do it.
+    let data_dir = temp_data_dir("two-cores");
+    // The mail store is there already, as it is on a device where a worker can overlap another.
+    std::fs::create_dir_all(&data_dir).unwrap();
+    drop(engine_api::Engine::open(data_dir.join(crate::store_files::STORE_FILE)).unwrap());
+    let cores: Vec<_> = (0..2)
+        .map(|_| {
             let config_toml = config_toml.clone();
             let recorder = Arc::clone(&recorder);
-            let data_dir = temp_data_dir(name);
+            let data_dir = data_dir.clone();
             std::thread::spawn(move || {
                 let (tx, _rx) = mpsc::channel();
                 MailcalApp::new_background_worker(
@@ -358,4 +410,10 @@ fn two_cores_over_one_account_refresh_once() {
 
 // The same property for an IMAP account signed in through its provider.
 #[path = "tests_credential_ordering_imap.rs"]
-mod imap;
+pub(crate) mod imap;
+
+// Two cores of one process over one store.
+#[path = "tests_credential_given_up.rs"]
+mod given_up;
+#[path = "tests_credential_two_cores.rs"]
+mod two_cores;

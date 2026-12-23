@@ -26,21 +26,21 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
     // Pulled in the same step that sets the core, so never null here.
     val display = displaySettings ?: return
     val ctx = LocalContext.current
-    var purging by remember { mutableStateOf<SelectedRow.Message?>(null) }
+    var purging by remember { mutableStateOf<RowPick.Ask?>(null) }
     val close = {
         openedMessage = null
         openedConversation = null
     }
-    purging?.let { row ->
+    purging?.let { ask ->
         ConfirmDialog(
             title = L10n.delete_permanently_title(ctx),
-            message = purgeMessage(ctx, listOf(row)),
+            message = purgeMessage(ctx, ask.rows, ask.staysElsewhere),
             action = L10n.action_delete_permanently(ctx),
             tag = "purge",
         ) { yes ->
             purging = null
             if (yes) {
-                instance.dispatch(Intent.PermanentlyDelete(row.account, row.key))
+                (ask.then as? RowPick.Write)?.let { instance.dispatch(it.intent) }
                 close()
             }
         }
@@ -127,7 +127,10 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                                 val row = SelectedRow.Message(account, key)
                                 val item = instance.commandBar(listOf(row)).deleteItem()
                                 if (item?.confirm == true) {
-                                    if (item.enabled) purging = row
+                                    if (item.enabled) {
+                                        val purge = RowPick.Write(Intent.PermanentlyDelete(account, key))
+                                        purging = RowPick.Ask(listOf(row), purge, item.staysElsewhere)
+                                    }
                                 } else {
                                     instance.dispatch(Intent.Delete(account, key))
                                     close()

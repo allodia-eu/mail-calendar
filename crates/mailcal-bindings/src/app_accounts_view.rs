@@ -91,8 +91,8 @@ impl MailcalApp {
     /// # Errors
     ///
     /// Returns [`MailcalError::Config`] for an unknown account or a target the slot may not name,
-    /// and [`MailcalError::Connect`] when the host's store refused a write; the link then holds
-    /// until the app is restarted.
+    /// and [`MailcalError::Connect`] when the host's store refused a write; the link then holds,
+    /// and saving it is tried again by itself.
     pub fn set_account_link(
         &self,
         account_id: String,
@@ -103,8 +103,8 @@ impl MailcalApp {
             .registry
             .set_link(&account_id, slot, target.as_deref())?;
         self.app.accounts_changed();
-        for (id, config) in changed {
-            self.persist_config(&id, config.map_err(MailcalError::Config)?)?;
+        for id in changed {
+            self.store_account(&id)?;
         }
         Ok(())
     }
@@ -116,8 +116,8 @@ impl MailcalApp {
     pub(crate) fn stop_linking(&self, account: &str, from: &str) -> Result<(), MailcalError> {
         let changed = self.registry.unlink(account, from);
         self.app.accounts_changed();
-        for (id, config) in changed {
-            self.persist_config(&id, config.map_err(MailcalError::Config)?)?;
+        for id in changed {
+            self.store_account(&id)?;
         }
         Ok(())
     }
@@ -125,35 +125,17 @@ impl MailcalApp {
     /// Clears every link the other accounts hold to `removed`, and stores each account it
     /// changed.
     ///
-    /// A store that refuses is logged and left: the link it kept names an account that no longer
-    /// exists, which reads as no link until the account is changed again.
+    /// A store that refuses is logged, and is offered the account again by itself. Until it takes
+    /// it, the link it kept names an account that no longer exists, which reads as no link.
     pub(crate) fn clear_links_to(&self, removed: &str) {
-        for (id, config) in self.registry.clear_links_to(removed) {
-            let stored = config
-                .map_err(MailcalError::Config)
-                .and_then(|config| self.persist_config(&id, config));
-            if let Err(err) = stored {
+        for id in self.registry.clear_links_to(removed) {
+            if let Err(err) = self.store_account(&id) {
                 log::warn!(
                     "credentials: [{}] a link to a removed account could not be cleared from \
                      this account's stored config ({err})",
                     mailcal_account::account_log_handle(&id),
                 );
             }
-        }
-    }
-
-    /// Stores `config`, a serialization of `id`'s registry entry taken under its lock, and stores
-    /// the entry again if it has changed since.
-    ///
-    /// The write happens after the lock is released, so a token rotation can land in between: its
-    /// sink stores the new refresh token first, and `config` would then put the superseded one
-    /// back. Storing what the registry holds afterwards ends the store on the newer token whichever
-    /// of the two writes lands last.
-    pub(crate) fn persist_config(&self, id: &str, config: String) -> Result<(), MailcalError> {
-        self.persist_credential(id, config.clone())?;
-        match self.registry.config_toml(id) {
-            Some(Ok(current)) if current != config => self.persist_credential(id, current),
-            _ => Ok(()),
         }
     }
 }

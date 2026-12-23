@@ -123,15 +123,48 @@ final class MicrosoftSignIn: NSObject, ASWebAuthenticationPresentationContextPro
 /// rotation cannot be). Reporting success on a write that did not happen is what the old,
 /// return-less port made unavoidable.
 final class KeychainCredentialStore: AccountCredentialStore {
+    private let store: KeychainStore
+    private let removals: AccountRemovals
+    private let readAt: Int?
+
+    /// `readAt` is `removals.count` from before the core's accounts were read, for a core that opens
+    /// beside the app: it stores nothing once a person has removed the accounts.
+    init(
+        store: KeychainStore = .shared, removals: AccountRemovals = .shared, readAt: Int? = nil
+    ) {
+        self.store = store
+        self.removals = removals
+        self.readAt = readAt
+    }
+
     func persist(accountId: String, configToml: String) throws {
-        guard KeychainStore.save(id: accountId, config: configToml) else {
-            throw CredentialStoreError.Store("the Keychain refused to store this account")
+        do {
+            guard let readAt else { return try store.save(id: accountId, config: configToml) }
+            let stored = try removals.storing(readAt: readAt) {
+                try store.save(id: accountId, config: configToml)
+            }
+            // No error: the core would offer the account to the store again.
+            if !stored {
+                logAppleLifecycle("background: an account that was removed meanwhile was not stored")
+            }
+        } catch {
+            throw Self.refusal(error, of: "store")
         }
     }
 
     func delete(accountId: String) throws {
-        guard KeychainStore.remove(id: accountId) else {
-            throw CredentialStoreError.Store("the Keychain refused to erase this account")
+        do {
+            try store.remove(id: accountId)
+        } catch {
+            throw Self.refusal(error, of: "erase")
         }
+    }
+
+    /// The core offers an account the Keychain refused again within seconds, and one a person
+    /// declined only after minutes and as the app closes.
+    private static func refusal(_ error: any Error, of what: String) -> CredentialStoreError {
+        let reason = "the Keychain refused to \(what) this account: \(error)"
+        let declined = (error as? KeychainError)?.isDeclined ?? false
+        return declined ? .Declined(reason) : .Store(reason)
     }
 }

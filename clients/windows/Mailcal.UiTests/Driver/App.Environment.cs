@@ -85,14 +85,23 @@ internal sealed partial class App
     /// developer would size every later one, and a case that needs a narrow reading pane cannot
     /// reach it in a full-screen window.</item>
     /// </list>
+    /// Refuses where the store holds a sign-in no suite made: a launch would present it to its server,
+    /// and nothing a suite sends may leave the machine. It is a person's, so they clear it.
     /// </summary>
-    private static void PrepareStore(Dictionary<string, string?> environment, string? language = "en")
+    internal static void PrepareStore(Dictionary<string, string?> environment, string? language = "en")
     {
         if (environment["MAILCAL_DEV_ACCOUNT"] is not { } devAccount)
         {
             return;
         }
         var store = DataDir.Store(devAccount);
+        var space = Path.GetFileName(store);
+        if (StoredAccounts.Strangers(space) is { Count: > 0 } strangers)
+        {
+            throw new InvalidOperationException(
+                $"nothing was launched: {space} holds sign-ins no suite made, and a launch would use them: {string.Join(", ", strangers)}. "
+                + $"To delete every credential of {space}, and nothing else: pwsh clients/windows/clear-dev-namespace.ps1 -Namespace {space} -CredentialsOnly");
+        }
         Directory.CreateDirectory(store);
         var languageFile = Path.Combine(store, "language.txt");
         if (language is null)

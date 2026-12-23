@@ -144,6 +144,7 @@ extension ContentView {
 
 
     var footer: String {
+        if model.showingOutbox { return L10n.a11y_outbox_count(count: model.outbox.count) }
         // The folder's full total, not the visible window (rows holds only the loaded page).
         switch model.mode {
         case .flat: return L10n.mailbox_count_messages(count: model.rowCount)

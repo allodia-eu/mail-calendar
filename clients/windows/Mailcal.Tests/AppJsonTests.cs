@@ -14,15 +14,20 @@ public class AppJsonTests
     [Fact]
     public void TheAccountIndexIsWrittenAndReadAsBefore()
     {
-        List<string> ids = ["acct-1", "acct-2"];
-        var json = JsonSerializer.Serialize(ids, AppJson.Default.ListString);
-        Assert.Equal("""["acct-1","acct-2"]""", json);
-        Assert.Equal(ids, JsonSerializer.Deserialize(json, AppJson.Default.ListString));
+        IReadOnlyList<string> ids = ["acct-1", "é@dav:127.0.0.1", Awkward];
+        var json = JsonSerializer.SerializeToUtf8Bytes(ids, AppJson.Default.IReadOnlyListString);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(ids), json);
+        Assert.Equal(ids, JsonSerializer.Deserialize(json, AppJson.Default.IReadOnlyListString));
+        Assert.Equal("""["a","b"]"""u8.ToArray(), JsonSerializer.SerializeToUtf8Bytes(["a", "b"], AppJson.Default.IReadOnlyListString));
     }
 
     [Fact]
+    public void AnAccountIndexHoldingANullIsReadRatherThanRefused() =>
+        Assert.Equal(["a", null], JsonSerializer.Deserialize("""["a",null]""", AppJson.Default.IReadOnlyListString)!);
+
+    [Fact]
     public void ACorruptAccountIndexStillThrowsWhatItsReaderCatches() =>
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("{not json", AppJson.Default.ListString));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("{not json", AppJson.Default.IReadOnlyListString));
 
     [Fact]
     public void TextForTheEditorPageIsEscapedAsBefore()

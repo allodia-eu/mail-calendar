@@ -208,6 +208,7 @@ pub(crate) fn as_menu_item(item: &CommandItem) -> Option<RowMenuItem> {
             target: item.target.clone(),
             confirm: item.confirm,
             submenu: item.submenu.clone(),
+            stays_elsewhere: item.stays_elsewhere,
         }),
         Command::Sync => None,
     }

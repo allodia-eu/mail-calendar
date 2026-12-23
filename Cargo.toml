@@ -4,10 +4,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "clients/linux", "allodia_license/crates/allodia-license", "xtask"]
-# Five members are deliberately absent from `default-members` below, which is what keeps them out
+# Six members are deliberately absent from `default-members` below, which is what keeps them out
 # of a bare `cargo build`/`cargo test`. That list is explicit rather than a subtraction, so a crate
 # added to `members` never joins the default build by accident. `cargo test --workspace` — what
-# `cargo xtask gate` runs — covers all five regardless.
+# `cargo xtask gate` runs — covers all six regardless.
 #
 # The two binding generators (crates/mailcal-bindgen-uniffi for Swift and Kotlin,
 # crates/mailcal-bindgen-cs for C#) are members so they share the lockfile and target dir, which is
@@ -25,6 +25,9 @@ members = ["crates/*", "clients/linux", "allodia_license/crates/allodia-license"
 # values, so it is built whenever either of them is and needs no place here. Membership is what puts
 # its tests — the parser deciding whether a shipped binary carries its credentials — in
 # `cargo test --workspace`, which a build script's own `#[cfg(test)]` would never reach.
+#
+# `crates/mailcal-bench` times the mail list for `scripts/dev/list-baseline.py`. Its absence keeps a
+# development tool, and the allocation counter its feature brings, out of every default build.
 #
 # `allodia_license/crates/allodia-license` is the one crate not under the GPL. Membership is what
 # lets it share this lockfile, these dependency versions and these lints — it reuses
@@ -299,36 +302,36 @@ mapi-autodiscover = { git = "https://github.com/allodia-eu/mapi-client-rs", rev 
 # `.cargo/config.toml` in the directory ABOVE this checkout — see `.cargo/config.toml`, which is
 # tracked (it pins the Windows static-CRT rustflags) and so is no longer the place for it.
 # Re-pin: bump `rev` on every line below to the new engine commit (keep them identical).
-engine-api = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
-engine-core = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
-engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+engine-api = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
+engine-core = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
+engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # A message's HTML made safe to render: the sanitiser, the strict-CSP reading document, the print
 # page and the one link-scheme policy. The engine has hosts depend on it beside `engine-api`,
 # which does not wrap it.
-engine-html = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+engine-html = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # The one host-selected TLS policy shared across IMAP/CalDAV/JMAP/Graph.
-engine-tls = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072", features = ["tls-native-certs"] }
+engine-tls = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6", features = ["tls-native-certs"] }
 # Concrete provider adapters the account layer connects. IMAP first; CalDAV for calendar.
-provider-imap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
-provider-caldav = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+provider-imap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
+provider-caldav = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # The Microsoft Graph mail read/sync + writes adapter (bearer-token): metadata/body sync
 # plus mail edits (mark-read/flag, move, permanent delete). The account layer builds a
 # reconnecting wrapper over it and hands it the account's token source, which keeps the OAuth
 # token lifecycle in this core.
-provider-graph = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+provider-graph = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # The Google (Gmail + Google Calendar) native-API read/sync + write adapter (bearer-token),
 # the cloud-API counterpart of provider-graph. Gmail mail sync is account-global (one provider,
 # no per-folder fan-out); Google Calendar is IANA-native. The account layer builds a
 # reconnecting wrapper over it and hands it the account's token source, which keeps the OAuth
 # token lifecycle in this core.
-provider-google = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+provider-google = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # The JMAP mail read/sync + submission + calendar-read adapter (RFC 8620/8621). Takes a
 # base URL + credentials (HTTP Basic username/password, or an OAuth bearer token) and
 # discovers everything else from the session. The account layer injects the shared TLS policy
 # before connecting it directly.
-provider-jmap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+provider-jmap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # Zoom meetings made for an event through the Zoom REST API, under a token the core refreshes.
-provider-zoom = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "9fe15308a641b300323344fe362b01d818253072" }
+provider-zoom = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # JSON Schema derivation for the MCP tool surface (crates/mailcal-mcp). MCP requires a
 # draft-2020-12 `inputSchema` per tool; deriving it from the same struct the handler deserializes
 # is what stops a client sending exactly what a tool documented and getting a parse error. The

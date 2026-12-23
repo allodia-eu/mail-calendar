@@ -56,7 +56,8 @@ extension ContentView {
     func perform(_ item: RowMenuItem, over keys: Set<SelectionKey>) {
         if item.confirm {
             let rows = menuRows(item, over: keys)
-            pendingPurge = PurgeRequest(message: PurgeWording.message(for: rows)) {
+            let question = PurgeWording.message(for: rows, staysElsewhere: item.staysElsewhere)
+            pendingPurge = PurgeRequest(message: question) {
                 run(item, over: keys)
             }
         } else {

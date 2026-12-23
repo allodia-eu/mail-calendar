@@ -24,6 +24,7 @@ internal sealed partial class LabelsCatalog
     internal required string OutcomeRecoloured { get; init; }
     internal required string OutcomeDeleted { get; init; }
     internal required string OutcomeQueued { get; init; }
+    internal required string OutcomeMayHaveSaved { get; init; }
     internal required string OutcomeChangedElsewhere { get; init; }
     internal required string OutcomeUnreachable { get; init; }
     internal required string OutcomeSignIn { get; init; }

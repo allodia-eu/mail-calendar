@@ -53,15 +53,18 @@ extension ContentView {
 
     #if os(iOS)
     /// The toolbar's way into the list's edit mode, and back out of it. On a touch screen a row is
-    /// selected only in that mode, which draws the system's own checkmarks.
+    /// selected only in that mode, which draws the system's own checkmarks. The Outbox offers none:
+    /// its rows are not stored mail, and no batched action applies to them.
     @ViewBuilder
     var selectToggleButton: some View {
-        Button(editMode.isEditing ? L10n.action_done() : L10n.action_select()) {
-            if editMode.isEditing {
-                endSelecting()
-            } else {
-                selection.clear()
-                withAnimation { editMode = .active }
+        if !model.showingOutbox {
+            Button(editMode.isEditing ? L10n.action_done() : L10n.action_select()) {
+                if editMode.isEditing {
+                    endSelecting()
+                } else {
+                    selection.clear()
+                    withAnimation { editMode = .active }
+                }
             }
         }
     }

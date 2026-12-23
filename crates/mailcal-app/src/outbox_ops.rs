@@ -1,5 +1,5 @@
-//! The Outbox: showing the queued sends, acting on one, and draining them when the network
-//! comes back.
+//! The Outbox: showing the queued sends and the held drafts, acting on one, and draining them when
+//! the network comes back.
 //!
 //! The engine owns the queue and every decision about it (`store-and-sync.md`): what is due,
 //! whether a failure parks or settles, and whether an op can be withdrawn at all. This layer
@@ -10,12 +10,16 @@ use engine_api::{AccountId, Confirmation, OpRejection, PendingOpKind, PendingOpS
 
 use self::outbox_log::{log_action, log_drain_report, log_refusal};
 use crate::{
-    App, ComposeOpening, CompositionId, OutboxIntent, Scope, Surface, reference::QueuedRef,
+    App, ComposeOpening, CompositionId, DraftStatus, OutboxIntent, Scope, Surface,
+    mail_ops::queued_removals, reference::QueuedRef,
 };
 
 #[path = "outbox_log.rs"]
 mod outbox_log;
-pub(crate) use outbox_log::class_words;
+pub(crate) use outbox_log::{class_words, kind_words, refusal_words};
+
+/// The kind of write only a send is, for the actions only a send has.
+const SEND: PendingOpKind = PendingOpKind::MailSubmit;
 
 impl<P: Provider> App<P> {
     /// Routes one [`OutboxIntent`] to its handler.
@@ -45,7 +49,8 @@ impl<P: Provider> App<P> {
         self.rebuild_snapshot().await;
     }
 
-    /// Withdraws a queued send so it is never delivered, or dismisses one that was not sent.
+    /// Withdraws a queued send so it is never delivered, dismisses one that was not sent, or gives
+    /// up a held draft.
     ///
     /// A refusal is **logged and left on screen**, never swallowed: the row the user pressed
     /// is still there afterwards, and the next rebuild shows why. The refusals that matter are
@@ -53,18 +58,32 @@ impl<P: Provider> App<P> {
     /// may already have gone.
     pub(crate) async fn cancel_queued_send(&self, queued: &QueuedRef) {
         let acct = self.account_ordinal(&queued.account).await;
+        let kind = self.queued_kind(queued).await;
         match self
             .engine
             .cancel_pending_op(&queued.account, queued.op)
             .await
         {
+            Ok(None) if kind == PendingOpKind::MailDraftPut => {
+                log_action(
+                    acct,
+                    kind,
+                    queued.op,
+                    "given up by the user; it will not be made",
+                );
+                self.settle_queued_save(queued.op, DraftStatus::Idle, None);
+            }
             Ok(None) => log_action(
                 acct,
+                kind,
                 queued.op,
                 "withdrawn by the user; it will not be sent",
             ),
-            Ok(Some(refusal)) => log_refusal(acct, queued.op, "withdraw", refusal),
-            Err(err) => log::warn!("outbox[a{acct}]: withdrawing a queued send failed: {err}"),
+            Ok(Some(refusal)) => log_refusal(acct, kind, queued.op, "withdraw", refusal),
+            Err(err) => log::warn!(
+                "outbox[a{acct}]: withdrawing a queued {} failed: {err}",
+                kind_words(kind)
+            ),
         }
         self.rebuild_snapshot().await;
     }
@@ -74,47 +93,64 @@ impl<P: Provider> App<P> {
     /// later pass.
     pub(crate) async fn send_queued_now(&self, queued: &QueuedRef) {
         let acct = self.account_ordinal(&queued.account).await;
+        let kind = self.queued_kind(queued).await;
         match self
             .engine
             .retry_pending_op_now(&queued.account, queued.op)
             .await
         {
             Ok(None) => {
-                log_action(acct, queued.op, "the user asked for it to be sent now");
+                log_action(
+                    acct,
+                    kind,
+                    queued.op,
+                    "the user asked for it to be sent now",
+                );
                 self.drain_account(&queued.account).await;
             }
-            Ok(Some(refusal)) => log_refusal(acct, queued.op, "send now", refusal),
+            Ok(Some(refusal)) => log_refusal(acct, kind, queued.op, "send now", refusal),
             Err(err) => log::warn!("outbox[a{acct}]: sending a queued send now failed: {err}"),
         }
         self.rebuild_snapshot().await;
     }
 
-    /// Records the user's answer to a send whose delivery could not be confirmed.
+    /// Records the user's answer to a send whose delivery could not be confirmed, or saves a held
+    /// draft again.
     ///
-    /// The store refuses an answer to a send that is not waiting for one, so a row that changed
+    /// The store refuses an answer to a write that is not waiting for one, so a row that changed
     /// state under the click cannot be sent again through here. An answer that it did not
     /// arrive drains at once, as Send now does.
     pub(crate) async fn confirm_queued_send(&self, queued: &QueuedRef, answer: Confirmation) {
         let acct = self.account_ordinal(&queued.account).await;
+        let kind = self.queued_kind(queued).await;
+        let draft = kind == PendingOpKind::MailDraftPut;
         match self
             .engine
             .confirm_pending_op(&queued.account, queued.op, answer)
             .await
         {
-            Ok(None) if answer == Confirmation::Delivered => log_action(
-                acct,
-                queued.op,
-                "the user says it was delivered; it will not be sent again",
-            ),
-            Ok(None) => {
+            Ok(None) if answer == Confirmation::Delivered => {
                 log_action(
                     acct,
+                    kind,
                     queued.op,
-                    "the user says it was not delivered; sending it again",
+                    "the user says it arrived; it will not be made again",
                 );
+                self.settle_queued_save(queued.op, DraftStatus::Saved, None);
+            }
+            Ok(None) => {
+                let done = if draft {
+                    "the user asked for it to be saved again"
+                } else {
+                    "the user says it was not delivered; sending it again"
+                };
+                log_action(acct, kind, queued.op, done);
+                self.settle_queued_save(queued.op, DraftStatus::Queued, None);
                 self.drain_account(&queued.account).await;
             }
-            Ok(Some(refusal)) => log_refusal(acct, queued.op, "record an answer for", refusal),
+            Ok(Some(refusal)) => {
+                log_refusal(acct, kind, queued.op, "record an answer for", refusal);
+            }
             Err(err) => log::warn!("outbox[a{acct}]: recording the user's answer failed: {err}"),
         }
         self.rebuild_snapshot().await;
@@ -145,7 +181,7 @@ impl<P: Provider> App<P> {
             _ => None,
         };
         if let Some(refusal) = refusal {
-            log_refusal(acct, queued.op, "edit", refusal);
+            log_refusal(acct, SEND, queued.op, "edit", refusal);
             return;
         }
         let request = match self
@@ -169,16 +205,16 @@ impl<P: Provider> App<P> {
             .cancel_pending_op(&queued.account, queued.op)
             .await
         {
-            Ok(None) => log_action(acct, queued.op, "moved back to Drafts to be edited"),
+            Ok(None) => log_action(acct, SEND, queued.op, "moved back to Drafts to be edited"),
             Ok(Some(refusal)) => {
-                log_refusal(acct, queued.op, "edit", refusal);
-                self.discard_draft(&composition).await;
+                log_refusal(acct, SEND, queued.op, "edit", refusal);
+                let _ = self.discard_draft(&composition).await;
                 self.rebuild_snapshot().await;
                 return;
             }
             Err(err) => {
                 log::warn!("outbox[a{acct}]: withdrawing a queued send to edit it failed: {err}");
-                self.discard_draft(&composition).await;
+                let _ = self.discard_draft(&composition).await;
                 return;
             }
         }
@@ -240,6 +276,8 @@ impl<P: Provider> App<P> {
         // has to be named on the pane.
         let folder_changes = self.queued_folder_changes(account).await;
         let label_changes = self.queued_label_ops(account).await;
+        let before = self.engine.outbox(account).await.unwrap_or_default();
+        let removals = queued_removals(&before);
         let acct = self.account_ordinal(account).await;
         self.log_due_sends(account, acct).await;
         match self.engine.drain_outbox(provider, account).await {
@@ -250,19 +288,20 @@ impl<P: Provider> App<P> {
                 // A queued draft save that got through resolved to a key, and this report is
                 // the only place it is ever named (`docs/drafts.md`).
                 self.record_drained_drafts(&report);
+                self.settle_drained_removals(account, &report, &removals, &after);
                 self.settle_drained_folder_changes(provider, account, &report, &folder_changes)
                     .await;
                 self.settle_drained_label_changes(account, &report, &label_changes)
                     .await;
-                // A send that went out leaves the Outbox, and one that failed again carries a
-                // new attempt count. Both are in the store now, so they are published before
-                // the sync below, which a silent server can hold indefinitely. After the folder
-                // settle rather than before it: a drained rename is out of the queue but not yet
-                // in the stored tree until that settle re-reads it.
+                // A send that went out or a draft that was saved leaves the Outbox, and one that
+                // failed again carries a new attempt count or state. Both are in the store now, so
+                // they are published before the sync below, which a silent server can hold
+                // indefinitely. After the folder settle rather than before it: a drained rename is
+                // out of the queue but not yet in the stored tree until that settle re-reads it.
                 if report
                     .attempted
                     .iter()
-                    .any(|op| op.kind == PendingOpKind::MailSubmit)
+                    .any(|op| matches!(op.kind, SEND | PendingOpKind::MailDraftPut))
                 {
                     self.rebuild_snapshot().await;
                 }
@@ -333,6 +372,17 @@ impl<P: Provider> App<P> {
             .lock()
             .expect("compose-request mutex poisoned") = Some(request);
         self.observer.surface_changed(Surface::ComposeRequest);
+    }
+
+    /// What kind of write the row a person acted on is, for the log. One that has already left the
+    /// queue is taken for a send, the row the Outbox nearly always holds.
+    async fn queued_kind(&self, queued: &QueuedRef) -> PendingOpKind {
+        let rows = self.engine.outbox(&queued.account).await;
+        rows.unwrap_or_default()
+            .iter()
+            .find(|row| row.id == queued.op)
+            .and_then(|row| row.kind)
+            .unwrap_or(SEND)
     }
 
     /// The draft behind a queued send and where the send stands, or `None` when that op is not

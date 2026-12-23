@@ -9,6 +9,10 @@
 
 use engine_core::ids::MailboxId;
 
+#[path = "row_menu_delete.rs"]
+mod delete;
+
+use self::delete::{delete_item, delete_item_over};
 pub use crate::row_menu_offers::AccountOffers;
 #[cfg(feature = "engine")]
 use crate::view::MailboxListSnapshot;
@@ -67,6 +71,13 @@ pub struct RowMenuItem {
     /// single-message form. `None` when it acts on the rows the menu was asked about: a client
     /// dispatches the batch over those rows, and the core works out the messages.
     pub target: Option<MenuMessage>,
+    /// On Delete permanently, whether something it takes is also in a folder other than Trash. It
+    /// leaves Trash and stays there, which the question a client asks first says.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub stays_elsewhere: bool,
     /// What the item opens beside it instead of acting: Labels' labels (rule 11).
     #[cfg_attr(
         feature = "serde",
@@ -195,6 +206,8 @@ struct Found<'s> {
     members: Vec<Fact<'s>>,
     conversation: bool,
     places: Option<&'s AccountPlaces>,
+    /// Whether the list is of Trash.
+    in_trash_list: bool,
 }
 
 fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
@@ -222,6 +235,7 @@ fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
         members,
         conversation,
         places: list.places.iter().find(|p| &p.account == account),
+        in_trash_list: list.showing_trash,
     })
 }
 
@@ -274,15 +288,16 @@ impl Found<'_> {
 
     /// The messages a move to `destination` takes, by the rule the write uses: a
     /// conversation's Sent copies and drafts stay ([`stays_put`](crate::stays_put)), and a
-    /// message already there has nowhere to go.
+    /// message already where the move leaves it has nowhere to go.
     fn moving(&self, destination: Option<&MailboxId>) -> Vec<&Fact<'_>> {
-        let kept = self.places.map_or(&[][..], |p| p.kept.as_slice());
+        let unknown = AccountPlaces::default();
+        let places = self.places.unwrap_or(&unknown);
         self.members
             .iter()
             .filter(|m| {
                 let folders = m.folders.iter().map(String::as_str);
                 let draft = m.kind == MessageKind::Draft;
-                moves(self.conversation, draft, folders, kept, destination)
+                moves(self.conversation, draft, folders, places, destination)
             })
             .collect()
     }
@@ -292,23 +307,6 @@ impl Found<'_> {
         self.places
             .and_then(place)
             .is_some_and(|folder| !self.moving(Some(folder)).is_empty())
-    }
-
-    /// What Delete does here, and whether it takes anything. It moves to Trash; only what is
-    /// in Trash already, or on an account with no Trash, it deletes for good. So nothing is
-    /// lost by one click outside Trash, and Trash itself can still be emptied.
-    fn delete(&self) -> (RowAction, bool) {
-        // Folders not known yet (no Inbox found) say nothing about a Trash being absent.
-        let Some(places) = self.places.filter(|p| p.inbox.is_some()) else {
-            return (RowAction::Delete, false);
-        };
-        let taken = !self.moving(None).is_empty();
-        match places.trash.as_ref() {
-            None => (RowAction::PermanentlyDelete, taken),
-            Some(trash) if !self.moving(Some(trash)).is_empty() => (RowAction::Delete, true),
-            Some(_) if taken => (RowAction::PermanentlyDelete, true),
-            Some(_) => (RowAction::Delete, false),
-        }
     }
 
     /// The one message a report is about: the row's own message, or a conversation's newest
@@ -330,6 +328,7 @@ fn item(action: RowAction, enabled: bool, target: Option<&Fact<'_>>) -> RowMenuI
         action,
         enabled,
         target: target.map(Fact::message),
+        stays_elsewhere: false,
         submenu: None,
     }
 }
@@ -380,10 +379,7 @@ fn one_row(row: &Found<'_>, desktop: bool, offers: AccountOffers<'_>) -> Vec<Vec
             row.moves_to(|p| p.archive.as_ref()),
             own,
         ),
-        {
-            let (delete, enabled) = row.delete();
-            item(delete, enabled, own)
-        },
+        delete_item(row, own),
     ];
     let mut menu = vec![open, respond, state, vec![report], filing];
     if let Some(rule) = rule_item(row, offers.rules) {
@@ -460,21 +456,7 @@ fn many_rows(rows: &[Found<'_>], offers: AccountOffers<'_>) -> Vec<Vec<RowMenuIt
         any(&|row| row.moves_to(|p| p.archive.as_ref())),
         None,
     ));
-    // Delete goes to Trash while anything selected can; only a selection that is all in Trash
-    // already (or on accounts with none) deletes for good.
-    let deletes: Vec<(RowAction, bool)> = rows.iter().map(Found::delete).collect();
-    let delete = if deletes
-        .iter()
-        .all(|(action, _)| *action == RowAction::PermanentlyDelete)
-    {
-        RowAction::PermanentlyDelete
-    } else {
-        RowAction::Delete
-    };
-    let enabled = deletes
-        .iter()
-        .any(|&(action, enabled)| action == delete && enabled);
-    filing.push(item(delete, enabled, None));
+    filing.push(delete_item_over(rows));
     vec![state, filing]
 }
 

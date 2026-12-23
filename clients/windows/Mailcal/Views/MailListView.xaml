@@ -302,14 +302,21 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <!-- A state can be a sentence, so it wraps: a Grid gives it the width left. -->
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon Glyph="{x:Bind StateGlyph, Mode=OneTime}" FontSize="12"
+                                  VerticalAlignment="Top" Margin="0,2,0,0"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind StateText, Mode=OneTime}"
+                        <TextBlock Grid.Column="1" Text="{x:Bind StateText, Mode=OneTime}"
                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{x:Bind AccountText, Mode=OneTime}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" MaxWidth="160" Text="{x:Bind AccountText, Mode=OneTime}"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />

@@ -91,7 +91,7 @@ internal static class CommandBarPresentation
     /// a row menu over the selection does; <c>null</c> for Sync, which acts on the mailbox.
     /// </summary>
     public static RowMenuItem? MenuItem(CommandItem item) =>
-        item.Command is Command.Act act ? new RowMenuItem(act.Action, item.Enabled, item.Target, item.Confirm, item.Submenu) : null;
+        item.Command is Command.Act act ? new RowMenuItem(act.Action, item.Enabled, item.Target, item.Confirm, item.Submenu, item.StaysElsewhere) : null;
 
     /// <summary>
     /// The item standing in Delete's place: Delete, or in Trash Delete permanently

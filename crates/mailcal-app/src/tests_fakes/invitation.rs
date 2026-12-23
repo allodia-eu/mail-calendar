@@ -124,6 +124,21 @@ enum Writes {
     ServerNamed,
     /// It refuses every write with a body that names the resource, as a CalDAV error body can.
     Refused,
+    /// The answer to every write is lost after it was sent, so the write may have landed.
+    Unanswered,
+}
+
+impl Writes {
+    /// What a write to `resource` is answered with before it is looked at.
+    fn answer(self, resource: &str) -> ProviderResult<()> {
+        match self {
+            Self::Named | Self::ServerNamed => Ok(()),
+            Self::Refused => Err(refusal_naming(resource)),
+            Self::Unanswered => Err(ProviderError::needs_confirmation(format!(
+                "no answer to the write of {resource}"
+            ))),
+        }
+    }
 }
 
 impl InvitationFake {
@@ -376,9 +391,7 @@ impl CalendarWrites for InvitationFake {
         _account: &AccountId,
         write: &EventWrite,
     ) -> ProviderResult<EventWriteReceipt> {
-        if self.writes == Writes::Refused {
-            return Err(refusal_naming(write.event.as_str()));
-        }
+        self.writes.answer(write.event.as_str())?;
         if write.guard != WritePrecondition::IfAbsent {
             return Err(ProviderError::invalid_state(
                 "an invitation must be stored as a guarded create",
@@ -425,9 +438,7 @@ impl CalendarWrites for InvitationFake {
         base: &Event,
         rsvp: &EventRsvp,
     ) -> ProviderResult<EventWriteReceipt> {
-        if self.writes == Writes::Refused {
-            return Err(refusal_naming(base.id.as_str()));
-        }
+        self.writes.answer(base.id.as_str())?;
         // Every real adapter refuses a control it cannot honour through this one shared
         // check; the fake does the same, so a core test proves the refusal reaches the user
         // rather than the note being quietly dropped on the way out.

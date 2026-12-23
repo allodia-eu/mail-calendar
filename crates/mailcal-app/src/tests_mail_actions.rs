@@ -18,7 +18,8 @@ use fakes::{EditGate, FakeProvider, account, app, message, msg};
 use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
 
 use crate::{
-    App, BulkAction, Intent, MailActionError, RowRef, SendActionError, tests_fakes as fakes,
+    ActionOutcome, App, BulkAction, Intent, MailActionError, RowRef, SendActionError,
+    tests_fakes as fakes,
 };
 
 #[tokio::test]
@@ -106,7 +107,10 @@ async fn an_agent_action_takes_the_same_door_as_the_user() {
     let app = app(vec![account("acct-1", provider)], &surfaces);
     app.dispatch(crate::Intent::RefreshMail).await;
 
-    assert_eq!(app.act_archive(&msg("acct-1", "m1")).await, Ok(()));
+    assert_eq!(
+        app.act_archive(&msg("acct-1", "m1")).await,
+        Ok(ActionOutcome::Done)
+    );
 
     let edits = edits.lock().unwrap();
     assert_eq!(edits.len(), 1, "exactly one edit reached the provider");
@@ -146,7 +150,10 @@ async fn a_burst_of_agent_writes_costs_one_sync_not_one_per_message() {
     let before = syncs.load(Ordering::SeqCst);
 
     for key in ["m1", "m2", "m3", "m4", "m5"] {
-        assert_eq!(app.act_archive(&msg("acct-1", key)).await, Ok(()));
+        assert_eq!(
+            app.act_archive(&msg("acct-1", key)).await,
+            Ok(ActionOutcome::Done)
+        );
     }
 
     let after = syncs.load(Ordering::SeqCst) - before;
@@ -201,7 +208,10 @@ async fn an_archive_re_syncs_its_own_account_and_leaves_the_others_alone() {
     let (acted_before, watched_before) =
         (acted.load(Ordering::SeqCst), watched.load(Ordering::SeqCst));
 
-    assert_eq!(app.act_archive(&msg("acct-1", "m1")).await, Ok(()));
+    assert_eq!(
+        app.act_archive(&msg("acct-1", "m1")).await,
+        Ok(ActionOutcome::Done)
+    );
 
     assert_eq!(
         acted.load(Ordering::SeqCst) - acted_before,
@@ -275,7 +285,10 @@ async fn a_throttled_mark_read_is_queued_not_rejected() {
 
     // The server stops answering after the message is synced: the edit is queued, not refused.
     unreachable.store(true, Ordering::SeqCst);
-    assert_eq!(app.act_mark_read(&msg("acct-1", "m1"), true).await, Ok(()));
+    assert_eq!(
+        app.act_mark_read(&msg("acct-1", "m1"), true).await,
+        Ok(ActionOutcome::Queued)
+    );
     assert_eq!(
         shown(&app.mailbox_list()),
         (false, false),

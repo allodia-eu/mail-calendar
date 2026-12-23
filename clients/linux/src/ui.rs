@@ -219,7 +219,7 @@ use host_tasks::HostTasks;
 pub(crate) use input::AppInput;
 pub(crate) use launch::AppWindow;
 pub(crate) use launcher_badge::clear as clear_launcher_badge;
-use mail_actions::DeleteTarget;
+use mail_actions::PendingDelete;
 use mailbox::ThreadKey;
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 use model::OpenedMessage;
@@ -306,7 +306,7 @@ pub(crate) struct AppModel {
     /// Counts the signals an open composer's Draft a reply reads again on
     /// (`Surface::ReplyDraft` and `Surface::WritingStyle`).
     reply_draft_read: u64,
-    pending_mail_delete: Option<DeleteTarget>,
+    pending_mail_delete: Option<PendingDelete>,
     composer: Option<ComposeContext>,
     composer_generation: u64,
     /// The drafts being written in windows of their own, and the counter each is named by. Host
@@ -352,7 +352,6 @@ pub(crate) struct AppModel {
     sync_bar: Option<sync_line::SyncBar>,
     /// Which refreshes the person asked for are still running, drawn on their controls.
     requested_refresh: mailcal_bindings::RequestedRefresh,
-    boot_error: Option<String>,
     webview_available: bool,
     calendar_refresh: calendar_actions::CalendarRefreshGate,
     /// The unified Inbox unread on the app's icon in a dock (`docs/app-badge.md`).
@@ -408,9 +407,6 @@ impl AppModel {
     }
 
     fn subtitle(&self) -> String {
-        if let Some(error) = &self.boot_error {
-            return l10n::status_connect_failed(error);
-        }
         // The Outbox builds no mail list, so `total` is 0 there: counting conversations would
         // say "0 conversations" over a list of messages the user can see. The same sentence the
         // pane badge speaks, so the two agree (`docs/folder-pane.md`, rule 13).

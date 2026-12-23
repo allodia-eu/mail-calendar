@@ -1,21 +1,18 @@
 //! Whether an account is already set up: one mailbox registered under two ids.
 
-use std::collections::HashMap;
-
 use engine_api::AccountId;
 
-use super::{AccountRegistry, Registered};
-use crate::ConnectedAccount;
+use super::{AccountRegistry, OpenedAccount, Registered, stored_accounts::Entries};
 
 /// The account other than `except` that is the mailbox `ids` name: keyed by one of them, or
 /// whose own servers derive one (its id pinned before an edit of its own).
 pub(super) fn set_up_as(
-    entries: &HashMap<String, ConnectedAccount>,
+    entries: &Entries,
     ids: &[&AccountId],
     except: Option<&str>,
 ) -> Option<String> {
     entries
-        .iter()
+        .every_one()
         .find(|(other, entry)| {
             Some(other.as_str()) != except
                 && ids.iter().any(|id| {
@@ -33,10 +30,7 @@ impl AccountRegistry {
         id: &AccountId,
         derived: Option<&AccountId>,
     ) -> Option<String> {
-        let entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let entries = self.entries();
         set_up_as(&entries, &ids(id, derived), None)
     }
 
@@ -50,24 +44,19 @@ impl AccountRegistry {
         &self,
         id: &AccountId,
         derived: Option<&AccountId>,
-        entry: ConnectedAccount,
+        opened: OpenedAccount,
     ) -> Result<Registered, String> {
-        let key = id.as_str().to_owned();
-        {
-            let mut entries = self
-                .entries
-                .lock()
-                .expect("account registry mutex poisoned");
+        let key = id.as_str();
+        let opened = self.with_stored_dav_starts(key, opened);
+        let registered = {
+            let mut entries = self.entries();
             if let Some(existing) = set_up_as(&entries, &ids(id, derived), None) {
                 return Err(existing);
             }
-            entries.insert(key.clone(), entry);
-        }
-        self.forget_answers(&key);
-        Ok(Registered {
-            id: key,
-            replaced: None,
-        })
+            self.try_out(&mut entries, key.to_owned(), opened)
+        };
+        self.forget_answers(key);
+        Ok(registered)
     }
 }
 

@@ -11,10 +11,8 @@ pub(crate) enum UseChange {
     Unchanged,
     /// The entry now holds the new choice, with its id pinned.
     Changed {
-        /// The entry's config, re-serialized for the host's store.
-        config_toml: String,
         /// What the entry stored before, for [`AccountRegistry::restore_uses`] when the store
-        /// refuses the new config.
+        /// refuses the new choice.
         previous: AccountShape,
     },
     /// The provider has not granted it; nothing changed.
@@ -107,9 +105,7 @@ impl AccountRegistry {
         on: bool,
         refused: &Capabilities,
     ) -> Option<Toggle> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(id)
             .map(|entry| toggle(entry, capability, on, refused))
     }
@@ -129,10 +125,7 @@ impl AccountRegistry {
         on: bool,
         refused: &Capabilities,
     ) -> Result<UseChange, MailcalError> {
-        let mut entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let mut entries = self.entries();
         let Some(entry) = entries.get_mut(id) else {
             return Err(MailcalError::Config("no such account".to_owned()));
         };
@@ -148,27 +141,13 @@ impl AccountRegistry {
         let previous = shape.clone();
         shape.id = shape.id.take().or(account_id);
         shape.capabilities = Some(next);
-        match entry.to_toml() {
-            Ok(config_toml) => Ok(UseChange::Changed {
-                config_toml,
-                previous,
-            }),
-            Err(err) => {
-                *entry.shape_mut() = previous;
-                Err(MailcalError::Config(err.to_string()))
-            }
-        }
+        Ok(UseChange::Changed { previous })
     }
 
     /// Puts back the uses and id `id` stored before a change the host's store refused. Its links
     /// are left as they are: one set since then is not this change's to undo.
     pub(crate) fn restore_uses(&self, id: &str, previous: AccountShape) {
-        if let Some(entry) = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get_mut(id)
-        {
+        if let Some(entry) = self.entries().get_mut(id) {
             let shape = entry.shape_mut();
             shape.id = previous.id;
             shape.capabilities = previous.capabilities;
@@ -179,9 +158,7 @@ impl AccountRegistry {
     /// is not registered.
     pub(crate) fn placeholder(&self, id: &engine_api::AccountId) -> Option<BoxedAccount> {
         let own = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
+            .entries()
             .get(id.as_str())
             .map(|entry| crate::boot::placeholder(id.clone(), entry));
         own.or_else(|| self.shared_placeholder(id.clone()))
@@ -270,12 +247,7 @@ fn opens(entry: &ConnectedAccount, next: &Capabilities, capability: Capability) 
 impl AccountRegistry {
     /// Where `id`'s dials record whether its Nextcloud server offers Talk.
     pub(crate) fn talk_offer(&self, id: &str) -> Option<crate::talk_offer::TalkOffer> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-        {
+        match self.entries().get(id) {
             Some(ConnectedAccount::Imap { talk, .. }) => Some(talk.clone()),
             _ => None,
         }
@@ -283,12 +255,7 @@ impl AccountRegistry {
 
     /// Where `id`'s dials record its JMAP session, for a test that has no server to read one from.
     pub(crate) fn jmap_session(&self, id: &str) -> Option<crate::jmap_session::JmapSession> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-        {
+        match self.entries().get(id) {
             Some(ConnectedAccount::Jmap { session, .. }) => Some(session.clone()),
             _ => None,
         }

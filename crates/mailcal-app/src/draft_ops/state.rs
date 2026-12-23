@@ -28,13 +28,19 @@ pub(super) struct Composition {
     /// write. Compared only within this process, which is all
     /// [`DefaultHasher`] promises.
     pub(super) saved: Option<u64>,
-    /// The queued save waiting for a network, if the last one did not get through.
+    /// The save waiting for a network, or held because the server never confirmed it, if the
+    /// last one did not get through.
     ///
     /// Held so the drain that eventually stores it can hand its key back here. Nothing else
     /// can: the op settles with nobody watching, and a settled op is not in the queue read.
     /// Without it a composer that stayed open through the outage would save again with
     /// `replacing` empty and leave a second draft on the server.
     pub(super) queued: Option<PendingOpId>,
+    /// A digest of what `queued` holds, compared as `saved` is.
+    pub(super) queued_digest: Option<u64>,
+    /// Whether a copy may be stored under a key this composition was not told: the server left a
+    /// save unanswered, or a newer save was queued while one was on its way.
+    pub(super) unanswered: bool,
     /// The conversation the message belongs to, joined when the composer opened: a reply's or a
     /// forward's from its original, a reopened message's from its own headers. Every save and the
     /// send carry it, so the message stays in its conversation however it is left and resumed.
@@ -66,6 +72,8 @@ impl Composition {
             key: None,
             saved: None,
             queued: None,
+            queued_digest: None,
+            unanswered: false,
             threading: None,
             pictures: Arc::from([]),
             kind: ComposeKind::New,
@@ -75,6 +83,14 @@ impl Composition {
             reply_draft: ReplyDraftHeld::default(),
         }
     }
+}
+
+/// A copy of a finished composition that may be on the server under a key nobody was told, found by
+/// the `Message-ID` all its saves shared.
+#[derive(Debug)]
+pub(crate) struct UnansweredCopy {
+    pub(super) account: AccountId,
+    pub(super) message_id: MessageIdHeader,
 }
 
 /// What a drafted reply reads of its composition, and its held state to change.

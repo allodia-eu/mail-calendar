@@ -87,9 +87,8 @@ impl Provider for ReconnectingGraphProvider {
     /// underlying [`GraphProvider`](provider_graph::GraphProvider), with the same stale-socket
     /// re-dial as the read calls. The `edit` is
     /// keyed by the message's immutable Graph id, so this folder-bound provider can edit a
-    /// message in any folder. Safe to wrap like the idempotent reads; see
-    /// [`should_reconnect`](crate::shared_client::should_reconnect) for why the re-dial can't
-    /// double-apply the mutation.
+    /// message in any folder. It is made again only where the first attempt did not leave
+    /// ([`should_reconnect`](crate::shared_client::should_reconnect)).
     async fn edit_mail(
         &self,
         account: &AccountId,

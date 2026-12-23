@@ -5,9 +5,12 @@
 //!
 //! Split from [`super`] (the tests themselves) so each file stays under the 500-line limit.
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use engine_api::{
@@ -63,6 +66,8 @@ pub(super) struct SubmitProvider {
     draft_deletes: Arc<Mutex<Vec<ProviderKey>>>,
     /// Draft saves left to refuse as retryable, as `offline_sends` does for sends.
     offline_saves: Arc<Mutex<u32>>,
+    /// What the next draft saves are answered with, in order, before any of them is stored.
+    save_answers: Arc<Mutex<VecDeque<ProviderError>>>,
     /// How many saves succeed before the network goes, when it goes that way round. `None`
     /// leaves the provider on whatever `offline_saves` says.
     saves_before_outage: Arc<Mutex<Option<u32>>>,
@@ -103,6 +108,7 @@ impl SubmitProvider {
             draft_metadata: Arc::default(),
             draft_deletes: Arc::new(Mutex::new(Vec::new())),
             offline_saves: Arc::new(Mutex::new(0)),
+            save_answers: Arc::default(),
             saves_before_outage: Arc::new(Mutex::new(None)),
             save_gate: None,
             cut_off: Arc::new(Mutex::new(None)),
@@ -178,6 +184,19 @@ impl SubmitProvider {
         let provider = Self::new();
         *provider.unanswered_sends.lock().unwrap() = sends;
         provider
+    }
+
+    /// A provider that answers its next draft saves with `answers`, in order, and stores the
+    /// ones after that.
+    pub(super) fn answering_saves(answers: impl IntoIterator<Item = ProviderError>) -> Self {
+        let provider = Self::new();
+        provider.save_answers.lock().unwrap().extend(answers);
+        provider
+    }
+
+    /// The answers the next draft saves get, to add to while a test runs.
+    pub(super) fn save_answers(&self) -> Arc<Mutex<VecDeque<ProviderError>>> {
+        Arc::clone(&self.save_answers)
     }
 
     pub(super) fn stopped(&self) -> Arc<AtomicUsize> {
@@ -337,6 +356,9 @@ impl Provider for SubmitProvider {
                 }
                 *left -= 1;
             }
+        }
+        if let Some(answer) = self.save_answers.lock().unwrap().pop_front() {
+            return Err(answer);
         }
         // Recorded on the way in, not on the way out, so the log counts saves that *entered*
         // the provider. That is what makes an overlap visible: two saves in flight at once

@@ -110,9 +110,11 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
 - **A rule is decided once, in the core.** The check that refuses a change and the screen that
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
-  Two exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in,
-  and `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
-  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`.
+  Three exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in;
+  `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
+  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`; and
+  `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
+  whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,
   product-neutral and under the engine's own `AGENTS.md`, then this repo moves its pin. No
   workaround here (retry loop, parallel path, "the engine does not offer this yet"); the work waits.
@@ -188,6 +190,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`onboarding.md`](docs/onboarding.md) | The first add-an-account screen |
 | [`account-autodetect.md`](docs/account-autodetect.md) | Account autodetection; untrusted results, no address in a URL |
 | [`certificate-exceptions.md`](docs/certificate-exceptions.md) | Accepting a server certificate that does not verify |
+| [`credential-record.md`](docs/credential-record.md) | How a credential is stored: the record, the host's read, replace and erase, Windows' two slots |
 | [`mail-oauth.md`](docs/mail-oauth.md) | OAuth at an unknown provider |
 | [`nextcloud-sign-in.md`](docs/nextcloud-sign-in.md) | Nextcloud Login Flow v2 |
 | [`mcp.md`](docs/mcp.md) | The MCP server |

@@ -2,12 +2,15 @@
 //! 14 to 16): the choice it adds to every writable calendar, the meeting made before the write,
 //! and the meeting deleted again when the write fails.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
 
 use async_trait::async_trait;
 use engine_api::{
     Conference, ConferenceEdit, ConferenceKey, ConferenceOrigin, ConferenceService, ConferenceText,
-    ConferenceUri, EntryPoint, MeetingRequest, MeetingService, NewConference,
+    ConferenceUri, EntryPoint, MeetingKey, MeetingRequest, MeetingService, NewConference,
 };
 use engine_provider::{ProviderError, ProviderResult};
 use mailcal_account::{EventEdit, MeetingChange, MeetingChoice};
@@ -18,10 +21,13 @@ use crate::{Account, CalendarWriteStatus, EventIntent, Intent};
 const TALK: &str = "https://cloud.example.org/index.php/call/83h5s7dz";
 
 /// A meeting service that records what it was asked, answering with a Talk conversation, or
-/// refusing every creation.
+/// refusing every creation, or failing the next ones as told.
 #[derive(Default)]
 struct Talk {
     refuses: bool,
+    failures: Mutex<VecDeque<ProviderError>>,
+    /// The key of every request, answered or not.
+    asked: Mutex<Vec<MeetingKey>>,
     made: Mutex<Vec<MeetingRequest>>,
     deleted: Mutex<Vec<String>>,
 }
@@ -33,6 +39,10 @@ impl MeetingService for Talk {
     }
 
     async fn create_meeting(&self, request: &MeetingRequest) -> ProviderResult<Conference> {
+        self.asked.lock().unwrap().push(request.key.clone());
+        if let Some(failure) = self.failures.lock().unwrap().pop_front() {
+            return Err(failure);
+        }
         if self.refuses {
             return Err(ProviderError::permanent("this account may not start one"));
         }
@@ -224,6 +234,71 @@ async fn a_meeting_made_for_an_event_that_was_not_saved_is_deleted_again() {
     assert!(app.update_event(&evt("work", "call"), &edit).await.is_err());
     assert_eq!(*talk.deleted.lock().unwrap(), [TALK, TALK]);
     assert_eq!(talk.made.lock().unwrap().len(), 2);
+}
+
+/// The event may be on the calendar, and on its invitees', so the link it carries must work.
+#[tokio::test]
+async fn a_meeting_on_an_event_that_may_have_been_saved_is_kept() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let talk = Arc::new(Talk::default());
+    let fake =
+        CalendarFake::writing_meetings(vec![event_from_today("call", 1, 9, 30)], &[]).unanswering();
+    let app = calendar_app(vec![meeting_account("work", fake, &talk)], &surfaces);
+    app.dispatch(Intent::RefreshCalendar).await;
+
+    app.dispatch(create(through("work"))).await;
+    assert_eq!(
+        app.calendar_write_status(),
+        CalendarWriteStatus::Unconfirmed
+    );
+    assert!(talk.deleted.lock().unwrap().is_empty(), "a new event");
+
+    let edit = EventEdit {
+        meeting: Some(through("work")),
+        ..EventEdit::default()
+    };
+    assert!(app.update_event(&evt("work", "call"), &edit).await.is_err());
+    assert!(talk.deleted.lock().unwrap().is_empty(), "an edited one");
+    assert_eq!(talk.made.lock().unwrap().len(), 2);
+}
+
+/// A service that keeps the key answers a repeat with the meeting the first request made, so the
+/// key stays while nobody knows whether one was, and goes once it was answered.
+#[tokio::test]
+async fn saving_again_after_an_unanswered_meeting_asks_for_the_same_one() {
+    crate::tests_log_capture::install();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let talk = Arc::new(Talk::default());
+    talk.failures.lock().unwrap().extend([
+        ProviderError::needs_confirmation("no answer"),
+        ProviderError::retryable("connection reset"),
+    ]);
+    let fake = CalendarFake::writing_meetings(vec![event_from_today("call", 1, 9, 30)], &[]);
+    let created = fake.creations();
+    let app = calendar_app(vec![meeting_account("work", fake, &talk)], &surfaces);
+    app.dispatch(Intent::RefreshCalendar).await;
+
+    app.dispatch(create(through("work"))).await;
+    assert_eq!(app.calendar_write_status(), CalendarWriteStatus::NotSaved);
+    assert!(created.lock().unwrap().is_empty());
+    let edit = EventEdit {
+        meeting: Some(through("work")),
+        ..EventEdit::default()
+    };
+    // Another event's meeting is another meeting.
+    assert!(app.update_event(&evt("work", "call"), &edit).await.is_err());
+    app.dispatch(create(through("work"))).await;
+    app.dispatch(create(through("work"))).await;
+
+    let asked = talk.asked.lock().unwrap();
+    assert_ne!(asked[0], asked[1], "another event");
+    assert_eq!(asked[0], asked[2], "the same one, asked again");
+    assert_ne!(asked[2], asked[3], "answered, so the next is a new one");
+    let lines = crate::tests_log_capture::lines_from(&["mailcal_app::calendar_ops::video_meeting"]);
+    assert!(
+        lines.iter().any(|line| line.contains("may have been made")),
+        "{lines:?}"
+    );
 }
 
 #[tokio::test]

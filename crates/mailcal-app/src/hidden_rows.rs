@@ -1,14 +1,28 @@
 //! Messages taken off the list the moment the user moves them, kept off until the store agrees.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    time::Instant,
+};
 
 use engine_api::{AccountId, MailListRow, MailboxId, Provider, ProviderKey};
 
 use crate::App;
 
-/// Per hidden `(account, key)`: the folders the message was filed in when it was hidden, or
-/// `None` when the store did not hold it then.
-pub(crate) type HiddenRows = HashMap<(String, String), Option<BTreeSet<String>>>;
+/// The hidden rows, per `(account, key)`.
+pub(crate) type HiddenRows = HashMap<(String, String), HiddenRow>;
+
+/// Why a row is off the list, and how it comes back.
+#[derive(Debug)]
+pub(crate) struct HiddenRow {
+    /// The folders the message was filed in when it was hidden, or `None` when the store did not
+    /// hold it then.
+    was: Option<BTreeSet<String>>,
+    /// When the answer to its move was lost. The first sync begun after that and answered by the
+    /// server settles it: the store then shows where the message is, and a hide it does not
+    /// contradict is over.
+    doubted: Option<Instant>,
+}
 
 impl<P: Provider> App<P> {
     /// Hides `keys` until the store stops reporting them or files them somewhere else.
@@ -31,15 +45,33 @@ impl<P: Provider> App<P> {
             .collect();
         let mut hidden = self.hidden_rows();
         for key in keys {
-            let was = filed.remove(key.as_str());
-            hidden.insert((account.as_str().to_owned(), key.as_str().to_owned()), was);
+            let row = HiddenRow {
+                was: filed.remove(key.as_str()),
+                doubted: None,
+            };
+            hidden.insert(row_id(account, key), row);
         }
     }
 
     /// Undoes one row's hide, so a refused write puts that row back on the next rebuild.
     pub(crate) fn restore_row(&self, account: &AccountId, key: &ProviderKey) {
-        self.hidden_rows()
-            .remove(&(account.as_str().to_owned(), key.as_str().to_owned()));
+        self.hidden_rows().remove(&row_id(account, key));
+    }
+
+    /// Keeps a hidden row off the list only until a sync says where the message is: its move may
+    /// have been made, and it is not repeated.
+    pub(crate) fn doubt_row(&self, account: &AccountId, key: &ProviderKey) {
+        if let Some(row) = self.hidden_rows().get_mut(&row_id(account, key)) {
+            row.doubted = Some(Instant::now());
+        }
+    }
+
+    /// Shows `account`'s doubted rows again after a sync that began at `began` and that the
+    /// server answered: where the store now has them is where they are.
+    pub(crate) fn settle_doubted_rows(&self, account: &AccountId, began: Instant) {
+        self.hidden_rows().retain(|(owner, _), row| {
+            owner != account.as_str() || row.doubted.is_none_or(|doubted| doubted > began)
+        });
     }
 
     /// Every hidden `(account, key)`, as the list filters on it.
@@ -64,12 +96,12 @@ impl<P: Provider> App<P> {
             })
             .collect();
         let mut hidden = self.hidden_rows();
-        hidden.retain(|(account, key), was| {
+        hidden.retain(|(account, key), row| {
             if !read.contains(account.as_str()) {
                 return true;
             }
             now.get(&(account.as_str(), key.as_str()))
-                .is_some_and(|folders| was.as_ref().is_none_or(|was| same(was, folders)))
+                .is_some_and(|folders| row.was.as_ref().is_none_or(|was| same(was, folders)))
         });
         hidden.keys().cloned().collect()
     }
@@ -79,6 +111,10 @@ impl<P: Provider> App<P> {
             .lock()
             .expect("pending-removals mutex poisoned")
     }
+}
+
+fn row_id(account: &AccountId, key: &ProviderKey) -> (String, String) {
+    (account.as_str().to_owned(), key.as_str().to_owned())
 }
 
 fn same(was: &BTreeSet<String>, now: &BTreeSet<&str>) -> bool {

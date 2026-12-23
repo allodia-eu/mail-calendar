@@ -9,7 +9,7 @@ use engine_core::{
     mail::{Mailbox, MailboxRole},
 };
 
-use super::{FolderDelete, FolderRole, FolderRow, folder_paths, sorted_folder_rows};
+use super::{FolderRole, FolderRow, folder_paths, sorted_folder_rows};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
@@ -320,7 +320,7 @@ fn a_row_serialises_to_exactly_these_fields() {
         visible: true,
         pending: false,
         in_trash: false,
-        delete: FolderDelete::Trash,
+        delete: super::FolderDelete::Trash,
         editable: false,
         accepts_folders: true,
         accepts_messages: false,

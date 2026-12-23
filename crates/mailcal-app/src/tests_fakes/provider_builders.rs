@@ -76,6 +76,8 @@ impl FakeProvider {
             reports: Arc::new(Mutex::new(Vec::new())),
             fail: Arc::new(AtomicBool::new(false)),
             refuse_edits: Arc::new(AtomicBool::new(false)),
+            unanswered: Arc::new(AtomicBool::new(false)),
+            cannot_purge: false,
             syncs: Arc::new(AtomicUsize::new(0)),
             email_mailbox: None,
             concurrent_fetches: 1,
@@ -358,9 +360,6 @@ impl FakeProvider {
         self
     }
 
-    /// A shared handle to this provider's failure switch, so a test can knock it offline (and
-    /// back) between operations; e.g. to prove a warmed body still opens from the cache with
-    /// the provider down.
     /// Reports `n` as the transport's fetch width, so a test can drive the body warm as an
     /// HTTP adapter (overlapping fetches) rather than a single-socket one.
     pub(crate) fn with_concurrent_fetches(mut self, n: usize) -> Self {
@@ -382,17 +381,6 @@ impl FakeProvider {
     /// The shared counter recording the most source fetches ever in flight at once.
     pub(crate) fn in_flight_peak(&self) -> Arc<Mutex<(usize, usize)>> {
         Arc::clone(&self.peak_in_flight)
-    }
-
-    pub(crate) fn failure_switch(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.fail)
-    }
-
-    /// A shared handle that, when on, makes the server refuse every edit **for good**: the
-    /// outcome an outbox does not retry, as opposed to [`failure_switch`](Self::failure_switch)'s
-    /// unreachable server, whose edits stay queued.
-    pub(crate) fn refusal_switch(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.refuse_edits)
     }
 
     /// A shared handle to this provider's sync counter; how many times the app has streamed

@@ -191,16 +191,146 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
 3. **When it returns, the launch view gives way** to whatever the client would otherwise show
    first (the welcome screen, account setup or the mailbox). A constructor that failed shows
    `status_connect_failed`, as before.
+4. **A credential store that cannot be read is not an empty one.** Only the store's own "not
+   found" means nothing is stored. After any other failure (a locked keychain, a refused prompt)
+   the client opens no core, writes nothing derived from the failed read, and never shows the
+   welcome screen or account setup, which would read as every account having gone. It says so
+   (`status_accounts_unreadable`) with a way to try again, in the same view as a failed
+   constructor.
+   - **The store's own list of its entries decides which accounts there are.** An index of ids kept
+     beside them is their order and nothing more: one that cannot be read, or cannot be written
+     after an add, is logged and stops nothing, and one that can be read never stands in for a list
+     that failed. The core purges what it holds for an account it is not given
+     (`boot_purge.rs`), its queued changes included, so a short list costs more than a launch that
+     stopped. Linux asks for the list a second time, so one that fails in passing leaves no account
+     out. If that fails too, the accounts the index names are read one by one, and one entry is
+     handed on as unreadable whatever they give: beside such an entry the core purges nothing. With
+     no mail account among them the read has failed.
+   - **One account's entry that cannot be read does not stop the launch.** It is handed on as an
+     empty config, which the core leaves out and reports ([`notices.md`](notices.md),
+     `AccountsSkipped`), and beside which it purges nothing.
+   - **With no mail account left to read, refused and damaged part ways.** An entry is refused when
+     the store did not answer for it: it is locked, or its key cannot be used now. It may be whole,
+     so one refused entry that may be a mail account makes the read a failed one, with Retry. An
+     entry is damaged when the store answered and what it gave cannot be decrypted, decoded or read
+     by the core. Asking again gives the same, so the launch goes on: the client hands the entry on
+     as an empty config, or as it is, keeps it in the store, and shows account setup, neither Retry
+     nor an empty mailbox. Signing in to that account again replaces the value, and until then the
+     core purges nothing it holds for it. Only a config a plain-text keyring cut short is removed
+     ([`notices.md`](notices.md)). A store that is damaged as a whole names no entry to keep
+     or replace, so it counts as refused.
+     - **An entry a newer release stored is neither**: it is whole, and an update opens it. With no
+       mail account left to read and none refused, the same view says so and asks for an update
+       (`status_accounts_newer`), with Retry and without the way out below, which would delete it.
+       Beside damaged accounts it comes first. Only Windows can meet one, because only its store
+       names the version it is in ([`credential-record.md`](credential-record.md)).
+     - **Android's store of an earlier release counts as refused when it is damaged throughout**, that
+       is when it holds a damaged mail account and none that can be read. Setup's first save would
+       write the vault, a written vault means the move is done, and the next launch would delete the
+       store, the only copy.
+     - **On Linux a damaged item in a sandbox's keyring file is removed when its account is saved or
+       removed**, because `oo7` neither replaces nor deletes one. Only that item goes; another
+       damaged one stays and is still reported.
+     - **On Android removing the last mail account that can be read removes the damaged ones too.**
+       Nothing recoverable goes: the vault holds such an account as an id and an empty config, since
+       the key that opened the others did not open it, and its mail is on the server. Changes still
+       queued for it are purged at the next launch. On Linux they stay, because there an entry the
+       core cannot read may be one a later version can.
+   - **An entry of the core's own is not a mail account** (the Allodia sign-in, the own endpoint's
+     key, a Zoom account's), so one that stays refused never stops a launch: with no mail account
+     beside it the client shows account setup. An entry that was read is told by its content
+     (`is_reserved_config`), one that was refused by its id (`is_reserved_id`).
+   - **The read runs off the UI thread, behind the launch view,** as the constructor does: a store
+     may hold the call while it asks for a password, and a retry must be seen to be working
+     ([`waiting.md`](waiting.md)). A second retry pressed meanwhile starts nothing: two cores must
+     not open one store.
+   - **Settings is not offered until the launch has succeeded,** because its Add account is account
+     setup by another way in.
+   - An iPhone or iPad also tries again when the app becomes active, because its Keychain answers
+     nobody between a restart and the first unlock. The Mac does not: a cancelled password prompt
+     makes the app active, which would raise it again.
+   - **The one exception is a store that can never be opened again.** Android's vault is sealed
+     under a key the device never backs up, so on a restored device the key is missing or does not
+     match, and no retry can mend it. The client discards that vault, logs that it did, and shows
+     account setup. Only an answer counts, never a failure to answer: the Keystore holds no such key
+     (`getKey` returns null), it ran the key over the vault and the two do not match
+     (`AEADBadTagException`), or the stored value was read and is not one the app writes. A write
+     that was cut off can leave the last: the platform keeps the previous file until it takes the
+     new one for written, which on some builds is before that has reached the disk. The same line
+     decides whether the store of an earlier release, moved in at the first launch, may be given up
+     on. That store is deleted only once the vault's own file has been opened.
+   - **Once a Retry has failed too, the view also says what a person can do.** The client cannot
+     tell a failure that never passes from one that does, and what is stored may still be whole, so
+     it clears nothing unasked. Under the message, from the first
+     failed Retry of a launch until one succeeds: `status_accounts_unreadable_kept` (nothing was
+     deleted), the platform's own step, and `status_accounts_unreadable_help`, a link to
+     `help_page_url(StoredAccountsUnreadable)`. The step is one catalog key per platform, which the
+     client does not reword, and it says that the accounts have to be set up again and that changes
+     not yet sent to the server may be lost. It goes with
+     `status_accounts_unreadable` alone, never with `status_connect_failed`. The ways out:
+     - Android (`…_step_android`): restart the device, then clear the app's storage in the system
+       settings, which also removes the mail, the settings and the changes not yet sent that are kept
+       on the device. It is the only way out
+       of a Keystore that refuses the key at every launch, and of a vault that opens but holds no
+       list of accounts.
+     - Linux, the desktop's keyring (`…_step_linux`): log out and in, which unlocks it, then delete
+       this app's items in the desktop's password manager. Changes not yet sent may be lost: once
+       one account is set up again, the next launch purges what the core holds for every account not
+       set up again by then, its queued changes included.
+     - Linux, a sandbox (`…_step_linux_file`): log out and in, then delete the app's own keyring
+       file, `keyrings/default.keyring` in its data directory
+       (`~/.var/app/<app id>/data` for a Flatpak), which the key the desktop hands out no longer
+       opens. The text names the file's full path. Changes not yet sent may be lost in the same way.
+     - macOS (`…_step_macos`): restart and log in, which unlocks the login keychain, then delete
+       this app's entries in Keychain Access. The text names what to search for, the app's Keychain
+       service, under which an entry without a label is listed. Which keychain holds them depends on
+       the build: the App Store's is the data protection keychain (*iCloud* or *Local Items*), the
+       download's the login keychain. Changes not yet sent may be lost in the same way.
+     - iOS · iPadOS (`…_step_ios`): restart the device and unlock it, then remove the stored accounts
+       with the button below the hint, the one way out that is inside the app (next rule).
+     - Windows (`…_step_windows`): restart the computer, which ends another copy of the app that holds
+       the store and restarts Credential Manager, then remove this app's generic credentials there.
+       The text names exactly what their names start with, the namespace of a dev build included. What
+       else goes with them, the Allodia sign-in, video meeting accounts and an AI key of one's own, is
+       for the help page to say. Installing the app again does not help, since
+       credentials outlive it. Changes not yet sent may be lost in the same way as on Linux.
+   - **On an iPhone or iPad the app removes the stored accounts itself, when asked.** A Keychain item
+     survives the app being deleted there, and the system shows it nowhere, so nothing outside the
+     app can remove it. No other client offers this: there the person has a way of their own.
+     - It is offered with the hint and never before it, below it, destructive and secondary to Retry
+       (`action_remove_stored_accounts`).
+     - An alert says what goes and what may be lost before anything does
+       (`remove_stored_accounts_message`). Cancel changes nothing. Neither button is made the default,
+       as Apple's guidelines ask of an alert that destroys something.
+     - Everything under the app's Keychain service goes: the accounts, their order, and the core's own
+       entries (the Allodia sign-in, Zoom accounts, the own endpoint's key). They are deleted by the
+       service alone, so an item that cannot be read or listed goes too. Nothing else is touched.
+     - The core is told (`forget_stored_accounts`), and the items are deleted once more: a background
+       pass still open, or a renewed sign-in the Keychain had refused, would otherwise store an account
+       again ([`credential-record.md`](credential-record.md), "Several cores in one process").
+     - The launch then starts again, and with nothing stored it shows account setup. A Keychain that
+       refuses the delete leaves the failure on screen with `status_accounts_unreadable_remove_failed`,
+       and Retry.
+     - The core's own rule decides about the mail and the queued changes of the removed accounts. A
+       launch that lists no account purges nothing (`account_gc.rs`), so they stay in the store under
+       their account's id, for an account that is set up again as it was. The first launch that lists
+       an account purges those of every account not set up again by then. Hence "may be lost".
+   - **A client that knows of no stored account does not say that stored accounts could not be
+     read.** Linux tells this from the keyring's own answer: no Secret Service on the session bus,
+     no keyring made yet, or a locked one that lists none of this app's items. In a sandbox it tells
+     it from the keyring file, which the first save makes: without the file nothing is stored,
+     whatever the desktop answered, and with it accounts may be, also when the desktop has no Secret
+     portal any more. With nothing stored the page shows `status_connect_failed` with the reason.
 
 The demo and showcase constructors open a store of their own and may stay on the UI thread: they
 are development and screenshot tools, and no migration runs on a store they just created.
 
-| | Thread | Launch view |
-|---|---|---|
-| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening |
-| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` |
-| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null and no error is set |
-| Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting |
+| | Thread | Launch view | Stored accounts that cannot be read (rule 4) |
+|---|---|---|---|
+| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `launchRetried`. An item the Keychain cannot decode (`errSecDecode`) is damaged, any other failure is a refusal. Damaged accounts alone open account setup (`holdsNoMailAccount`). iOS and iPadOS also offer to remove the stored accounts (`offersRemoval`) |
+| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` while the model is opening, `LaunchFailureVisibility` once it has failed | `CredentialStore.Configs()` throws, `NewerAccountsException` for a newer release's ([`credential-record.md`](credential-record.md)); `LaunchFailureVisibility` with the reason and Retry, and the way out once `LaunchState.RetryFailed`. Damaged accounts alone open account setup |
+| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set | `SecureStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `Launch.retryFailed`. One vault holds every account, so there is no index; an entry the store of an earlier release held damaged is the one kind that is handed on empty, and alone it opens account setup. A vault that can never be opened again is discarded |
+| Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting, and once it has failed (`LaunchView::Failed`) | `SecretStore::load()` is an error; the launch page with Retry, and the way out once `Opening::retry_failed`. A list that fails twice is replaced by reading the accounts the index names, with one handed on empty. Damaged accounts alone open account setup |
 
 ---
 
@@ -208,16 +338,14 @@ are development and screenshot tools, and no migration runs on a store they just
 
 The invariants above are held by the type system where possible, and by tests where not:
 
-- `crates/mailcal-bindings/src/tests_credential_ordering.rs`: the same property on **each of the
-  three paths that open an account**: cold background worker, foreground app, `add_account`. Each
-  drives the real FFI constructor over a live loopback token endpoint that rotates, with a mail host
-  that refuses. All three were watched failing over the old ordering; skipping the registration makes
-  the two boot tests fail with *no dial having happened at all*, which is the type gate doing its job.
-  They are three tests rather than one on purpose: they share a dial now, but "these paths are the
-  same" is exactly what was believed before, and the divergence lived in the path with no test.
+- `crates/mailcal-bindings/src/tests_credential_ordering.rs`: a rotation during the connect is not
+  lost on any of the **three paths that open an account**: cold background worker, foreground app,
+  `add_account`. Each drives the real FFI constructor over a live loopback token endpoint that
+  rotates. They share a dial and are tested apart all the same, since a path that stops sharing it
+  loses a grant.
 - `crates/mailcal-bindings/src/account_registry/tests.rs`: the registry's own rules: no entry means
-  no dial; a rotation advances the entry a later persist reads from; `commit` cannot put a
-  stale config back; a rollback restores what it displaced rather than deleting a live account.
+  no dial; a rotation advances the entry a later persist reads from; keeping an account cannot put
+  a stale config back; a sign-in that is given up leaves the account it would have replaced.
 - `crates/mailcal-bindings/src/tests_credentials.rs`: the store is live before the first refresh can
   be; a failed add leaves no entry; a refusing store fails the add and reports the erase.
 - `crates/mailcal-account/src/graph/token_source/tests.rs`: one refresh per account however many

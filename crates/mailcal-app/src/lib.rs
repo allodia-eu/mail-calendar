@@ -112,6 +112,7 @@ mod sender_identity;
 mod sender_names;
 mod settings_accounts;
 mod signatures;
+mod signin_expired;
 mod snapshot;
 mod snapshot_search;
 mod staged_files;
@@ -152,7 +153,7 @@ pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importan
 pub use helpers::{export_file_name, forward_subject, reply_subject};
 pub use invitations_fallback::ReplyPrompt;
 pub use invitations_rsvp::InvitationResponse;
-pub use mail_ops::result::{MailActionError, SendActionError};
+pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
 pub use mailcal_account::EventDetail;
 use mcp_settings::McpSettingsState;
 pub use prefetch::default_prefetch_size_limit;
@@ -174,6 +175,7 @@ use signatures::SignatureState;
 pub use signatures::{
     SIGNATURE_IMAGE_LIMIT_BYTES, SignatureBody, SignatureChange, signature_image, signature_name,
 };
+pub use signin_expired::SignInsSeen;
 use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
 use sync_progress::SyncProgressState;
@@ -405,14 +407,8 @@ pub struct App<P> {
     use_problems: Mutex<use_problems::UseState>,
     /// Where each account's links are read from ([`account_links`]).
     links: Mutex<account_links::LinkState>,
-    /// Accounts whose stored OAuth grant is **dead**: the refresh token expired or was revoked,
-    /// so it no longer mints an access token at all (Google `invalid_grant`, a Microsoft
-    /// `AADSTS700082`, a withdrawn OAuth JMAP token). Nothing syncs until the user signs in
-    /// again. Distinct from the two lists above (those are missing *scopes*, with the rest of the
-    /// account working) and from [`unreachable_accounts`](Self::unreachable_accounts) (the server
-    /// answered; it refused the credential), so an account here is kept **out** of the outage set
-    /// and surfaces via [`Surface::Connectivity`] as a "your sign-in expired; reconnect" prompt.
-    signin_expired_accounts: Mutex<BTreeSet<String>>,
+    /// Accounts whose stored sign-in their server refused ([`signin_expired`]).
+    signin_expired: Mutex<signin_expired::Expired>,
     observer: Arc<dyn AppObserver>,
 }
 

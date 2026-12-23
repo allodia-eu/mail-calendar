@@ -74,6 +74,13 @@ leave it there. This is the path the debug fixtures and the showcase engine take
 - **`mark_as_not_spam` is not an MCP tool.** No read tool surfaces Junk, so an agent has no way to
   name a message to un-spam ([`mcp.md`](mcp.md)).
 
+## A report that waits
+
+A report goes through the outbox like any other write. One that waits keeps its message off the
+list; one the server refuses, then or later, puts it back; one whose answer was lost is never
+repeated, and the next sync shows where the message is ([`sending.md`](sending.md), "Queued, refused
+and never confirmed").
+
 ## Enforcement
 
 When you change what reporting does:

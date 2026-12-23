@@ -189,6 +189,7 @@ pub(crate) fn every_message_row_offers_the_window_by_name() {
                     target: Some(target),
                     confirm: false,
                     submenu: None,
+                    stays_elsewhere: false,
                 }],
             }],
         }

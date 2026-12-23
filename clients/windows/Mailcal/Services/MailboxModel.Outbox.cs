@@ -111,10 +111,11 @@ public sealed partial class MailboxModel
         QueuedAction.SendAgain => "outbox: sending a refused message again at the user's request",
         QueuedAction.Edit => "outbox: moving a queued message back into Drafts to edit it",
         QueuedAction.Cancel => "outbox: withdrawing a queued message at the user's request",
-        QueuedAction.Discard => "outbox: discarding a refused message at the user's request",
+        QueuedAction.Discard => "outbox: discarding a message at the user's request",
         QueuedAction.MarkSent => "outbox: the user confirmed an unconfirmed message was delivered",
         QueuedAction.ConfirmNotSent =>
             "outbox: the user said an unconfirmed message was not delivered; sending it again",
+        QueuedAction.SaveAgain => "outbox: saving a held draft again at the user's request",
         _ => "outbox: acting on a queued message at the user's request",
     };
 
@@ -172,6 +173,7 @@ public sealed partial class MailboxModel
         L10n.OutboxSending(),
         L10n.OutboxUnconfirmed(),
         L10n.OutboxNotSent(),
+        L10n.OutboxDraftUnconfirmed(),
         WaitingGlyph: "\uE823",      // Clock
         SendingGlyph: "\uE724",      // Send (a paper plane), as the Sent folder's row carries
         UnconfirmedGlyph: "\uE7BA", // Warning

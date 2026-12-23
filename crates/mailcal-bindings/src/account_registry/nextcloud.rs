@@ -10,29 +10,20 @@ impl AccountRegistry {
     /// login name it was made under. `None` when the server named no user, or none was made.
     pub(crate) fn nextcloud_account(&self, server: &str, user: Option<&str>) -> Option<String> {
         let user = user?;
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .iter()
-            .find_map(|(id, entry)| match entry {
-                ConnectedAccount::Imap { config, .. } => config
-                    .nextcloud
-                    .as_ref()
-                    .filter(|login| login.server == server && login.user.as_deref() == Some(user))
-                    .map(|_| id.clone()),
-                _ => None,
-            })
+        self.entries().iter().find_map(|(id, entry)| match entry {
+            ConnectedAccount::Imap { config, .. } => config
+                .nextcloud
+                .as_ref()
+                .filter(|login| login.server == server && login.user.as_deref() == Some(user))
+                .map(|_| id.clone()),
+            _ => None,
+        })
     }
 
     /// The app password a Nextcloud sign-in stored for `id`, with the server that issued it:
     /// what withdrawing it, or asking about a wipe, presents. `None` for every other account.
     pub(crate) fn nextcloud_credentials(&self, id: &str) -> Option<(Root, AppCredentials)> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)?
-        {
+        match self.entries().get(id)? {
             ConnectedAccount::Imap { config, .. } => issued(config),
             _ => None,
         }

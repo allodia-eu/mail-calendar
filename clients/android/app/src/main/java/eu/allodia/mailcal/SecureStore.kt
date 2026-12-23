@@ -16,9 +16,15 @@ import android.content.Context
 internal object SecureStore {
     private const val VAULT_FILE = "mailcal-accounts"
 
-    // Every stored account's config TOML, in the order they were added (empty on first run).
+    // Every stored account's config TOML, in the order they were added (empty on first run), a
+    // damaged one as an empty text.
+    //
+    // Throws when the store could not be read, which is never "nothing stored": the caller shows no
+    // setup and writes nothing (docs/boot-sequence.md). Blocks on the Keystore and the disk, so it
+    // is never called on the main thread. The same goes for a save and a removal.
     @Synchronized
-    fun configs(context: Context): List<String> = vault(context).accounts().map { it.config }
+    fun configs(context: Context, reserved: ReservedEntries = ReservedEntries()): List<String> =
+        vault(context, reserved).configs()
 
     // Stores [config] under account [id], replacing any existing one (a reconnect after a
     // credential change) and appending it on first add, so the switcher stays stable.
@@ -30,15 +36,17 @@ internal object SecureStore {
     @Synchronized
     fun remove(context: Context, id: String) = vault(context).remove(id)
 
-    private fun vault(context: Context) = AccountVault(
+    private fun vault(context: Context, reserved: ReservedEntries = ReservedEntries()) = AccountVault(
         prefs = context.getSharedPreferences(VAULT_FILE, Context.MODE_PRIVATE),
-        sealer = KeystoreSealer,
+        sealer = KeystoreSealer(KeystoreSealer.VAULT_ALIAS),
         legacy = LegacySecureStore(context),
+        onDisk = PreferencesFile(context, VAULT_FILE)::texts,
         onDiscard = { reason ->
-            logUiWarn("secure store: discarded stored accounts it cannot read: $reason")
+            logUiWarn("secure store: discarded stored accounts: $reason")
         },
         onMigrated = { count ->
             logUiInfo("secure store: moved $count account(s) out of the legacy store")
         },
+        reserved = reserved,
     )
 }

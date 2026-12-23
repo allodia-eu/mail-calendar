@@ -22,8 +22,7 @@ use engine_core::{
 };
 use engine_provider::{ContactSourceSync, ContactsProvider};
 use mailcal_account::{
-    ContactEdit, CredentialOrigin, GraphTokenSource, build_contact_draft,
-    connect_graph_contact_providers,
+    ContactEdit, GraphTokenSource, build_contact_draft, connect_graph_contact_providers,
 };
 
 use super::live_graph_contacts::config;
@@ -58,8 +57,7 @@ async fn live_a_shared_mailboxs_contacts_open_under_its_own_address() {
         return;
     };
     let account: AccountId = config.account_id().expect("account id");
-    let tokens = GraphTokenSource::new(&config, account.clone(), None, CredentialOrigin::Stored)
-        .expect("token source");
+    let tokens = GraphTokenSource::new(&config, account.clone(), None, None).expect("token source");
 
     let own = connect_graph_contact_providers(&account, tokens.clone(), false, None)
         .await

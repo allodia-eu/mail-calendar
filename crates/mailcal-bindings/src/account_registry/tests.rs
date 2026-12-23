@@ -9,13 +9,13 @@
 
 use mailcal_account::{
     AccountError, GoogleConfig, JmapAccountConfig, MicrosoftConfig, OAuthGrant, Secret,
+    SignInNumber,
 };
 use provider_imap::ImapError;
 
-use super::{AccountRegistry, JmapLookup, Rotation, dial::ConnectFailure};
-use crate::ConnectedAccount;
+use super::{AccountRegistry, Answered, JmapLookup, OpenedAccount, dial::ConnectFailure};
 
-fn jmap_entry(refresh: &str) -> (String, ConnectedAccount) {
+fn jmap_entry(refresh: &str) -> (String, OpenedAccount) {
     let config = JmapAccountConfig {
         email: "alice@example.com".to_owned(),
         base_url: "https://api.example.com".to_owned(),
@@ -42,23 +42,24 @@ fn jmap_entry(refresh: &str) -> (String, ConnectedAccount) {
         .expect("a valid account id")
         .as_str()
         .to_owned();
-    (
-        id,
-        ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
-    )
+    (id, OpenedAccount::jmap(config, None))
 }
 
 fn account_id(id: &str) -> engine_api::AccountId {
     engine_api::AccountId::try_from(id).expect("a valid account id")
 }
 
+/// What the host's store is given for `id`.
+fn stored(registry: &AccountRegistry, id: &str) -> String {
+    registry
+        .to_store(id)
+        .expect("a registered account")
+        .expect("a config that serialises")
+}
+
 /// The runtime half of the type-level rule: no entry, no dial.
 ///
-/// The compile-time half cannot be written as a test; `AccountDial::from_entry` is `pub(super)`,
+/// The compile-time half cannot be written as a test; `AccountDial::of` is `pub(super)`,
 /// so a module outside the registry that tries to build one does not compile, and a test that does
 /// not compile is not a test. What *is* checkable is that the only public door refuses.
 #[test]
@@ -82,24 +83,13 @@ fn an_unregistered_account_cannot_be_dialed() {
 fn a_rotation_advances_the_entry_the_persist_reads_from() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
-    let _registered = registry.pre_register(id.clone(), entry);
+    registry.register_stored(&id, entry);
 
-    let rotation = registry.rotate_refresh_token(&account_id(&id), "rotated-refresh");
+    let rotation =
+        registry.rotate_refresh_token(&account_id(&id), registry.sign_in(&id), "rotated-refresh");
 
-    let Rotation::Advanced {
-        family,
-        config_toml,
-    } = rotation
-    else {
-        panic!("an OAuth JMAP account's rotation must advance its entry");
-    };
-    assert_eq!(family, "jmap");
-    // What the sink hands the store...
-    assert!(config_toml.contains("rotated-refresh"));
-    // ...is the same thing a later `persist_registered_grant` would read.
-    let from_registry = registry
-        .oauth_config_toml(&id)
-        .expect("a registered OAuth account");
+    assert_eq!(rotation, Answered::Changed("jmap"));
+    let from_registry = stored(&registry, &id);
     let parsed = mailcal_account::load_jmap_str(&from_registry).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
@@ -108,29 +98,20 @@ fn a_rotation_advances_the_entry_the_persist_reads_from() {
     );
 }
 
-/// Attaching the live token source after a dial cannot touch the config, which is what makes the
-/// connect-before-register trap unexpressible rather than merely documented.
-///
-/// The old API took a whole `ConnectedAccount` back after the connect, and two paths passed the
-/// config their connect had parsed from the original TOML. That silently undid a rotation the sink
-/// had already persisted, so the registry and the store disagreed for the rest of the session and
-/// the next launch presented a replay. There is no longer a method that could do it.
+/// Keeping an account keeps it as it is registered, with a token rotated during its dial: the
+/// config the dial was made from is never put back.
 #[test]
 fn committing_after_a_dial_cannot_put_a_stale_config_back() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
     let registered = registry.pre_register(id.clone(), entry);
-    registry.rotate_refresh_token(&account_id(&id), "rotated-mid-dial");
+    let sign_in = registry.sign_in_holding(&id, "original-refresh");
+    registry.rotate_refresh_token(&account_id(&id), sign_in, "rotated-mid-dial");
 
-    // The successful path consumes only the rollback token; the registered entry is untouched.
-    registered.commit();
+    registry.keep(&registered);
 
-    let parsed = mailcal_account::load_jmap_str(
-        &registry
-            .oauth_config_toml(&id)
-            .expect("a registered OAuth account"),
-    )
-    .expect("valid config TOML");
+    let parsed =
+        mailcal_account::load_jmap_str(&stored(&registry, &id)).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
         "rotated-mid-dial",
@@ -145,10 +126,13 @@ fn committing_after_a_dial_cannot_put_a_stale_config_back() {
 fn a_rotation_with_no_entry_is_reported_as_unregistered() {
     let registry = AccountRegistry::new();
 
-    let rotation =
-        registry.rotate_refresh_token(&account_id("ghost@example.com@api.example.com"), "new");
+    let rotation = registry.rotate_refresh_token(
+        &account_id("ghost@example.com@api.example.com"),
+        SignInNumber::next(),
+        "new",
+    );
 
-    assert!(matches!(rotation, Rotation::Unregistered));
+    assert_eq!(rotation, Answered::Unregistered);
 }
 
 /// A password account has nothing to rotate: silent, not an error, and never confused with a lost
@@ -177,22 +161,11 @@ fn a_password_account_has_nothing_to_rotate() {
         .expect("a valid account id")
         .as_str()
         .to_owned();
-    let _registered =
-        registry.pre_register(id.clone(), ConnectedAccount::imap_account(config, None));
+    registry.register_stored(&id, OpenedAccount::imap(config, None));
 
-    let rotation = registry.rotate_refresh_token(&account_id(&id), "new");
+    let rotation = registry.rotate_refresh_token(&account_id(&id), registry.sign_in(&id), "new");
 
-    assert!(matches!(
-        rotation,
-        Rotation::Nothing {
-            encode_error: None,
-            family: "imap",
-        }
-    ));
-    assert!(
-        registry.oauth_config_toml(&id).is_err(),
-        "a password account is stored as the host supplied it, never re-serialized from here",
-    );
+    assert_eq!(rotation, Answered::Superseded);
 }
 
 #[test]
@@ -215,7 +188,7 @@ fn replacement_credentials_are_built_for_password_and_secret_jmap_accounts_only(
     )
     .expect("a valid IMAP config");
     let imap_id = imap.account_id().unwrap().as_str().to_owned();
-    let _imap = registry.pre_register(imap_id.clone(), ConnectedAccount::imap_account(imap, None));
+    registry.register_stored(&imap_id, OpenedAccount::imap(imap, None));
 
     let jmap_config = JmapAccountConfig {
         email: "jane@example.com".to_owned(),
@@ -226,16 +199,9 @@ fn replacement_credentials_are_built_for_password_and_secret_jmap_accounts_only(
         shape: mailcal_account::AccountShape::default(),
     };
     let jmap_id = jmap_config.account_id().unwrap().as_str().to_owned();
-    let _jmap = registry.pre_register(
-        jmap_id.clone(),
-        ConnectedAccount::Jmap {
-            config: jmap_config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
-    );
+    registry.register_stored(&jmap_id, OpenedAccount::jmap(jmap_config, None));
     let (oauth_id, oauth) = jmap_entry("refresh-token");
-    let _oauth = registry.pre_register(oauth_id.clone(), oauth);
+    registry.register_stored(&oauth_id, oauth);
 
     let imap_toml = registry
         .replacement_secret_toml(&imap_id, "new-imap")
@@ -288,18 +254,14 @@ fn replacement_credentials_are_built_for_password_and_secret_jmap_accounts_only(
 fn a_rollback_restores_the_entry_it_displaced() {
     let registry = AccountRegistry::new();
     let (id, original) = jmap_entry("the-live-grant");
-    let _first = registry.pre_register(id.clone(), original);
+    registry.register_stored(&id, original);
     let (_, replacement) = jmap_entry("the-new-grant");
 
     let registered = registry.pre_register(id.clone(), replacement);
-    registered.rollback(&registry);
+    drop(registered);
 
-    let parsed = mailcal_account::load_jmap_str(
-        &registry
-            .oauth_config_toml(&id)
-            .expect("the displaced account is back"),
-    )
-    .expect("valid config TOML");
+    let parsed =
+        mailcal_account::load_jmap_str(&stored(&registry, &id)).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
         "the-live-grant",
@@ -313,7 +275,8 @@ fn a_rollback_of_a_new_account_removes_it() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
 
-    registry.pre_register(id.clone(), entry).rollback(&registry);
+    let registered = registry.pre_register(id.clone(), entry);
+    drop(registered);
 
     assert!(!registry.contains(&id));
 }
@@ -346,38 +309,21 @@ fn every_oauth_family_rotates_and_names_itself() {
     };
     let microsoft_id = microsoft.account_id().expect("a valid id");
     let google_id = google.account_id().expect("a valid id");
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &microsoft,
-        microsoft_id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a token source over a well-formed config");
-    let _m = registry.pre_register(
-        microsoft_id.as_str().to_owned(),
-        ConnectedAccount::Microsoft {
-            config: microsoft,
-            tokens: std::sync::Arc::clone(&tokens),
-        },
+    let tokens =
+        mailcal_account::GraphTokenSource::new(&microsoft, microsoft_id.clone(), None, None)
+            .expect("a token source over a well-formed config");
+    registry.register_stored(
+        microsoft_id.as_str(),
+        OpenedAccount::microsoft(microsoft, std::sync::Arc::clone(&tokens)),
     );
-    let _g = registry.pre_register(
-        google_id.as_str().to_owned(),
-        ConnectedAccount::Google {
-            config: google,
-            tokens,
-        },
-    );
+    registry.register_stored(google_id.as_str(), OpenedAccount::google(google, tokens));
 
     for (id, expected) in [(&microsoft_id, "graph"), (&google_id, "google")] {
-        let Rotation::Advanced {
-            family,
-            config_toml,
-        } = registry.rotate_refresh_token(id, "rotated")
-        else {
-            panic!("{expected} must rotate");
-        };
-        assert_eq!(family, expected);
-        assert!(config_toml.contains("rotated"));
+        assert_eq!(
+            registry.rotate_refresh_token(id, registry.sign_in(id.as_str()), "rotated"),
+            Answered::Changed(expected)
+        );
+        assert!(stored(&registry, id.as_str()).contains("rotated"));
     }
     assert_eq!(registry.protocols().len(), 2);
     assert_eq!(registry.account_type(microsoft_id.as_str()), "graph");
@@ -389,7 +335,7 @@ fn every_oauth_family_rotates_and_names_itself() {
 fn family_lookups_tolerate_an_account_that_has_been_removed() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
-    let _registered = registry.pre_register(id.clone(), entry);
+    registry.register_stored(&id, entry);
     assert!(registry.provider(&id).is_some());
     assert!(registry.imap(&id).is_none(), "JMAP has no IMAP half");
     assert!(registry.jmap_config(&id).is_ok());

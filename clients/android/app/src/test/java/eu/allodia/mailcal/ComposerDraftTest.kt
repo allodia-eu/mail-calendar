@@ -220,6 +220,10 @@ class ComposerDraftTest {
         assertNull(composerDraftHint(DraftStatus.IDLE, ctx()))
         assertEquals(L10n.compose_draft_saved(ctx()), composerDraftHint(DraftStatus.SAVED, ctx()))
         assertEquals(L10n.compose_draft_queued(ctx()), composerDraftHint(DraftStatus.QUEUED, ctx()))
+        assertEquals(
+            L10n.compose_draft_unconfirmed(ctx()),
+            composerDraftHint(DraftStatus.UNCONFIRMED, ctx()),
+        )
     }
 
     @Test

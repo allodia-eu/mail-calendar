@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
         RestorePaneWidth();
         this.AppWindow.Changed += OnAppWindowChanged;
         this.Closed += OnClosed;
+        SessionEnd.Watch(this, Model.SaveBeforeEnding);
 
         Welcome.Init(Model);
         SetupView.Init(Model);
@@ -219,4 +220,9 @@ public sealed partial class MainWindow : Window
 
         Log.Info("window launched");
     }
+
+    private void OnRetryLaunch(object sender, RoutedEventArgs e) => Model.RetryLaunch();
+
+    private async void OnLaunchHelp(object sender, RoutedEventArgs e) =>
+        await ExternalLauncher.OpenHelp(uniffi.mailcal_bindings.HelpPage.StoredAccountsUnreadable);
 }

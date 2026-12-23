@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent as AndroidIntent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -187,7 +188,7 @@ class MainActivity : AppCompatActivity() {
     // The core's notices, pulled on a NOTICES surface change and once at launch
     // (MainActivityNotices.kt).
     internal val notices = NoticesState()
-    internal var networkCallback: Any? = null
+    internal var networkCallback: ConnectivityManager.NetworkCallback? = null
     // `showingSettings` swaps the unified Settings screen in over the mailbox, like the reading
     // view.
     internal var showingSettings by mutableStateOf(false)
@@ -253,12 +254,12 @@ class MainActivity : AppCompatActivity() {
     internal var appearance by mutableStateOf(Appearance.SYSTEM)
 
     // The Rust app, connected on a background thread (the IMAP login blocks, so it must
-    // not run on the main thread): null while connecting, set on success. `connectError`
-    // carries the failure message if the connect failed.
+    // not run on the main thread): null while connecting, set on success. `launch` is what
+    // connects it and says why it could not; null in a showcase run, which connects its own.
     internal var app by mutableStateOf<MailcalApp?>(null)
-    internal var connectError by mutableStateOf<String?>(null)
-    // True on first run (no account stored): show the full-screen setup form. Set once at
-    // launch from the stored configs, NOT derived from the live `accounts` list, which is
+    internal var launch by mutableStateOf<Launch?>(null)
+    // True on first run (no account stored): show the full-screen setup form. Set at
+    // launch once the stored configs are read, NOT derived from the live `accounts` list, which is
     // empty until the first sync completes and would otherwise flash the form on every
     // returning launch. Cleared when the first account is added.
     internal var needsSetup by mutableStateOf(false)
@@ -278,7 +279,7 @@ class MainActivity : AppCompatActivity() {
     // screens' message, on the first reload that carries it, and the meeting screen's event.
     internal var didDriveShowcaseOpen = false
     // A failed add-account connect, shown on the setup form (distinct from the launch-time
-    // `connectError`).
+    // `Launch.failure`).
     internal var addError by mutableStateOf<String?>(null)
 
     // A connect that was refused for a certificate, kept whole rather than as its message: the
@@ -428,10 +429,7 @@ class MainActivity : AppCompatActivity() {
             // Nothing stored, nothing dialed: the seeded in-memory dataset stands in for accounts.
             connectShowcase(ShowcaseMode.seedLocale(this))
         } else {
-            // The stored (or dev-override) configs drive the initial connect; each dev mode gets its own
-            // isolated store so JMAP/IMAP harness data and real accounts never mix. Same `devMode` that
-            // selected the configs picks the subdir, so store isolation always matches the account set.
-            connect(plan.configs, dataSubdir = devDataSubdir(plan.devMode), devMode = plan.devMode)
+            launch = launchOver(plan).also(Launch::start)
         }
     }
 
@@ -461,9 +459,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         logUiInfo("activity stopped")
-        // A stopped app may be ended without being asked, so a setting still being written is
-        // finished here, on this thread: work handed to another dies with the process.
-        app?.finishSavingSettings()
+        // A stopped app may be ended without being asked.
+        app?.let { LeavingTheScreen(it).store() }
     }
 
     override fun onDestroy() {
@@ -471,6 +468,8 @@ class MainActivity : AppCompatActivity() {
             "activity destroyed (finishing=$isFinishing, changing_config=$isChangingConfigurations)",
         )
         closeAllodiaPurchases()
+        stopObservingNetwork()
+        MailcalApplication.interactiveCore.signals.leave(observer)
         super.onDestroy()
     }
 

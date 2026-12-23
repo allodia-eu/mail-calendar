@@ -3,13 +3,17 @@
 use std::collections::HashSet;
 
 use mailcal_bindings::{
-    Avatar, ListSort, ListSortDirection, ListSortKey, ListView, MailboxListSnapshot,
-    ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage, ThreadRow, ViewMode,
+    Avatar, ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage, ThreadRow,
 };
 
 use super::{avatar::AvatarData, mailbox::ThreadKey};
 
-pub(super) fn empty_mailbox() -> MailboxListSnapshot {
+#[cfg(test)]
+pub(super) fn empty_mailbox() -> mailcal_bindings::MailboxListSnapshot {
+    use mailcal_bindings::{
+        ListSort, ListSortDirection, ListSortKey, ListView, MailboxListSnapshot, ViewMode,
+    };
+
     MailboxListSnapshot {
         accounts: Vec::new(),
         selected_account: None,
@@ -21,7 +25,7 @@ pub(super) fn empty_mailbox() -> MailboxListSnapshot {
         mode: ViewMode::Threaded,
         rows: Vec::new(),
         total: 0,
-        // The empty snapshot stands in before a search has run, so there is no depth to state.
+        // No search has run, so there is no depth to state.
         search_horizon: None,
         // Nor is there a folder on screen to explain the emptiness of.
         empty_reason: None,

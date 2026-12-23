@@ -141,15 +141,8 @@ extension ContentView {
     /// up by its height. The two strips are safe-area insets for the same reason: they draw where
     /// stack rows drew them without standing between the list and the bar.
     var compactMessageList: some View {
-        messageRows
+        compactRows
             .listStyle(.plain)
-            // Over the rows rather than in place of the list, so the pull-to-sync gesture
-            // survives: an empty folder is one a pull is a reasonable answer to.
-            .overlay { EmptyMailboxView(
-                reason: model.emptyReason, more: model.moreOnServer,
-                onFetch: model.fetchOlderMessages,
-                onClearFilter: { model.setListFilter(nil) }
-            ) { settingsCategory = .accounts } }
             // Sync, on a platform with no room for a button that says so.
             .refreshable { await pullToSync() }
             .searchable(
@@ -172,6 +165,22 @@ extension ContentView {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { syncStrip } }
+    }
+
+    /// The rows on screen: the Outbox's own list while it is showing, else the mail.
+    @ViewBuilder private var compactRows: some View {
+        if model.showingOutbox {
+            outboxList
+        } else {
+            messageRows
+                // Over the rows rather than in place of the list, so the pull-to-sync gesture
+                // survives: an empty folder is one a pull is a reasonable answer to.
+                .overlay { EmptyMailboxView(
+                    reason: model.emptyReason, more: model.moreOnServer,
+                    onFetch: model.fetchOlderMessages,
+                    onClearFilter: { model.setListFilter(nil) }
+                ) { settingsCategory = .accounts } }
+        }
     }
 
     /// The filter in force, under the bar that holds the filter and sort menu
@@ -245,6 +254,7 @@ extension ContentView {
     /// a window; see it in Mailcal.Sidebar.swift.
     var currentFolderName: String {
         listTitle(
+            showingOutbox: model.showingOutbox,
             selectedAccount: model.selectedAccount,
             selectedFolder: model.selected,
             folders: model.folders

@@ -9,10 +9,10 @@
 //
 // WHY BOTH WIDTHS. The row collapses to icon-only on a narrow pane, and there every button is the
 // glyph's height, so the overflow matches by accident and a single-width assertion passes over the
-// defect. The labelled width is reached by sizing the window and collapsing the navigation pane, and
-// a display too narrow to reach it fails rather than skipping: the suite would otherwise measure the
-// icon-only row twice. Each case puts the navigation pane back as it found it, whatever the window's
-// size did to the labels since, because a collapsed pane would follow every later suite.
+// defect. Each width is reached by sizing the window and opening or collapsing the navigation pane,
+// and a display too narrow for the labelled one fails rather than skipping: the suite would otherwise
+// measure the icon-only row twice. Each case puts the navigation pane back as it found it, whatever the
+// window's size did to the labels since, because a collapsed pane would follow every later suite.
 //
 // WHY THE HARNESS. The export asserts on written bytes, and the showcase engine performs no real
 // mail read. 01-plain.eml from the seeder is the comparison, line endings normalised because the
@@ -47,6 +47,10 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
     // collapsed, on any display that holds it; the size the window was last left at may not.
     private const double LabelledWidth = 1440;
     private const double LabelledHeight = 900;
+
+    // A window this wide leaves the reading pane too narrow for the labels while the navigation pane is
+    // open, and wide enough for the icons.
+    private const double IconOnlyWidth = 1100;
 
     // How many times this case pressed the navigation-pane toggle; an odd count is a pane left the
     // other way round.
@@ -135,6 +139,7 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
     [HarnessFact]
     public void TheRowIsOneRowAtTheIconOnlyWidth() => Case(nameof(TheRowIsOneRowAtTheIconOnlyWidth), app =>
     {
+        using var sized = Desktop.Resized(app.Mailbox.Hwnd, IconOnlyWidth, LabelledHeight);
         Buttons(app);
         Assert.True(SetLabelled(app, false),
             "the reading pane never reached its icon-only width, even with the navigation pane open, so this would measure the labelled row and prove nothing about the narrow one");

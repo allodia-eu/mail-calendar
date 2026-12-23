@@ -136,9 +136,8 @@ impl Provider for ReconnectingGmailProvider {
     /// Gmail's edits are keyed by the message's immutable Gmail id, and this provider is
     /// account-global, so it can edit a message under any label.
     ///
-    /// Safe to wrap like the idempotent reads: a Gmail edit is a label **delta** to a fixed
-    /// state (`modify`/`trash`/`delete`), so re-applying it lands on the same result; see
-    /// [`should_reconnect`](crate::shared_client::should_reconnect).
+    /// An edit is made again only where the first attempt did not leave
+    /// ([`should_reconnect`](crate::shared_client::should_reconnect)).
     async fn edit_mail(
         &self,
         account: &AccountId,

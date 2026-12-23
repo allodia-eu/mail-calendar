@@ -309,8 +309,8 @@ public sealed partial class MailListView
     // several (docs/command-bar.md, rule 6).
     private Task<bool> ConfirmAsync(RowMenuItem item, MenuSubject subject) =>
         item.Target is not null || subject.Listed.Count == 0
-            ? PurgeQuestion.AskAsync(XamlRoot, PermanentDeleteWording.Message, 1)
-            : PurgeQuestion.AskAsync(XamlRoot, SelectionActions.DeleteWording(subject.Listed), subject.Listed.Count);
+            ? PurgeQuestion.AskAsync(XamlRoot, PermanentDeleteWording.Message, 1, item.StaysElsewhere)
+            : PurgeQuestion.AskAsync(XamlRoot, SelectionActions.DeleteWording(subject.Listed), subject.Listed.Count, item.StaysElsewhere);
     /// <summary>
     /// Opens the message an item names: a flat row as itself, a conversation's message by expanding
     /// its conversation onto it, as selecting the conversation would. A draft opens its composer.

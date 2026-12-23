@@ -143,8 +143,8 @@ public sealed class LabelsTests(HarnessApp harness)
         var name = Marker + "mixed";
         var id = Made(app, labels, page, name);
         Toggle(app, labels, Subject, id, name, on: true);
-        // The message and the one above it: the label is on one of the two. Nothing need be under it,
-        // since it is the oldest of the seed.
+        // The message and the one above it: the label is on one of the two. It can be the last row, being
+        // the first the seed files, and is never the first: the seed files others seconds later.
         app.Agent.Invoke(app.RowTitled(Subject));
         app.Agent.Focus(app.RowTitled(Subject));
         Input.BringToFront(app.Mailbox.Hwnd);

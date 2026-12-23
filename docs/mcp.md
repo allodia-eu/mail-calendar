@@ -467,6 +467,12 @@ A message summary and `get_message` both carry the `importance` its sender state
 `normal` or `low`). Nothing an assistant writes sets one: a draft and a send go out normal
 ([`importance.md`](importance.md), rule 9).
 
+**A write says how it ended, and an agent never repeats one that may have been made.** A write tool
+answers with an `outcome` in words. A send that waits in the Outbox, a change that is queued until
+the server answers, and a send or change whose answer was lost are results, not errors, and each says
+not to do it again: an error reads as *try again*, which here is a second copy of a message
+([`sending.md`](sending.md), "Queued, refused and never confirmed").
+
 ### Cut, and why
 
 - **`add_account`**: cut permanently. An autodetect result that is not trusted **must** be shown

@@ -10,7 +10,7 @@ namespace Allodia.Mailcal.Services;
 /// <summary>The build-time serialisers for every shape the app passes to <c>JsonSerializer</c>.</summary>
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(double[]))]
-[JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(IReadOnlyList<string>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(IReadOnlyDictionary<string, string>))]
 [JsonSerializable(typeof(ComposerSignatures.SignatureSeed))]

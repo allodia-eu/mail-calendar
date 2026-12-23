@@ -152,6 +152,7 @@ internal fun composerDraftHint(status: DraftStatus, ctx: Context): String? = whe
     DraftStatus.SAVING -> L10n.compose_draft_saving(ctx)
     DraftStatus.SAVED -> L10n.compose_draft_saved(ctx)
     DraftStatus.QUEUED -> L10n.compose_draft_queued(ctx)
+    DraftStatus.UNCONFIRMED -> L10n.compose_draft_unconfirmed(ctx)
     DraftStatus.FAILED -> L10n.compose_draft_failed(ctx)
 }
 

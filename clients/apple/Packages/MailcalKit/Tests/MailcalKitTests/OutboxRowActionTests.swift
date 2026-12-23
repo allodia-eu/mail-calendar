@@ -19,12 +19,17 @@ import Testing
         action.intent(account: account, op: op, stagingDirectory: staging)
     }
 
-    private func row(_ state: QueuedState, editable: Bool) -> QueuedRow {
+    private func row(
+        _ state: QueuedState,
+        editable: Bool,
+        to: String = "ada@example.test",
+        subject: String = "Terms"
+    ) -> QueuedRow {
         QueuedRow(
             account: account,
             op: op,
-            to: "ada@example.test",
-            subject: "Terms",
+            to: to,
+            subject: subject,
             state: state,
             attempts: 1,
             detail: nil,
@@ -37,6 +42,7 @@ import Testing
         #expect(OutboxRowAction.offered(for: .sending, editable: true).isEmpty)
         #expect(OutboxRowAction.offered(for: .unconfirmed, editable: true) == [.markSent, .confirmNotSent])
         #expect(OutboxRowAction.offered(for: .notSent, editable: true) == [.sendAgain, .edit, .discard])
+        #expect(OutboxRowAction.offered(for: .draftUnconfirmed, editable: false) == [.saveAgain, .discard])
     }
 
     @Test func aSendNoComposerCanHoldIsNeverOfferedEdit() {
@@ -67,6 +73,7 @@ import Testing
         #expect(intent(.cancelSend) == .cancel(account: account, op: op))
         #expect(intent(.markSent) == .confirmSent(account: account, op: op))
         #expect(intent(.discard) == .cancel(account: account, op: op))
+        #expect(intent(.saveAgain) == .confirmNotSent(account: account, op: op))
     }
 
     @Test func sendAgainIsAnAnswerOnAnUnconfirmedRowAndASendOnARefusedOne() {
@@ -82,7 +89,7 @@ import Testing
         // It may deliver the message a second time. Send Again on a refused message is an
         // ordinary send of something that did not go, and asks nothing.
         #expect(OutboxRowAction.confirmNotSent.needsConfirmation)
-        for action in [OutboxRowAction.sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard] {
+        for action in [OutboxRowAction.sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard, .saveAgain] {
             #expect(!action.needsConfirmation)
         }
     }
@@ -90,8 +97,21 @@ import Testing
     @Test func onlyCancelAndDiscardAreDestructive() {
         #expect(OutboxRowAction.cancelSend.isDestructive)
         #expect(OutboxRowAction.discard.isDestructive)
-        for action in [OutboxRowAction.sendNow, .edit, .markSent, .confirmNotSent, .sendAgain] {
+        for action in [OutboxRowAction.sendNow, .edit, .markSent, .confirmNotSent, .sendAgain, .saveAgain] {
             #expect(!action.isDestructive)
         }
+    }
+
+    @Test func aRowNamesItsRecipientsAndSubject() {
+        let row = row(.waiting, editable: true)
+        #expect(row.recipientsLine(accountAddress: "bob@example.test") == "ada@example.test")
+        #expect(row.subjectLine == "Terms")
+    }
+
+    /// An account's id is the core's own name for it, never something a person reads.
+    @Test func aDraftWithoutRecipientsOrSubjectNamesItsAddressAndSaysSo() {
+        let row = row(.draftUnconfirmed, editable: false, to: "", subject: "")
+        #expect(row.recipientsLine(accountAddress: "bob@example.test") == "bob@example.test")
+        #expect(row.subjectLine == L10n.mail_no_subject())
     }
 }

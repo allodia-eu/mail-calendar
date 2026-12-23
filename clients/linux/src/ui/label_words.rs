@@ -54,6 +54,7 @@ pub(crate) fn outcome(outcome: &LabelsOutcome) -> String {
         }
         .to_owned(),
         LabelsResult::Queued => l10n::labels_outcome_queued().to_owned(),
+        LabelsResult::MayHaveSaved => l10n::labels_outcome_may_have_saved().to_owned(),
         LabelsResult::Refused { problem } => name_problem(problem),
         LabelsResult::NameTaken => l10n::labels_name_taken().to_owned(),
         LabelsResult::ChangedElsewhere => l10n::labels_outcome_changed_elsewhere().to_owned(),
@@ -140,6 +141,9 @@ mod tests {
         let taken = came_to(LabelChangeKind::Create, LabelsResult::NameTaken);
         assert_eq!(outcome(&taken), l10n::labels_name_taken());
         assert!(is_failure(&taken));
+        let unknown = came_to(LabelChangeKind::Create, LabelsResult::MayHaveSaved);
+        assert_eq!(outcome(&unknown), l10n::labels_outcome_may_have_saved());
+        assert!(is_failure(&unknown), "it stays until it is read");
     }
 
     #[test]

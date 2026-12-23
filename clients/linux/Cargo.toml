@@ -21,6 +21,8 @@ ashpd = { version = "0.14.3", features = ["notification"] }
 # Each keyring value is stored as one base64 line (`secret_encoding`).
 base64.workspace = true
 futures.workspace = true
+# The signals that end the app, taken on the main loop (`closing`); `glib` itself has no binding.
+glib-unix = "0.22.8"
 gtk = { package = "gtk4", version = "0.11.4", features = ["gnome_50"] }
 icu_calendar = "2"
 icu_datetime = "2"
@@ -29,6 +31,7 @@ icu_locale_core = "2"
 # also turn on its system source (`/usr/share/zoneinfo`) for every crate in the build, the
 # engine's included, so a timestamp here and an event in the calendar could disagree.
 jiff = { version = "1.0.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+libc.workspace = true
 # The client logs through the facade the core emits on: `mailcal-bindings` registers a
 # process-global `log` bridge onto the injected host `Logger`, so a `log::error!` here reaches the
 # same diagnostic file without a second sink threaded through boot (docs/logging.md).

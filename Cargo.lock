@@ -783,7 +783,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 [[package]]
 name = "engine-api"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-html",
@@ -807,7 +807,7 @@ dependencies = [
 [[package]]
 name = "engine-core"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "idna",
  "serde",
@@ -821,7 +821,7 @@ dependencies = [
 [[package]]
 name = "engine-html"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "ammonia",
  "cssparser",
@@ -831,7 +831,7 @@ dependencies = [
 [[package]]
 name = "engine-http"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "bytes",
  "engine-provider",
@@ -846,7 +846,7 @@ dependencies = [
 [[package]]
 name = "engine-ical"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-provider",
@@ -858,7 +858,7 @@ dependencies = [
 [[package]]
 name = "engine-mime"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "encodify",
  "engine-core",
@@ -869,7 +869,7 @@ dependencies = [
 [[package]]
 name = "engine-provider"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "engine-core",
@@ -887,7 +887,7 @@ dependencies = [
 [[package]]
 name = "engine-recurrence"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-store",
@@ -900,7 +900,7 @@ dependencies = [
 [[package]]
 name = "engine-rfc5322"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-provider",
@@ -910,7 +910,7 @@ dependencies = [
 [[package]]
 name = "engine-search"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "serde",
@@ -920,7 +920,7 @@ dependencies = [
 [[package]]
 name = "engine-sieve"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-mime",
@@ -929,7 +929,7 @@ dependencies = [
 [[package]]
 name = "engine-store"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "engine-core",
@@ -942,7 +942,7 @@ dependencies = [
 [[package]]
 name = "engine-sync"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "engine-core",
@@ -961,7 +961,7 @@ dependencies = [
 [[package]]
 name = "engine-tls"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "reqwest",
  "rustls",
@@ -976,7 +976,7 @@ dependencies = [
 [[package]]
 name = "engine-vcard"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "engine-core",
  "engine-provider",
@@ -1380,6 +1380,28 @@ checksum = "030967459f9f676851872c6304adea7825c6d462ec9b72554c733cf0c5952233"
 dependencies = [
  "libc",
  "system-deps 7.0.8",
+]
+
+[[package]]
+name = "glib-unix"
+version = "0.22.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc698e05c8483a899312f76b30b8d6d59e44f9e6ddf93a7487a6de34019b543d"
+dependencies = [
+ "futures-core",
+ "glib",
+ "glib-unix-sys",
+]
+
+[[package]]
+name = "glib-unix-sys"
+version = "0.22.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8644d8d71c4f25b27f775dc9bb4dcd69ff81de8614b23f16c2d7944c915e96ab"
+dependencies = [
+ "glib-sys",
+ "libc",
+ "system-deps 9.0.0",
 ]
 
 [[package]]
@@ -2392,6 +2414,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "mailcal-bench"
+version = "0.24.0"
+dependencies = [
+ "async-trait",
+ "engine-api",
+ "engine-core",
+ "engine-provider",
+ "futures",
+ "mailcal-app",
+ "mailcal-viewmodel",
+ "serde",
+ "serde_json",
+ "stats_alloc",
+ "tempfile",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "mailcal-bindgen-cs"
 version = "0.24.0"
 dependencies = [
@@ -2494,12 +2535,14 @@ dependencies = [
  "ashpd",
  "base64 0.23.1",
  "futures",
+ "glib-unix",
  "gtk4",
  "icu_calendar",
  "icu_datetime",
  "icu_locale_core",
  "jiff",
  "libadwaita",
+ "libc",
  "log",
  "mailcal-bindings",
  "mailcal-l10n",
@@ -3145,7 +3188,7 @@ dependencies = [
 [[package]]
 name = "provider-caldav"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3169,7 +3212,7 @@ dependencies = [
 [[package]]
 name = "provider-google"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3193,7 +3236,7 @@ dependencies = [
 [[package]]
 name = "provider-graph"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3217,7 +3260,7 @@ dependencies = [
 [[package]]
 name = "provider-imap"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3240,7 +3283,7 @@ dependencies = [
 [[package]]
 name = "provider-jmap"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3259,7 +3302,7 @@ dependencies = [
 [[package]]
 name = "provider-zoom"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "engine-core",
@@ -4025,9 +4068,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
+name = "stats_alloc"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c0e04424e733e69714ca1bbb9204c1a57f09f5493439520f9f68c132ad25eec"
+
+[[package]]
 name = "store-sqlite"
 version = "0.1.0"
-source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=9fe15308a641b300323344fe362b01d818253072#9fe15308a641b300323344fe362b01d818253072"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=81925a7b918e8fe4ed47714356ab36d087d5c0c6#81925a7b918e8fe4ed47714356ab36d087d5c0c6"
 dependencies = [
  "async-trait",
  "engine-core",

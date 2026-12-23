@@ -73,6 +73,7 @@ public class LabelsTests
         Assert.Equal("[OutcomeRecoloured]", Words.Outcome(Outcome(LabelChangeKind.Recolour, new LabelsResult.Done())));
         Assert.Equal("[OutcomeDeleted]", Words.Outcome(Outcome(LabelChangeKind.Delete, new LabelsResult.Done())));
         Assert.Equal("[OutcomeQueued]", Words.Outcome(Outcome(LabelChangeKind.Rename, new LabelsResult.Queued())));
+        Assert.Equal("[OutcomeMayHaveSaved]", Words.Outcome(Outcome(LabelChangeKind.Rename, new LabelsResult.MayHaveSaved())));
         Assert.Equal("[NameTaken]", Words.Outcome(Outcome(LabelChangeKind.Create, new LabelsResult.NameTaken())));
         Assert.Equal("[NamePadded]", Words.Outcome(Outcome(LabelChangeKind.Create, new LabelsResult.Refused(new LabelNameProblem.Padded()))));
         Assert.Equal("[OutcomeChangedElsewhere]", Words.Outcome(Outcome(LabelChangeKind.Delete, new LabelsResult.ChangedElsewhere())));

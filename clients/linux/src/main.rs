@@ -7,6 +7,7 @@ mod agent;
 mod allodia_sync_store;
 mod appearance;
 mod boot;
+mod closing;
 mod crash;
 mod dev_account;
 mod host_runtime;
@@ -25,6 +26,7 @@ mod observer;
 mod outside_request;
 mod preferences;
 mod secret_encoding;
+mod secret_items;
 mod secrets;
 mod share;
 mod showcase;
@@ -146,6 +148,8 @@ fn main() {
     // was running when it came.
     ui::install_notification_actions(&application, |input| APP_BROKER.send(input));
     ui::listen_for_notification_clicks(|input| APP_BROKER.send(input));
+    let quitting = application.clone();
+    closing::quit_on_signals(move || quitting.quit());
     // Nothing updates the dock's count once the app has quit (`docs/app-badge.md`).
     application.connect_shutdown(|_| ui::clear_launcher_badge());
     let app = relm4::RelmApp::<ui::AppInput>::from_app(application).with_broker(&APP_BROKER);

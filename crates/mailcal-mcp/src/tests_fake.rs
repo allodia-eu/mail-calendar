@@ -9,7 +9,9 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use mailcal_app::{MailActionError, MessageDetail, MessagePage, SendActionError};
+use mailcal_app::{
+    ActionOutcome, MailActionError, MessageDetail, MessagePage, SendActionError, SendActionOutcome,
+};
 use mailcal_viewmodel::{
     AccountRow, FlatRow, FolderDelete, FolderRole, FolderRow, SearchHorizon, labels::LabelLook,
 };
@@ -35,6 +37,10 @@ pub(crate) struct FakeBackend {
     pub(crate) known: Vec<String>,
     /// When set, every write fails with this error.
     pub(crate) write_error: Option<MailActionError>,
+    /// What every write that does not fail comes to.
+    pub(crate) write_outcome: ActionOutcome,
+    /// What every send comes to.
+    pub(crate) send_outcome: SendActionOutcome,
     /// Whether a host composer is registered.
     pub(crate) has_composer: bool,
 }
@@ -45,6 +51,8 @@ impl Default for FakeBackend {
             recorder: Arc::new(Mutex::new(Recorder::default())),
             known: vec!["colleague@known.example".to_owned()],
             write_error: None,
+            write_outcome: ActionOutcome::Done,
+            send_outcome: SendActionOutcome::Sent,
             has_composer: true,
         }
     }
@@ -58,7 +66,12 @@ impl FakeBackend {
         (Arc::new(backend), recorder)
     }
 
-    fn record(&self, verb: &str, account: &str, key: &str) -> Result<(), MailActionError> {
+    fn record(
+        &self,
+        verb: &str,
+        account: &str,
+        key: &str,
+    ) -> Result<ActionOutcome, MailActionError> {
         if let Some(error) = self.write_error {
             return Err(error);
         }
@@ -67,7 +80,7 @@ impl FakeBackend {
             account.to_owned(),
             key.to_owned(),
         ));
-        Ok(())
+        Ok(self.write_outcome)
     }
 }
 
@@ -207,7 +220,7 @@ impl MailBackend for FakeBackend {
         account: &str,
         key: &str,
         _read: bool,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.record("mark_read", account, key)
     }
 
@@ -216,7 +229,7 @@ impl MailBackend for FakeBackend {
         account: &str,
         key: &str,
         _flagged: bool,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.record("set_flagged", account, key)
     }
 
@@ -226,7 +239,7 @@ impl MailBackend for FakeBackend {
         key: &str,
         add: &[String],
         remove: &[String],
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.record(
             &format!("set_labels +{} -{}", add.join(","), remove.join(",")),
             account,
@@ -234,15 +247,15 @@ impl MailBackend for FakeBackend {
         )
     }
 
-    async fn archive(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn archive(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.record("archive", account, key)
     }
 
-    async fn trash(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn trash(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.record("trash", account, key)
     }
 
-    async fn spam(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn spam(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.record("spam", account, key)
     }
 
@@ -254,9 +267,9 @@ impl MailBackend for FakeBackend {
         _bcc: &[String],
         _subject: String,
         _body: String,
-    ) -> Result<(), SendActionError> {
+    ) -> Result<SendActionOutcome, SendActionError> {
         self.recorder.lock().unwrap().sends.push(to.to_vec());
-        Ok(())
+        Ok(self.send_outcome)
     }
 
     async fn known_recipients(&self, query: &str) -> Vec<String> {

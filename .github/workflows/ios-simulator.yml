@@ -199,10 +199,10 @@ jobs:
       # its own: `test-kit.sh --ios` compiles MailcalUI a second time, with this run's simulator
       # still booted, and that step alone took 3 to 7 minutes for a suite that runs in two seconds.
       #
-      # **Nine classes of twenty-nine, and that is the time they take rather than a judgement about
-      # the rest.**
+      # **Ten classes rather than all of them, and that is the time they take rather than a judgement
+      # about the rest.**
       # A UI test costs what no other gate here costs: a simulator to boot and then the app's own
-      # launch per test. The nine that run are the nine that hold something written down: the
+      # launch per test. The ten that run are ten that hold something written down: the
       # phone composer's header taking its own taps and leaving the rest to the message, and
       # drawn on the app's own background in a dark app (docs/composer-layout.md, rules 2 and 5),
       # which nothing below the UI can see, the
@@ -210,8 +210,9 @@ jobs:
       # (docs/reading-actions.md), the calendar pinch (docs/calendar.md), which is also the
       # regression test for a gesture that reached the iOS grid not at all, Settings as the one
       # place a later account is added (docs/settings.md), and the question a server found on
-      # another site asks before anything is sent to it (docs/account-autodetect.md rule 14), and
-      # each tab's own notice with its button (docs/notices.md rules 2 and 11). The
+      # another site asks before anything is sent to it (docs/account-autodetect.md rule 14),
+      # each tab's own notice with its button (docs/notices.md rules 2 and 11), and a Keychain that
+      # cannot be read, which must never look like a first run (docs/boot-sequence.md rule 4). The
       # rest run from `clients/apple/Scripts/test-ui.sh` on a developer's machine. A fact about
       # one screen's layout costs no launch: MailcalKit's suite hosts the view in a window of its
       # own (`HostedScreen`) and runs here with `--with-kit`, which is where the action row's
@@ -224,4 +225,5 @@ jobs:
             --only ReadingActionRowTests --only ReadingHeaderScrollTests \
             --only CalendarPinchTests --only SettingsAddAccountTests \
             --only ServerChangeTests --only NoticeTests --only QuestionNoticeTests \
-            --only ComposerHeaderTapTests --only ComposerAppearanceTests
+            --only ComposerHeaderTapTests --only ComposerAppearanceTests \
+            --only LaunchFailureTests

@@ -12,13 +12,15 @@ import androidx.activity.enableEdgeToEdge
 import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.isReservedConfig
 import uniffi.mailcal_bindings.parseMailtoUri
+import uniffi.mailcal_bindings.storedAccountIsReadable
 import uniffi.mailcal_bindings.storedAppearance
 
-// What onCreate needs after `setContent`, to make the initial connect call: the resolved account
-// configs, whether this is a showcase (screenshot) launch, and the decoded dev-account override
-// (null on a release build or a `personal`/unset launch).
-internal data class MainActivityBootPlan(
-    val configs: List<String>,
+// What onCreate needs after `setContent`, to start the launch: where the account configs come from,
+// whether this is a showcase (screenshot) launch, and the decoded dev-account override (null on a
+// release build or a `personal`/unset launch).
+internal class MainActivityBootPlan(
+    // Reads the secure store, so it blocks and may throw: for a background thread (Launch.kt).
+    val accounts: () -> List<String>,
     val showcase: Boolean,
     val devMode: String?,
 )
@@ -67,10 +69,10 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
         // A cold start from a message file: it opens once the core is (MainActivityScreen.kt).
         pendingMessageFile = messageFileUri(intent)
 
-        // Resolve every stored account's config from the OS secure store and connect them all
-        // over one engine. With nothing stored yet (first run) the app comes up account-less
-        // and we render the in-app setup form rather than reading any plaintext seed file. The
-        // engine store lives in app-private internal storage.
+        // Every stored account's config is read from the OS secure store once the window is up, and
+        // all are connected over one engine (Launch.kt). With nothing stored (first run) the app
+        // comes up account-less and we render the in-app setup form. The engine store lives in
+        // app-private internal storage.
         // A debug launch may override the accounts to target the local Stalwart harness instead of
         // the stored (personal) accounts. Decode the override mode once here (debug builds only;
         // null in normal/release use), it drives both the injected harness configs and the
@@ -107,16 +109,16 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
         appearance = AppearanceMode.atLaunch(this, dataDir)
         AppearanceMode.keepForNextLaunch(this, storedAppearance(dataDir))
         val showcase = ShowcaseMode.isOn(this)
-        val configs = when {
-            showcase -> emptyList()
+        val context = applicationContext
+        val accounts: () -> List<String> = when {
+            showcase -> { { emptyList() } }
             // A dev launch connects its canned harness account, plus the one stored entry that is
             // not a mail account (devCarriedOverConfigs), so an Allodia sign-in made in this mode
             // is still there at the next launch.
-            devMode == DEV_LINKED -> devConfigs.orEmpty()
-            devConfigs != null -> devConfigs + devCarriedOverConfigs(SecureStore.configs(this))
-            else -> SecureStore.configs(this)
+            devMode == DEV_LINKED -> { { devConfigs.orEmpty() } }
+            devConfigs != null -> { { devConfigs + devCarriedOverConfigs(SecureStore.configs(context)) } }
+            else -> { { SecureStore.configs(context) } }
         }
-        if (!showcase) logUiInfo("boot loaded ${configs.size} account config(s)")
         // The showcase seeds its own two accounts, so it never shows the setup form, unless the
         // screenshot being taken is *of* that form.
         //
@@ -129,10 +131,7 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
         // again to somebody who already has an account (docs/onboarding.md), and `firstRun` on that
         // screen is this flag (MainActivitySetupTab.kt). Every other showcase run seeds two
         // accounts and shows no form at all.
-        needsSetup = when {
-            showcase -> ShowcaseMode.screen(this) == ShowcaseScreen.ADD_ACCOUNT
-            else -> needsMailSetup(configs)
-        }
+        needsSetup = showcase && ShowcaseMode.screen(this) == ShowcaseScreen.ADD_ACCOUNT
         if (showcase) {
             // The periodic worker builds its own headless core over the *stored* accounts, so it
             // would sync the developer's real mail and could raise a real new-mail notification:
@@ -168,7 +167,7 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
             }
         }
 
-    return MainActivityBootPlan(configs, showcase, devMode)
+    return MainActivityBootPlan(accounts, showcase, devMode)
 }
 
 // Extracts the composer prefill from a mail-link launch, or null when this intent is not one
@@ -309,9 +308,13 @@ internal fun MainActivity.completeOAuthRedirect(data: Uri) {
 }
 
 /**
- * Whether the store holds no mail account: every entry in it, if any, is one of the core's own. The
- * core routes those out before anything reads them as a mailbox, and this asks it the same
- * question, passed in so the JVM suite, which never loads the cdylib, can reach it.
+ * Whether no config in [configs] is a mail account the core can read, so the app opens on account
+ * setup. One that is damaged does not count: signing in to that account again replaces it
+ * (docs/boot-sequence.md). [isMailAccount] is the core's answer, passed in so the JVM suite, which
+ * never loads the cdylib, can reach this.
  */
-internal fun needsMailSetup(configs: List<String>, isReserved: (String) -> Boolean = ::isReservedConfig): Boolean =
-    configs.all(isReserved)
+internal fun needsMailSetup(configs: List<String>, isMailAccount: (String) -> Boolean = ::isMailAccount): Boolean =
+    configs.none(isMailAccount)
+
+// Not one of the entries the core keeps for itself (the Allodia sign-in, an endpoint's key).
+internal fun isMailAccount(config: String): Boolean = storedAccountIsReadable(config) && !isReservedConfig(config)

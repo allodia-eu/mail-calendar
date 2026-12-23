@@ -138,13 +138,18 @@ fn an_account_s_places_are_what_each_move_resolves() {
         roled("bin", "Trash", MailboxRole::Trash),
         roled("sent", "Sent", MailboxRole::Sent),
     ];
-    let places = account_places(&AccountId::try_from("acct-1").unwrap(), &mailboxes);
+    let places = account_places(
+        &AccountId::try_from("acct-1").unwrap(),
+        &mailboxes,
+        Some(false),
+    );
     assert_eq!(places.account, "acct-1");
     assert_eq!(places.inbox, Some(id("in")));
     assert_eq!(places.archive, Some(id("arc")));
     assert_eq!(places.trash, Some(id("bin")));
     assert_eq!(places.junk, None);
     assert_eq!(places.kept, [id("sent")]);
+    assert_eq!(places.beside_trash, [id("in"), id("arc"), id("sent")]);
 }
 
 fn label(key: &str) -> Mailbox {
@@ -155,7 +160,7 @@ fn label(key: &str) -> Mailbox {
 
 fn source(mailboxes: &[Mailbox], filed: &[&str], shown: Option<&str>) -> Option<String> {
     let filed: Vec<MailboxId> = filed.iter().map(|key| id(key)).collect();
-    move_source(mailboxes, &filed, shown).map(|id| id.key().as_str().to_owned())
+    move_source(mailboxes, &filed, shown, &id("archive")).map(|id| id.key().as_str().to_owned())
 }
 
 #[test]
@@ -219,4 +224,38 @@ fn a_view_over_mail_filed_elsewhere_is_no_place_to_leave() {
         Some("inbox")
     );
     assert_eq!(source(&mailboxes, &["important"], Some("important")), None);
+}
+
+#[test]
+fn a_move_to_trash_names_no_folder_to_leave() {
+    let mailboxes = [
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        plain("projects", "Projects"),
+        roled("bin", "Trash", MailboxRole::Trash),
+    ];
+    let filed = [id("inbox"), id("projects")];
+    assert_eq!(
+        move_source(&mailboxes, &filed, Some("projects"), &id("bin")),
+        None
+    );
+}
+
+#[test]
+fn nothing_is_beside_trash_but_a_folder_that_holds_mail_of_its_own() {
+    let mailboxes = [
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        roled("bin", "Trash", MailboxRole::Trash),
+        roled("all", "All Mail", MailboxRole::All),
+        roled("starred", "Starred", MailboxRole::Flagged),
+        label("Label_1"),
+    ];
+    let account = AccountId::try_from("acct-1").unwrap();
+    let places = account_places(&account, &mailboxes, Some(false));
+    assert_eq!(places.beside_trash, [id("inbox")]);
+    let labelled = account_places(&account, &mailboxes, Some(true));
+    assert_eq!(
+        labelled.beside_trash,
+        [],
+        "a label stays on a message in Trash"
+    );
 }

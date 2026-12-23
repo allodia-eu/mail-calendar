@@ -36,7 +36,7 @@ fn the_menu_and_the_write_take_the_same_members_to_every_destination() {
         .iter()
         .map(|message| ConversationMessage::of(&message.row))
         .collect();
-    let kept = places().kept;
+    let places = places();
 
     for (destination, expected) in [
         (Some("archive"), &["r1", "r3"][..]),
@@ -49,7 +49,7 @@ fn the_menu_and_the_write_take_the_same_members_to_every_destination() {
             .iter()
             .map(|member| member.key.to_owned())
             .collect();
-        let write: BTreeSet<String> = conversation_moves(&members, &kept, destination.as_ref())
+        let write: BTreeSet<String> = conversation_moves(&members, &places, destination.as_ref())
             .iter()
             .map(|key| key.as_str().to_owned())
             .collect();

@@ -117,12 +117,19 @@ nobody has to dig a link out of the notes.
     expires a meeting does so after its end; a series that never ends, or one the engine cannot
     expand, gets a meeting a year long. The event is then
     written with it attached, as one made elsewhere (rule 12). If the meeting cannot be made,
-    nothing is saved and the editor says so; if the event cannot be written, the meeting just
+    nothing is saved and the editor says so; if the calendar refuses the event, the meeting just
     made is deleted at its service, so no meeting is left that no event names. Meet has no
-    delete: its space stays, with a link nobody was given. That is the only delete: taking a meeting off an event, replacing it, or deleting the event leaves the meeting
-    at its service, because nothing in an event can say this app made it (on a Microsoft calendar
+    delete: its space stays, with a link nobody was given. An event whose write was never
+    confirmed keeps its meeting: it may be on the calendar, and on its invitees', with that link.
+    That is the only delete: taking a meeting off an event, replacing it, or deleting the event
+    leaves the meeting at its service, because nothing in an event can say this app made it (on a Microsoft calendar
     such a meeting is only our block in the body), and deleting one the person pasted in would
     delete their meeting.
+
+    A service that never answers may have made the meeting. Nothing is saved then either, and
+    saving the same event again, with the same title and times, asks under the same key. Teams
+    keeps the key and answers with the meeting it already made; Zoom, Talk and Meet keep none, so
+    they make another, and the first may stay at the service unused.
 16. **Every meeting service is called through one place in the core** (`App::make_meeting` and
     `App::delete_meeting`), which is where the jurisdiction check will sit
     ([`provider-oauth.md`](provider-oauth.md) "Sovereignty scope"). A Jitsi meeting passes

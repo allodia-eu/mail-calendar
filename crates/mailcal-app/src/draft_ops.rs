@@ -16,8 +16,7 @@ use core::time::Duration;
 use std::sync::Arc;
 
 use engine_api::{
-    AccountId, Draft, DraftPut, DrainOutcome, DrainReport, EmailAddress, MessageIdHeader,
-    MessageMetadata, OpRejection, PendingOpId, PendingOpKind, Provider, ProviderKey,
+    AccountId, Draft, EmailAddress, MessageIdHeader, MessageMetadata, Provider, ProviderKey,
     PutDraftOutcome,
 };
 use mailcal_composer::ComposerDocument;
@@ -35,13 +34,14 @@ mod from_outbox;
 pub(crate) mod importance;
 pub(crate) mod moved;
 mod open;
+mod queued;
 mod reopen;
 mod resume;
 mod state;
 
 pub use open::{ComposeOrigin, ComposePrefill};
 use state::Composition;
-pub(crate) use state::{DraftState, Threading};
+pub(crate) use state::{DraftState, Threading, UnansweredCopy};
 
 /// How long a composer sits untouched before its draft is saved.
 ///
@@ -71,7 +71,12 @@ impl<P: Provider> App<P> {
                     self.close_composition(&composition);
                 }
             }
-            DraftsIntent::Discard { composition } => self.discard_draft(&composition).await,
+            DraftsIntent::Discard { composition } => {
+                if let Some(copy) = self.discard_draft(&composition).await {
+                    self.refresh_after_write(&copy.account).await;
+                    self.delete_unanswered_copy(&copy).await;
+                }
+            }
             DraftsIntent::Close { composition } => self.close_composition(&composition),
         }
     }
@@ -157,6 +162,12 @@ impl<P: Provider> App<P> {
             return self.set_draft_status(composition, DraftStatus::Saved);
         }
 
+        // Nor is one the server never confirmed stored a second time because a composer closed or
+        // sat idle: the Outbox asks the person, and only other words take its place.
+        if self.is_held(composition, digest) {
+            return self.set_draft_status(composition, DraftStatus::Unconfirmed);
+        }
+
         self.set_draft_status(composition, DraftStatus::Saving);
         let replacing = self.composition_key(composition);
         let acct = self.account_ordinal(&account).await;
@@ -173,23 +184,12 @@ impl<P: Provider> App<P> {
                 // So the Drafts folder shows what was just put in it.
                 self.refresh_after_write(&account).await;
             }
-            // The engine parks a retryable failure and settles the rest, so the queue itself
-            // answers "are these words lost?": asked of the store rather than re-derived from
-            // the error here, which would be a second copy of a rule the engine owns. The
-            // key is deliberately left alone; the drain records its own.
             Some(Err(err)) => {
-                if let Some(op) = self.queued_save(&account, &draft).await {
+                if self
+                    .record_unsaved(composition, &account, &draft, Some(digest), &err)
+                    .await
+                {
                     self.drafted_save_settled(&account, &draft.message_id, &metadata, None);
-                    log::info!(
-                        "drafts[a{acct}]: the save is queued as write {} until the server can be \
-                         reached: {err}",
-                        op.get()
-                    );
-                    self.record_queued(composition, op);
-                    self.set_draft_status(composition, DraftStatus::Queued);
-                } else {
-                    log::warn!("drafts[a{acct}]: the save failed and will not be retried: {err}");
-                    self.set_draft_status(composition, DraftStatus::Failed);
                 }
             }
             None => self.fail_draft(composition, "the account has no provider to save through"),
@@ -200,63 +200,38 @@ impl<P: Provider> App<P> {
     ///
     /// Also what an accepted send calls, because a sent message's draft is exactly a stored
     /// copy nobody wants any more ([`send_draft`](Self::send_draft)).
-    pub(crate) async fn discard_draft(&self, composition: &CompositionId) {
+    ///
+    /// Answers with the copy a save may have left under an unknown key, which only a sync can find
+    /// ([`delete_unanswered_copy`](Self::delete_unanswered_copy)).
+    pub(crate) async fn discard_draft(
+        &self,
+        composition: &CompositionId,
+    ) -> Option<UnansweredCopy> {
         self.drafts
             .lock()
             .expect("drafts mutex poisoned")
             .finished
             .insert(composition.clone());
-        let Some(Composition {
+        // Either an unknown composition or one never saved has nothing on the server, so
+        // discarding it is already done.
+        let Composition {
             account,
+            message_id,
             key,
             queued,
+            unanswered,
             ..
-        }) = self.forget(composition)
-        else {
-            // Either an unknown composition or one never saved. Nothing is on the server,
-            // so discarding it is already done.
-            return;
-        };
-        // A save still waiting for a network would otherwise store the discarded message
-        // after the composer is gone, leaving a draft nothing here can name any more.
-        // Withdrawing it can be refused (it may already be in flight); the delete below
-        // then has the key, or the next drain stores a copy nobody asked for.
+        } = self.forget(composition)?;
         if let Some(op) = queued {
-            match self.engine.cancel_pending_op(&account, op).await {
-                Ok(None) => log::info!("drafts: a queued save was withdrawn before it went out"),
-                Ok(Some(refusal)) => {
-                    // Said in words rather than as the rejection's own name: a log line is
-                    // product surface and carries no internal jargon (`docs/logging.md`).
-                    let reason = match refusal {
-                        // A withdrawal is never answered with the second: only a confirmation is.
-                        OpRejection::Unknown | OpRejection::NotAwaitingConfirmation => {
-                            "it is no longer queued"
-                        }
-                        OpRejection::Settled => "it has already been stored",
-                        OpRejection::InFlight => "it is being stored right now",
-                        OpRejection::AwaitingConfirmation => "it may already have been stored",
-                    };
-                    log::info!("drafts: could not withdraw the queued save: {reason}");
-                }
-                Err(err) => log::warn!("drafts: withdrawing the queued save failed: {err}"),
-            }
+            self.withdraw_queued_save(&account, op).await;
         }
-        let Some(key) = key else { return };
-        let Some(acct) = self.account_handle(&account).await else {
-            return;
-        };
-        let Some(provider) = acct.providers.first() else {
-            return;
-        };
-        match self.engine.delete_draft(provider, &account, &key).await {
-            Ok(_) => {
-                log::info!("drafts: the stored draft was removed");
-                self.refresh_after_write(&account).await;
-            }
-            // Queued, like any other write the outbox holds: the copy goes when the network
-            // does. Nothing to tell the composer, which has closed.
-            Err(err) => log::info!("drafts: the discard did not reach the server yet: {err}"),
+        if let Some(key) = key {
+            self.delete_stored_draft(&account, &key).await;
         }
+        unanswered.then_some(UnansweredCopy {
+            account,
+            message_id,
+        })
     }
 
     /// Forgets the composition, leaving the stored draft where it is.
@@ -283,49 +258,6 @@ impl<P: Provider> App<P> {
                 .put_draft(provider, account, draft, replacing, metadata)
                 .await,
         )
-    }
-
-    /// The queued save of `draft` sitting in `account`'s outbox, if the failure parked one.
-    ///
-    /// Matched on the `Message-ID`, which every save of one composition shares, so this finds
-    /// the op whatever text it carries.
-    async fn queued_save(&self, account: &AccountId, draft: &Draft) -> Option<PendingOpId> {
-        let queued = self.engine.outbox(account).await.ok()?;
-        queued
-            .iter()
-            .filter(|row| row.kind == Some(PendingOpKind::MailDraftPut))
-            .find(|row| {
-                serde_json::from_value::<DraftPut>(row.payload.clone())
-                    .is_ok_and(|put| put.draft.message_id == draft.message_id)
-            })
-            .map(|row| row.id)
-    }
-
-    /// Takes the keys a drain pass resolved for queued saves, so the composer that is still
-    /// open supersedes its own stored copy on the next save rather than storing a second one.
-    ///
-    /// Matched by op id, because that is all a [`DrainedOp`](engine_api::DrainedOp) carries
-    /// that names *which* write it was.
-    pub(crate) fn record_drained_drafts(&self, report: &DrainReport) {
-        let mut state = self.drafts.lock().expect("drafts mutex poisoned");
-        for drained in &report.attempted {
-            if drained.kind != PendingOpKind::MailDraftPut
-                || drained.outcome != DrainOutcome::Succeeded
-            {
-                continue;
-            }
-            let Some(open) = state
-                .open
-                .values_mut()
-                .find(|open| open.queued == Some(drained.id))
-            else {
-                continue;
-            };
-            open.queued = None;
-            if let Some(key) = drained.provider_key.clone() {
-                open.key = Some(key);
-            }
-        }
     }
 
     /// The account a composition opened on or was first saved under, which its saves go to.
@@ -377,31 +309,35 @@ impl<P: Provider> App<P> {
             .is_some_and(|open| open.queued.is_none() && open.saved == Some(digest))
     }
 
+    /// Whether the last save held exactly this content and was never confirmed.
+    fn is_held(&self, composition: &CompositionId, digest: u64) -> bool {
+        self.draft_status(composition) == DraftStatus::Unconfirmed
+            && self
+                .joined(Some(composition), |open| {
+                    open.queued.and(open.queued_digest)
+                })
+                .flatten()
+                == Some(digest)
+    }
+
     /// Records what the save stored, and under which key.
     fn record_save(&self, composition: &CompositionId, key: ProviderKey, digest: u64) {
-        if let Some(open) = self
-            .drafts
-            .lock()
-            .expect("drafts mutex poisoned")
-            .open
-            .get_mut(composition)
-        {
+        self.change_composition(composition, |open| {
             open.key = Some(key);
             open.saved = Some(digest);
             open.queued = None;
-        }
+        });
     }
 
-    /// Records the op a failed save left queued.
-    fn record_queued(&self, composition: &CompositionId, op: PendingOpId) {
-        if let Some(open) = self
-            .drafts
-            .lock()
-            .expect("drafts mutex poisoned")
-            .open
-            .get_mut(composition)
-        {
-            open.queued = Some(op);
+    /// Changes what is known of `composition`, if its composer is still open.
+    fn change_composition(
+        &self,
+        composition: &CompositionId,
+        change: impl FnOnce(&mut Composition),
+    ) {
+        let mut state = self.drafts.lock().expect("drafts mutex poisoned");
+        if let Some(open) = state.open.get_mut(composition) {
+            change(open);
         }
     }
 

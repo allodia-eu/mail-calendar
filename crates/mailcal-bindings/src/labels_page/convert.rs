@@ -179,6 +179,7 @@ impl From<vm::LabelsResult> for LabelsResult {
             },
             vm::LabelsResult::NameTaken => Self::NameTaken,
             vm::LabelsResult::ChangedElsewhere => Self::ChangedElsewhere,
+            vm::LabelsResult::MayHaveSaved => Self::MayHaveSaved,
             vm::LabelsResult::Failed(failure) => Self::Failed {
                 failure: failure.into(),
             },

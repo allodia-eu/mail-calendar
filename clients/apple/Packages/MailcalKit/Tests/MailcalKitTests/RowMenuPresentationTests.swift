@@ -49,9 +49,11 @@ import Testing
 
     @Test func aBarItemRunsAsTheMenusOwnItem() {
         let item = CommandItem(
-            command: .act(action: .permanentlyDelete), enabled: true, target: nil, confirm: true)
+            command: .act(action: .permanentlyDelete), enabled: true, target: nil, confirm: true,
+            staysElsewhere: true)
         #expect(item.menuItem == RowMenuItem(
-            action: .permanentlyDelete, enabled: true, target: nil, confirm: true))
+            action: .permanentlyDelete, enabled: true, target: nil, confirm: true,
+            staysElsewhere: true))
         let sync = CommandItem(command: .sync, enabled: true, target: nil, confirm: false)
         #expect(sync.menuItem == nil, "Sync names no selection")
     }
@@ -77,12 +79,16 @@ import Testing
     @Test func theQuestionNamesWhatGoes() {
         let message = SelectedRow.message(account: "a", key: "m")
         let thread = SelectedRow.thread(account: "a", threadId: "t")
-        #expect(PurgeWording.message(for: [message]) == L10n.delete_permanently_message())
-        #expect(PurgeWording.message(for: [thread]) == L10n.delete_permanently_conversation())
-        #expect(PurgeWording.message(for: [message, message])
+        #expect(PurgeWording.message(for: [message], staysElsewhere: false) == L10n.delete_permanently_message())
+        #expect(PurgeWording.message(for: [thread], staysElsewhere: false) == L10n.delete_permanently_conversation())
+        #expect(PurgeWording.message(for: [message, message], staysElsewhere: false)
             == L10n.delete_permanently_message_many(count: 2))
-        #expect(PurgeWording.message(for: [thread, message])
+        #expect(PurgeWording.message(for: [thread, message], staysElsewhere: false)
             == L10n.delete_permanently_conversations(count: 2))
+        #expect(PurgeWording.message(for: [message], staysElsewhere: true)
+            == L10n.delete_permanently_message_elsewhere())
+        #expect(PurgeWording.message(for: [thread], staysElsewhere: true)
+            == "\(L10n.delete_permanently_conversation()) \(L10n.delete_permanently_also_elsewhere())")
     }
 
     @Test func onlyAnItemWithoutAMessageRunsTheBatch() {

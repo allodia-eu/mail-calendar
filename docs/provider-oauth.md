@@ -107,8 +107,9 @@ capturing the redirect), because that is inherently platform-specific.
      the surface the user is still looking at. An account that works until the next launch and
      is then silently absent is the worse outcome; an orphaned OAuth grant costs nothing.
    - **A rotation**: nothing can be rolled back, because the token it replaced is already spent.
-     The session continues from the token in memory and the failure is logged at `error!`, saying
-     what will happen at the next launch rather than what just did.
+     The session continues from the token in memory, which is offered to the store again until it
+     is taken ([`credential-record.md`](credential-record.md) section 4). The failure is logged at
+     `error!`, saying what happens if the app closes before that.
    - **Removing an account**: the account is gone from the runtime either way, so the error is
      returned rather than the removal being reverted. What survives an undeleted entry is a
      *zombie account*: it reappears at the next launch with nothing to explain it.
@@ -195,8 +196,8 @@ capturing the redirect), because that is inherently platform-specific.
      single-flight above serializes refreshes because the folder providers share one *source*. It
      stops working the instant there are two sources for one account; and a host produces those
      routinely: on Android a one-time `MailSyncWorker` and the periodic one are different unique-work
-     chains and can overlap, and `MailcalApplication.liveCore` is a `WeakReference`, so a worker can
-     miss a warm core and build a cold one beside it. Two cold cores 6 ms apart, measured:
+     chains and can overlap, and the app can open its own core while a worker's is still running. Two
+     cold cores 6 ms apart, measured:
 
      ```text
      10:58:26.473  oauth: jmap [acct:05f4]: refreshed in 307ms; ... the server ROTATED the refresh token
@@ -212,13 +213,14 @@ capturing the redirect), because that is inherently platform-specific.
      failure memo, and the single-flight over them, after which the second source finds a valid
      access token and never refreshes at all.
 
-     Which leaves exactly one decision, and `CredentialOrigin` makes every call site state it: a
-     source built from the host's **store** adopts any live state for that account (it is the same
-     credential, possibly already advanced past what was stored), and a source built from a **fresh
-     sign-in** must replace it (the credential the old state describes has just been retired).
-     Adopting on a re-authentication would leave a repaired account refreshing with the dead grant it
-     was repaired from: an hour of working normally, then permanently broken. An enum rather than a
-     "remember to reset first", because forgetting it is silent.
+     That state is a `SignInCredential`, and every core over one data directory takes it from the
+     same place (`StoredAccounts`, [`credential-record.md`](credential-record.md) section 4). Which
+     leaves one decision: a source built from the host's **store** is given the state another core
+     holds for that account (it is the same credential, possibly already advanced past what was
+     stored), and a source built from a **fresh sign-in** gets a new one, with a number of its own
+     (the credential the old state describes has just been retired). Adopting on a
+     re-authentication would leave a repaired account refreshing with the dead grant it was repaired
+     from: an hour of working normally, then permanently broken.
 
      The Android host additionally *skips* an overlapping pass (`PassInFlight`), not as the fix, but
      so the fix is rarely needed: a second pass duplicates every socket and every SQLite handle to

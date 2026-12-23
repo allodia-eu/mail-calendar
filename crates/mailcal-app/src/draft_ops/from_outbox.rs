@@ -14,7 +14,9 @@ use engine_api::{AccountId, Draft, DraftAttachmentDisposition, InlinePart, Pendi
 use mailcal_account::drafted_reply_keyword;
 
 use super::reopen::{Opening, kind_of, threading_of};
-use crate::{App, ComposeOpening, CompositionId, protocol::StagedAttachment};
+use crate::{
+    App, ComposeOpening, CompositionId, helpers::new_message_id, protocol::StagedAttachment,
+};
 
 /// Rising counter for the staged files' names, as for a forward's.
 static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -68,6 +70,20 @@ impl<P: Provider> App<P> {
         else {
             return Err(NotMoved::Save("could not name the composition".to_owned()));
         };
+        // Its own `Message-ID`: the outbox makes the writes of one in order, so a save under the
+        // send's would wait behind the send and could not be made before it is withdrawn.
+        let drafted = draft
+            .sent_copy_metadata
+            .keywords
+            .contains(&drafted_reply_keyword())
+            || self.is_drafted_reply(&draft.message_id);
+        let Some(message_id) = new_message_id() else {
+            return Err(NotMoved::Save("could not name the draft".to_owned()));
+        };
+        let draft = &Draft {
+            message_id,
+            ..draft.clone()
+        };
         let threading = threading_of(draft.in_reply_to.as_ref(), &draft.references);
         let request = self.open_composition(
             &composition,
@@ -93,11 +109,7 @@ impl<P: Provider> App<P> {
                 seeds_signature: false,
                 importance: draft.importance,
                 answering: None,
-                drafted: draft
-                    .sent_copy_metadata
-                    .keywords
-                    .contains(&drafted_reply_keyword())
-                    || self.is_drafted_reply(&draft.message_id),
+                drafted,
             },
         );
         let metadata = self.draft_metadata(&composition);
@@ -110,12 +122,16 @@ impl<P: Provider> App<P> {
                 self.adopt_saved_key(&composition, saved.key);
             }
             Some(Err(err)) => {
-                let Some(queued) = self.queued_save(account, draft).await else {
+                // A save that waits, or that nobody knows was made, is still in the outbox with the
+                // message's words, so the send can leave the queue.
+                let kept = self
+                    .record_unsaved(&composition, account, draft, None, &err)
+                    .await;
+                if !kept {
                     self.close_composition(&composition);
                     return Err(NotMoved::Save(err.to_string()));
-                };
+                }
                 self.drafted_save_settled(account, &draft.message_id, &metadata, None);
-                self.record_queued(&composition, queued);
             }
             None => {
                 self.close_composition(&composition);
@@ -129,15 +145,7 @@ impl<P: Provider> App<P> {
 
     /// Records the key a save stored the composition under, with no digest.
     fn adopt_saved_key(&self, composition: &CompositionId, key: engine_api::ProviderKey) {
-        if let Some(open) = self
-            .drafts
-            .lock()
-            .expect("drafts mutex poisoned")
-            .open
-            .get_mut(composition)
-        {
-            open.key = Some(key);
-        }
+        self.change_composition(composition, |open| open.key = Some(key));
     }
 }
 

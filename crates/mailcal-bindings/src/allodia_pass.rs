@@ -27,6 +27,7 @@ use allodia_license::{
 use crate::{
     AllodiaGrantHealth, MailcalApp, MailcalError,
     allodia_sync::{AllodiaAccountChange, AllodiaAccountOffer, AllodiaSyncReport},
+    allodia_tokens::SignInCount,
     sync_state::{StoredSyncState, SyncBookkeeping},
 };
 
@@ -375,14 +376,14 @@ pub(crate) fn health_of(error: &Error) -> Option<AllodiaGrantHealth> {
 }
 
 impl MailcalApp {
-    /// Record what a failed call to the account service says about the sign-in, and map it for a
-    /// client.
+    /// Record what a failed call to the account service says about the sign-in it was made with,
+    /// and map it for a client.
     ///
     /// The single seam every call goes through, so a new endpoint cannot forget to classify: it
     /// gets the recording by using the mapper it needs anyway.
-    pub(crate) fn report_allodia(&self, error: Error) -> MailcalError {
+    pub(crate) fn report_allodia(&self, sign_in: SignInCount, error: Error) -> MailcalError {
         if let Some(health) = health_of(&error) {
-            self.note_allodia_health(health);
+            self.note_allodia_health_of(sign_in, health);
         }
         report(error)
     }

@@ -16,24 +16,29 @@ public sealed partial class MailboxModel
     private sealed record DevAccount(string[] Configs, string StoreSubdir, bool ReadsStored = true);
 
     /// <summary>
-    /// Resolves the accounts to connect at startup and the engine-store subdir they use. For a
-    /// harness dev account (<c>stalwart</c> / <c>stalwart-imap</c>) this ALSO switches the credential
-    /// store to an isolated dev namespace (<see cref="CredentialStore.UseDevNamespace"/>), so an
-    /// account added or removed through the setup form during a harness run persists in a throwaway
-    /// store and never touches, or reorders the index of, the developer's real accounts. The canned
-    /// harness account is injected fresh each launch (never persisted); anything added through the
-    /// form is stored under its real id in the dev namespace, so it persists across dev relaunches
-    /// and Remove deletes it, production behaviour, sandboxed. Returns the stored real accounts (and
-    /// a <c>null</c> subdir) for a normal launch.
+    /// The accounts to connect at startup, <paramref name="dev"/> being the harness mode this launch is
+    /// in, or <c>null</c> for the stored real ones. For a harness dev account (<c>stalwart</c> /
+    /// <c>stalwart-imap</c>) this ALSO switches the credential store to an isolated dev namespace
+    /// (<see cref="CredentialStore.UseDevNamespace"/>), so an account added or removed through the
+    /// setup form during a harness run persists in a throwaway store and never touches, or reorders the
+    /// index of, the developer's real accounts. The canned harness account is injected fresh each
+    /// launch (never persisted); anything added through the form is stored under its real id in the dev
+    /// namespace, so it persists across dev relaunches and Remove deletes it, production behaviour,
+    /// sandboxed. Throws when the stored ones cannot be listed, so the caller takes the engine store's
+    /// subdirectory from <paramref name="dev"/> first: a launch that lost it would open the developer's
+    /// real mail.
     /// </summary>
-    private static (string[] Configs, string? StoreSubdir) ResolveStartupAccounts()
+    private static string[] StartupConfigs(DevAccount? dev)
     {
-        var dev = ResolveDevAccount();
         if (dev is null)
         {
-            return (CredentialStore.Configs(), null);
+            return CredentialStore.Configs();
         }
         CredentialStore.UseDevNamespace(dev.StoreSubdir);
+        if (CredentialStoreSink.FakesUnlisted())
+        {
+            throw new CredentialStoreException("refused for the UI suite");
+        }
         // Canned harness account first (always injected), then whatever a previous dev session left
         // in the isolated dev namespace: an account added through the form, and the entries the core
         // keeps there itself (the Allodia account a sign-in stores, the own AI endpoint's key), which
@@ -43,8 +48,7 @@ public sealed partial class MailboxModel
         // account. Re-adding the canned account itself through the form is the one case that would
         // duplicate it, a non-issue for a throwaway harness store, and cleared by wiping the dev
         // namespace.
-        string[] configs = dev.ReadsStored ? [.. dev.Configs, .. CredentialStore.Configs()] : dev.Configs;
-        return (configs, dev.StoreSubdir);
+        return dev.ReadsStored ? [.. dev.Configs, .. CredentialStore.Configs()] : dev.Configs;
     }
 
     /// <summary>

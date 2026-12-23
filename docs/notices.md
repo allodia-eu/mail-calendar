@@ -55,7 +55,10 @@ where its platform puts it. Two platforms showing the same moment show the same 
   a later version may read it, and removes one only when it is provably beyond recovery: on Linux,
   a config a plain-text keyring cut short that the core cannot read
   ([`client-traps.md`](client-traps.md)), once the launch that leaves it out has logged it and
-  raised this notice.
+  raised this notice; on Android, an entry that could not be decrypted, once the last mail account
+  that can be read is removed. The vault holds nothing of it but its id, so nothing recoverable goes
+  ([`boot-sequence.md`](boot-sequence.md) rule 4). A list of accounts that fails in passing leaves
+  none out, and raises no notice.
 - **A server reached only over plaintext is its own notice** ([`provider-oauth.md`](provider-oauth.md)
   rule 12): the engine sends it no sign-in, so the account is Blocked, but no sign-in clears it,
   so it is no `SignInExpired`, and waiting does not, so it is no `Unreachable`. Its words say
@@ -66,6 +69,8 @@ where its platform puts it. Two platforms showing the same moment show the same 
   for the service where it has one, entered in the same places. Connecting the account or
   removing it takes the notice away. A calendar's or an address book's outage says the same by
   its problem, `PlaintextAddress` or `LedToPlaintext`.
+- **A folder change whose answer was lost is the same notice with other words** (`problem` is
+  `Unconfirmed`): it may have been made, so nothing in it says refused or failed.
 - **A refused folder change is closed where it is held.** Dismissing it clears the refusal the app
   holds, so the two never disagree; but only while the app still holds that refusal. A later refusal on the same
   account is a notice with an id of its own, which a dismiss aimed at the earlier one leaves

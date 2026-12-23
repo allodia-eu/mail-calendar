@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
-use crate::{AccountRow, ConnectedAccount, MailcalApp, MailcalError, connection_log, google};
+use crate::{
+    AccountRow, MailcalApp, MailcalError, account_registry::OpenedAccount, connection_log, google,
+};
 
 #[uniffi::export]
 impl MailcalApp {
@@ -53,10 +55,8 @@ impl MailcalApp {
             .account_id()
             .map_err(|err| MailcalError::Engine(err.to_string()))?;
         // Signing an existing account in again keeps what it stored beside its grant.
-        crate::consent::keep_stored_shape(
-            &mut config.shape,
-            self.registry.shape(account_id.as_str()),
-        );
+        let settings = self.registry.shape(account_id.as_str());
+        crate::consent::keep_stored_shape(&mut config.shape, settings.clone());
         let row = AccountRow {
             id: account_id.as_str().to_owned(),
             email: config.email.clone(),
@@ -74,26 +74,18 @@ impl MailcalApp {
         // parsed copy back over that would restore the superseded token. Google re-issues a
         // refresh token seldom, which is exactly why this path must not depend on noticing
         // when it does.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
-        let tokens = mailcal_account::google_token_source(
-            &config,
-            account_id.clone(),
-            Some(sink),
-            mailcal_account::CredentialOrigin::FreshSignIn,
-        )
-        .map_err(|err| MailcalError::Connect(err.to_string()))?;
+        let sink = crate::token_sink::token_sink(&self.credential_store);
+        let tokens =
+            mailcal_account::google_token_source(&config, account_id.clone(), Some(sink), None)
+                .map_err(|err| MailcalError::Connect(err.to_string()))?;
         tokens.seed_access_token(authorized.access_token, authorized.expires_at);
         let registered = self.registry.pre_register(
             account_id.as_str().to_owned(),
-            ConnectedAccount::Google {
-                config,
-                tokens: Arc::clone(&tokens),
-            },
+            OpenedAccount::google(config, tokens).changing(settings),
         );
         log::info!("google: connecting what the account is used for");
         // One dial, the same one boot and reconnect use; obtainable only from the registry.
-        let Some(dial) = self.registry.dial(account_id.as_str()) else {
-            registered.rollback(&self.registry);
+        let Some(dial) = self.registry.dial_registered(&registered) else {
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -105,21 +97,18 @@ impl MailcalApp {
             Ok(outcome) => outcome,
             Err(err) => {
                 log::warn!("google: Gmail provider connect failed: {err}");
-                // Put back whatever entry was there (a re-sign-in of an existing account) rather
-                // than dropping a live account's re-connection state.
-                registered.rollback(&self.registry);
+                // An account that was signed in before keeps that sign-in.
                 return Err(MailcalError::Connect(err.to_string()));
             }
         };
         // The grant works, so store it; from the registry rather than from the config parsed a
         // moment ago. Google re-issues a refresh token seldom, which is exactly why this
         // must not depend on noticing when it does.
-        if let Err(err) = self.persist_registered_grant(account_id.as_str()) {
-            registered.rollback(&self.registry);
+        if let Err(err) = self.keep_registered(&registered) {
             return Err(self.abandon_unstorable_account(
                 account_id.as_str(),
                 mailcal_app::Protocol::Google,
-                &err,
+                err,
             ));
         }
         log::info!(

@@ -182,7 +182,7 @@ fn a_calendar_and_contacts_account_is_not_logged_as_an_imap_connect() {
             uses: Some(uses),
         })
         .expect("a valid account config");
-        crate::connected_account::ConnectedAccount::imap_account(
+        crate::account_registry::OpenedAccount::imap(
             mailcal_account::load_str(&toml).expect("a valid config"),
             None,
         )
@@ -192,6 +192,6 @@ fn a_calendar_and_contacts_account_is_not_logged_as_an_imap_connect() {
         "imap.cloud.example",
         vec![AccountCapability::Mail, AccountCapability::Calendar],
     );
-    assert_eq!(dav.dialled(), "caldav/carddav");
-    assert_eq!(mail.dialled(), "imap");
+    assert_eq!(dav.stored.dialled(), "caldav/carddav");
+    assert_eq!(mail.stored.dialled(), "imap");
 }

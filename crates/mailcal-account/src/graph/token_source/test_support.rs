@@ -148,14 +148,9 @@ pub(crate) async fn imap_dial_without_token(endpoint: String) -> engine_provider
     }
 }
 
-/// A **distinct** account for every test source.
-///
-/// Not cosmetic. Token state is now shared per account across a process, so two sources built with
-/// the same id share one state, which is the property under test in one place and a hidden
-/// coupling between unrelated tests everywhere else. They all used
-/// `alice@example.com@graph.microsoft.com`, so a failure memo left by one would have leaked into
-/// the next: green or red depending on which order the harness happened to run them in.
-fn unique_account() -> AccountId {
+/// A **distinct** account for every test source, since the request gate and the logs are keyed by
+/// the account's id across the process.
+pub(crate) fn unique_account() -> AccountId {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::SeqCst);
     AccountId::try_from(format!("alice+{n}@example.com@graph.microsoft.com").as_str())
@@ -172,10 +167,19 @@ pub(crate) fn source_at(
     source_for(unique_account(), token_endpoint, sink)
 }
 
-/// A source over a **named** account, for the one test that needs two sources to be the same
-/// account; i.e. two cores in one process, which is what
-/// [`CredentialOrigin`](crate::CredentialOrigin) exists for.
+/// A source over a **named** account.
 pub(crate) fn source_for(
+    account: AccountId,
+    token_endpoint: String,
+    sink: Option<Arc<dyn TokenSink>>,
+) -> Arc<GraphTokenSource> {
+    let credential = crate::SignInCredential::new("initial-refresh".to_owned());
+    source_sharing(credential, account, token_endpoint, sink)
+}
+
+/// A source over a sign-in another source may refresh too, as two cores in one process do.
+pub(crate) fn source_sharing(
+    credential: crate::SignInCredential,
     account: AccountId,
     token_endpoint: String,
     sink: Option<Arc<dyn TokenSink>>,
@@ -196,10 +200,9 @@ pub(crate) fn source_for(
         OAuthClient::new(provider).unwrap(),
         account,
         SIGN_IN_NAME,
-        "initial-refresh".to_owned(),
+        credential,
         sink,
         "graph",
-        crate::CredentialOrigin::Stored,
     )
 }
 

@@ -127,7 +127,7 @@ fn forgetting_the_grant_forgets_the_token_minted_from_it() {
     let now = time::OffsetDateTime::now_utc();
     *tokens.access.lock().unwrap() = Some(held(45));
     assert_eq!(
-        tokens.live(now).as_deref(),
+        tokens.live(now).map(|access| access.token).as_deref(),
         Some("AT"),
         "a live token is served from the cache, which is the whole reason a stale one is a bug"
     );
@@ -190,6 +190,7 @@ fn many_callers_at_once_cost_one_refresh() {
                     })
                     .await
                     .expect("a token")
+                    .token
             }));
         }
         let mut served = Vec::new();
@@ -256,7 +257,7 @@ fn a_refresh_that_names_no_scope_leaves_the_stored_grant_alone() {
     let app = app();
     *app.allodia.lock().unwrap() = Some(signed_in_granted(&["openid", "offline_access"]));
 
-    app.record_allodia_grant_scopes(&refreshed_naming(""));
+    app.record_allodia_grant_scopes("RT", &refreshed_naming(""));
 
     assert_eq!(
         stored_scopes(&app),
@@ -274,7 +275,7 @@ fn a_refresh_that_names_a_scope_replaces_the_stored_grant() {
         "mailcal:accounts:read",
     ]));
 
-    app.record_allodia_grant_scopes(&refreshed_naming("openid offline_access"));
+    app.record_allodia_grant_scopes("RT", &refreshed_naming("openid offline_access"));
 
     assert_eq!(
         stored_scopes(&app),

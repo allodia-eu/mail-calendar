@@ -40,7 +40,7 @@ pub use calendar::connect_graph_calendar_provider;
 pub use contacts::connect_graph_contact_providers;
 #[cfg(test)]
 pub(crate) use token_source::test_support;
-pub use token_source::{CredentialOrigin, GraphTokenSource, TokenSink};
+pub use token_source::{GraphTokenSource, SignInCredential, SignInNumber, TokenSink};
 
 use crate::{
     AccountError,
@@ -87,6 +87,10 @@ impl ReconnectingGraphProvider {
         Ok(Self {
             folder,
             capabilities: Capabilities::none()
+                // The delegate's transport says when a change leaves, from inside the call this
+                // wrapper forwards. Without the flag, a change cut off while it was connecting
+                // counts as one that may have been made, and is lost.
+                .with_changes_recorded()
                 .with_mail()
                 .with_mail_writes()
                 // Forwarded by this wrapper's `MailboxWrites`.
@@ -319,6 +323,10 @@ mod tests {
         let provider =
             connect_graph_folder(source_at(endpoint, None), "drafts", None, None).unwrap();
         assert_drafts_reach_the_delegate(provider.as_ref()).await;
+        assert!(
+            provider.connection_info().capabilities.changes_recorded(),
+            "the adapter records each change as it leaves, so one cut off before that is made again"
+        );
     }
 
     /// A mailbox shared with the account has no settings of its own to read with the account's
