@@ -23,7 +23,6 @@ use crate::{App, Surface, preferences_file::PreferencesFile, push_scope::push_sc
 
 #[path = "sync_settings_folders.rs"]
 mod folders;
-#[cfg(test)]
 pub(crate) use folders::can_fetch_further_back;
 #[path = "sync_settings_row.rs"]
 mod row;
@@ -369,7 +368,7 @@ impl<P: Provider> App<P> {
             .await
         {
             Ok(report) => {
-                self.invalidate_list_cache();
+                self.invalidate_list_cache(id);
                 self.rebuild_snapshot().await;
                 log::info!(
                     "sync-depth[a{acct}]: removed {} message(s) now outside the window",

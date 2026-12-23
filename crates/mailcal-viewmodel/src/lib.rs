@@ -130,7 +130,7 @@ pub use list_view::{
     ListDirectionItem, ListDirectionLabel, ListFilter, ListFilterItem, ListSort, ListSortDirection,
     ListSortKey, ListSortKeyItem, ListView, ListViewMenu, list_view_menu,
 };
-pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
+pub use more_on_server::{FolderCounts, HeldCount, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
 pub use pictures::{decode_data_image, raster_media_type};

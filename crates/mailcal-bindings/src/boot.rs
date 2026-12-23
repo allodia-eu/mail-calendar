@@ -296,6 +296,7 @@ pub(crate) fn build_accounts(
     // host then dispatches RefreshMail, which re-snapshots and re-renders in the background.
     app.adopt_device_defaults(device_class);
     let app = Arc::new(app);
+    crate::list_count::install_runner(&app, &runtime);
     app.set_links_source(registry.links_source());
     app.count_refusals_in(Arc::clone(registry.refusals()), {
         let registry = Arc::downgrade(&registry);

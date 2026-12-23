@@ -15,133 +15,144 @@ use std::{
     time::Instant,
 };
 
-use engine_api::{AccountId, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword};
+use engine_api::{
+    AccountId, CanonicalEmail, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword,
+};
 use mailcal_viewmodel::{
     AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, search_scope_menu, view,
 };
 
-use crate::{App, Scope};
+use crate::{
+    App, Scope,
+    window::{Reach, further},
+};
 
+mod asked;
+pub(crate) mod count;
+mod explain;
 mod in_view;
 mod list_rows;
+mod total;
 
+pub(crate) use asked::Asked;
+use count::Uncounted;
 pub(crate) use in_view::InView;
+use list_rows::LoadedRows;
+pub(crate) use total::{TotalOf, total};
+
+/// A list as it was built.
+struct Drawn {
+    snapshot: MailboxListSnapshot,
+    /// Whether the store may hold more than was read ([`LoadedRows::cut`]).
+    cut: bool,
+    uncounted: Uncounted,
+}
+
+impl Drawn {
+    /// A list that holds everything it is about.
+    fn all(snapshot: MailboxListSnapshot) -> Self {
+        Self {
+            snapshot,
+            cut: false,
+            uncounted: Uncounted::default(),
+        }
+    }
+}
+
+/// What a list that reached the screen leaves to do.
+struct Published {
+    uncounted: Uncounted,
+    /// The senders whose photos nobody has looked up yet.
+    unresolved: Vec<CanonicalEmail>,
+}
 
 impl<P: Provider> App<P> {
     /// Reads the accounts in view and projects them into the mailbox-list snapshot; ranked
     /// search when a query is active, else the unified all-inboxes (no account selected) or one
     /// account's folder view; then signals [`Surface::MailboxList`].
+    ///
+    /// Returns once the rows are on screen. What the list needs a folder counted for follows on
+    /// its own ([`count`]): a caller that goes on to send a change or to download a folder does
+    /// not wait for a count.
     pub(super) async fn rebuild_snapshot(&self) {
-        // The search is captured here rather than deeper in: this rebuild answers it as it
-        // stands now and spends the next store reads doing so. Query and generation travel
-        // together into `rebuild_snapshot_for`, which re-checks the generation before
-        // publishing; see [`set_search`](Self::set_search) for what that defends against.
-        let search = self.search_state();
-        self.rebuild_snapshot_for(search.query.as_deref(), search.generation)
-            .await;
+        let asked = self.asked();
+        self.rebuild_snapshot_for(&asked).await;
     }
 
-    /// [`rebuild_snapshot`](Self::rebuild_snapshot) for one captured search: the list is built,
-    /// then published **only** if no newer search has landed while it was being built.
+    /// [`rebuild_snapshot`](Self::rebuild_snapshot) for the list `asked` names: published
+    /// **only** if it is still the one to show when it is done.
     ///
-    /// The query and its generation are parameters rather than reads at the top because
-    /// together they are what an in-flight rebuild carries, and handing a test the pair an
-    /// *older* one carried reproduces the race exactly, without having to win a scheduling
-    /// coin-toss for it.
-    pub(crate) async fn rebuild_snapshot_for(&self, query: Option<&str>, generation: u64) {
-        // One read of one lock: the account and the folder are one value, so a snapshot can
-        // never pair a folder key with an account that was not showing it.
-        let scope = self.scope.lock().expect("scope mutex poisoned").clone();
-        let mode = *self.view_mode.lock().expect("view-mode mutex poisoned");
+    /// `asked` is a parameter rather than a read at the top because it is what an in-flight
+    /// rebuild carries: handing a test the one an *older* rebuild read reproduces a race exactly,
+    /// without having to win a scheduling coin-toss for it.
+    pub(crate) async fn rebuild_snapshot_for(&self, asked: &Asked) {
         // A filter belongs to the list it was set on; this one is what shows now.
         self.list_views
             .lock()
             .expect("list-view mutex poisoned")
-            .forget_elsewhere(&scope);
-        self.rebuild_snapshot_in(&scope, mode, query, generation)
-            .await;
+            .forget_elsewhere(&asked.scope);
+        let Some(published) = self.publish_list(asked).await else {
+            return;
+        };
+        self.count_after_rows(asked, published.uncounted).await;
+        self.resolve_sender_photos(published.unresolved).await;
     }
 
-    /// [`rebuild_snapshot_for`](Self::rebuild_snapshot_for) for the selection it read: the list
-    /// is published **only** if the list is still showing `scope` in `mode` when it is done.
-    ///
-    /// Rebuilds run concurrently, a sync's next to the one a click started, and finish in any
-    /// order. One begun for the folder being left can finish after the folder just opened, and
-    /// publishing it would put the user back where they came from. The selection is a parameter
-    /// for the reason the search is: handing a test the one an older rebuild read reproduces
-    /// that race exactly.
-    pub(crate) async fn rebuild_snapshot_in(
-        &self,
-        scope: &Scope,
-        mode: ViewMode,
-        query: Option<&str>,
-        generation: u64,
-    ) {
+    /// Builds the list once and publishes it, unless it was superseded meanwhile (`None`).
+    async fn publish_list(&self, asked: &Asked) -> Option<Published> {
         crate::reading_trace::switch_rebuild_started();
         let start = Instant::now();
         let account_rows = self.account_rows().await;
         let rows_read = start.elapsed();
-        let scope = scope.clone();
+        let (scope, mode) = (&asked.scope, asked.mode);
         let view_generation = self.list_view_generation();
-        let limit = self.visible_limit();
-        let window = self.load_window();
+        let reach = self.begin_build();
 
-        let mut snapshot = if matches!(scope, Scope::Outbox) {
+        let mut drawn = if matches!(scope, Scope::Outbox) {
             // The Outbox is not a place on a server, so there is no mail query to run: the
             // pane fields and the queued list are the whole snapshot. Running one anyway
             // would answer a click on the Outbox with the unified inbox, since that scope
             // names no account and no folder either.
-            self.outbox_snapshot(&account_rows, mode).await
-        } else if let Some(query) = query {
-            self.search_snapshot(scope.account(), scope.folder(), query, mode, &account_rows)
-                .await
-        } else {
-            self.mailbox_snapshot(
-                scope.account(),
-                scope.folder(),
-                mode,
-                &account_rows,
-                limit,
-                window,
+            Drawn::all(self.outbox_snapshot(&account_rows, mode).await)
+        } else if let Some(query) = &asked.query {
+            Drawn::all(
+                self.search_snapshot(scope.account(), scope.folder(), query, mode, &account_rows)
+                    .await,
             )
-            .await
+        } else {
+            self.mailbox_snapshot(asked, &account_rows, reach).await
         };
+        let snapshot = &mut drawn.snapshot;
         let listed = start.elapsed();
         let rows = snapshot.rows.len();
         let total = snapshot.total;
         snapshot.places = self.all_account_places(&account_rows).await;
         snapshot.search_scopes =
             search_scope_menu(self.search_state().scope, scope.account().is_some());
-        self.restamp_expansion(&mut snapshot);
+        self.restamp_expansion(snapshot);
         // Fills in the photos already known, and reports the senders nobody has looked up
         // yet. A map read per row: the fetch that answers the rest happens after the
         // snapshot is published, so a face arriving never delays the list appearing.
-        let unresolved = self.attach_photos(&mut snapshot);
-        if self.search_state().generation != generation {
+        let unresolved = self.attach_photos(snapshot);
+        // Asked again under the list's own lock, where an older build of the same list finds that
+        // a newer one is on screen already.
+        let current = self.still_asked(asked)
+            && self.list_view_generation() == view_generation
+            && self.mailbox_list.publish_if(drawn.snapshot, || {
+                self.finish_build(asked.epoch, reach, rows, drawn.cut)
+            });
+        if !current {
             // The row COUNT, never the query: a search term is the user's own words and a
             // length is all a reader needs to tell a dropped list from a published one.
             log::info!(
-                "rebuild_snapshot: {rows} row(s) superseded by a newer search after {}ms, \
-                 dropped",
+                "rebuild_snapshot: {rows} row(s) superseded by a newer list after {}ms, dropped",
                 start.elapsed().as_millis(),
             );
-            return;
-        }
-        if *self.scope.lock().expect("scope mutex poisoned") != scope
-            || *self.view_mode.lock().expect("view-mode mutex poisoned") != mode
-            || self.list_view_generation() != view_generation
-        {
-            log::info!(
-                "rebuild_snapshot: {rows} row(s) superseded by a newer selection after {}ms, \
-                 dropped",
-                start.elapsed().as_millis(),
-            );
-            return;
+            return None;
         }
         crate::reading_trace::switch_published();
-        self.mailbox_list.publish(snapshot);
         // Where the time went, for the next "opening a folder is slow" report: the account rows,
-        // the list itself (rows, folders, the "more on the server" check), then the places and
+        // the list itself (rows, folders, what it says about itself), then the places and
         // the photos. The list's own reads log their share at `debug` in `list_rows`.
         log::debug!(
             "rebuild_snapshot phases, cumulative: account rows {}ms, list {}ms, all {}ms",
@@ -153,142 +164,78 @@ impl<P: Provider> App<P> {
             "rebuild_snapshot: {rows} row(s) of {total} in {}ms",
             start.elapsed().as_millis(),
         );
-        self.resolve_sender_photos(unresolved).await;
+        Some(Published {
+            uncounted: drawn.uncounted,
+            unresolved,
+        })
     }
 
-    /// The mailbox list for the current selection.
+    /// The mailbox list `asked` names.
     ///
-    /// `selected` names one account's folder view; `None` is the unified "all inboxes", where
+    /// The scope names one account's folder view, or the unified "all inboxes", where
     /// every account contributes and each one's INBOX is what counts as in view. Either way the
     /// rows are one ordered read of the mailboxes in view (the whole accounts for an all-mail
     /// view). The flat list shows the in-view ones; the threaded list shows the conversations
     /// that touch them, each carrying its other messages (the owner's Sent replies) from the
     /// rest of the mailbox.
+    ///
+    /// A few long conversations can fill the load and make few rows, or none that a further page
+    /// asked for. The list then reads further, twice as far each time, until it shows the rows
+    /// it has to, holds everything there is, or is no longer the list to show.
     async fn mailbox_snapshot(
         &self,
-        selected: Option<&AccountId>,
-        folder: Option<&str>,
-        mode: ViewMode,
+        asked: &Asked,
         account_rows: &[AccountRow],
-        limit: usize,
-        window: usize,
-    ) -> MailboxListSnapshot {
+        reach: Reach,
+    ) -> Drawn {
+        let mode = asked.mode;
+        let (selected, folder) = (asked.scope.account(), asked.scope.folder());
         let (accounts, in_view) = self.view_scope(selected, folder).await;
-        let items = self
-            .list_items(&accounts, &in_view, account_rows, mode, window)
-            .await;
         let folders = match selected {
             Some(account) => self.engine.mailboxes(account).await.unwrap_or_default(),
             None => Vec::new(),
         };
         let account_folders = self.all_account_folders(account_rows).await;
         let list_view = self.list_view();
-        let mut snapshot = view::build_sorted(
-            &items,
-            &folders,
-            account_rows,
-            account_folders,
-            (selected.map(AccountId::as_str), folder),
-            mode,
-            list_view.sort,
-            limit,
-        );
-        snapshot.total = match list_view.filter {
-            // A filtered folder's own count: the folder's, or its window's, would offer rows the
-            // filter keeps out.
-            Some(filter) if mode == ViewMode::Flat => {
-                let counted = self
-                    .count_listed(&accounts, in_view.mailboxes().as_deref(), filter)
-                    .await;
-                snapshot.total.max(counted.unwrap_or_default())
+        let mut window = reach.messages;
+        let (items, cut, mut snapshot) = loop {
+            let (items, cut) = self
+                .list_items(&accounts, &in_view, account_rows, mode, window)
+                .await;
+            let snapshot = view::build_sorted(
+                &items,
+                &folders,
+                account_rows,
+                account_folders.clone(),
+                (selected.map(AccountId::as_str), folder),
+                mode,
+                list_view.sort,
+                reach.limit,
+            );
+            if !cut || snapshot.rows.len() >= reach.rows {
+                break (items, cut, snapshot);
             }
-            _ => {
-                self.uncapped_total(snapshot.total, selected, folder, &accounts, mode, &in_view)
-                    .await
+            window = further(window);
+            if !self.still_asked(asked) || !self.deepen_load(asked.epoch, window) {
+                break (items, cut, snapshot);
             }
         };
+        let of = TotalOf::listed(&accounts, in_view.mailboxes(), list_view.filter, mode);
+        let total = self.set_total(&mut snapshot, cut, of);
         self.attach_message_labels(&mut snapshot, &items, account_rows)
             .await;
         crate::list_view::describe(&mut snapshot, list_view);
         // Set after the build: the Outbox belongs to the pane, not to the list `view::build`
         // shapes, and that call already carries eight arguments.
         snapshot.outbox = self.all_queued_sends(account_rows).await;
-        let explain_start = Instant::now();
-        self.explain_list(&mut snapshot, selected, folder, &accounts, &folders)
+        let notice = self
+            .explain_list(&mut snapshot, selected, folder, &accounts, &folders)
             .await;
         crate::list_view::explain_filtered(&mut snapshot);
-        // Reads the device's folder counts (one grouped scan of the whole account), so it is
-        // timed apart from the rows: it costs the account's size, not the folder's.
-        log::debug!("explain_list: {}ms", explain_start.elapsed().as_millis());
-        snapshot
-    }
-
-    /// The count a flat list reports as `total`. The build counts the rows it was handed, and a
-    /// folder larger than the load window hands it a full window, so that count would read the
-    /// window instead of the folder until the first `ShowMore`. When the window is full the
-    /// store's own count of the folder (of each account's inbox, in the unified view) replaces
-    /// it, one count per mailbox and no rows. A threaded list counts conversations, which the
-    /// store has no count of, so it keeps the build's.
-    async fn uncapped_total(
-        &self,
-        built: usize,
-        selected: Option<&AccountId>,
-        folder: Option<&str>,
-        accounts: &[AccountId],
-        mode: ViewMode,
-        in_view: &InView,
-    ) -> usize {
-        // Fullness is the store read's own: the cached load filled its window. Not the rows the
-        // list shows, which optimistic hides thin out.
-        let full = self
-            .row_cache
-            .lock()
-            .expect("row-cache mutex poisoned")
-            .as_ref()
-            .filter(|cached| cached.reads(in_view.mailboxes().as_deref()))
-            .is_some_and(|cached| cached.window != usize::MAX);
-        if mode != ViewMode::Flat || !full {
-            self.remember_full_total(in_view, None);
-            return built;
-        }
-        let mut mailboxes = Vec::new();
-        match (selected, folder) {
-            (Some(account), Some(key)) => mailboxes.push((account.clone(), key.to_owned())),
-            (None, _) => {
-                for account in accounts {
-                    if let Some(inbox) = self.inbox_key(account).await {
-                        mailboxes.push((account.clone(), inbox));
-                    }
-                }
-            }
-            // The account's whole mailbox has no single folder to count.
-            (Some(_), None) => return built,
-        }
-        let mut counted = 0usize;
-        for (account, key) in mailboxes {
-            let Ok(mailbox) = engine_api::MailboxId::try_from(key.as_str()) else {
-                return built;
-            };
-            let Ok(counts) = self.engine.mailbox_counts_of(&account, &mailbox).await else {
-                return built;
-            };
-            counted = counted.saturating_add(counts.total);
-        }
-        let counted = built.max(counted);
-        self.remember_full_total(in_view, Some(counted));
-        counted
-    }
-
-    /// Keeps `total` with the cached load it was counted for, for the live path to report.
-    fn remember_full_total(&self, in_view: &InView, total: Option<usize>) {
-        if let Some(cached) = self
-            .row_cache
-            .lock()
-            .expect("row-cache mutex poisoned")
-            .as_mut()
-            .filter(|cached| cached.reads(in_view.mailboxes().as_deref()))
-        {
-            cached.full_total = total;
+        Drawn {
+            snapshot,
+            cut,
+            uncounted: Uncounted { notice, total },
         }
     }
 
@@ -345,6 +292,8 @@ impl<P: Provider> App<P> {
     /// appear, but an expanded thread still shows its whole history (a years-old reply included)
     /// even when older members fall outside the window. The flat view needs no completion; it
     /// lists messages, not conversations.
+    ///
+    /// The flag beside them is [`LoadedRows::cut`]: the store may hold more than was read.
     async fn list_items(
         &self,
         accounts: &[AccountId],
@@ -352,14 +301,14 @@ impl<P: Provider> App<P> {
         account_rows: &[AccountRow],
         mode: ViewMode,
         window: usize,
-    ) -> Vec<AccountMessage> {
-        let base = self.cached_rows(accounts, in_view, window).await;
+    ) -> (Vec<AccountMessage>, bool) {
+        let LoadedRows { rows: base, cut } = self.cached_rows(accounts, in_view, window).await;
         let mut items: Vec<AccountMessage> = base
             .iter()
             .map(|row| account_message(in_view, account_rows, row))
             .collect();
         if mode != ViewMode::Threaded {
-            return items;
+            return (items, cut);
         }
         // A step that only grows the window, inside the load the cache already holds, asks
         // for the conversations of the very same rows: the store was asked once, for all of
@@ -373,7 +322,7 @@ impl<P: Provider> App<P> {
         };
         if let Some(members) = self.completed_members(&base) {
             items.extend(members.iter().map(member_message));
-            return items;
+            return (items, cut);
         }
         // Complete each windowed conversation with the members that fall outside the window
         // (older replies, the owner's Sent copies filed elsewhere); in **one** indexed read for
@@ -418,7 +367,7 @@ impl<P: Provider> App<P> {
             members.push(member);
         }
         self.keep_thread_members(accounts, in_view, generation, window, members, Some(&base));
-        items
+        (items, cut)
     }
 
     /// The provider key of `account`'s INBOX (resolved by role), or `None`.

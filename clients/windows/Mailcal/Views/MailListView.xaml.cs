@@ -8,6 +8,7 @@
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -39,6 +40,11 @@ public sealed partial class MailListView : UserControl
             if (e.PropertyName == nameof(MailboxModel.OpenedMessage))
             {
                 SyncSelectionToOpenedMessage();
+            }
+            else if (e.PropertyName == nameof(MailboxModel.HasMore))
+            {
+                // Low, so the rows of the same snapshot have been laid out by then.
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, AskForMoreNearEnd);
             }
         };
         model.Rows.CollectionChanged += (_, _) => SyncSelectionAfterReconcile();
@@ -101,21 +107,30 @@ public sealed partial class MailListView : UserControl
     // the user scrolls within a viewport of the end, ask the core for the next page; it grows
     // the window and re-projects, the reconcile appends the new rows in place (scroll position
     // kept). Hook the ListView's inner ScrollViewer once it's templated.
+    //
+    // Rows too few to scroll raise no ViewChanged, and a page of long conversations can be that
+    // short, so the end is looked for again whenever the rows or the pane change height.
     private ScrollViewer? _scrollViewer;
 
     private void OnRowsListLoaded(object sender, RoutedEventArgs e)
     {
-        _scrollViewer ??= FindScrollViewer(RowsList);
-        if (_scrollViewer is not null)
+        if (_scrollViewer is not null || FindScrollViewer(RowsList) is not { } found)
         {
-            _scrollViewer.ViewChanged -= OnRowsScrolled;
-            _scrollViewer.ViewChanged += OnRowsScrolled;
+            return;
         }
+        _scrollViewer = found;
+        found.ViewChanged += (_, _) => AskForMoreNearEnd();
+        found.RegisterPropertyChangedCallback(
+            ScrollViewer.ExtentHeightProperty, (_, _) => AskForMoreNearEnd());
+        found.RegisterPropertyChangedCallback(
+            ScrollViewer.ViewportHeightProperty, (_, _) => AskForMoreNearEnd());
+        AskForMoreNearEnd();
     }
 
-    private void OnRowsScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
+    private void AskForMoreNearEnd()
     {
-        if (_scrollViewer is null)
+        // A list that is not on screen has no height, and its end is not in view.
+        if (_scrollViewer is null || _scrollViewer.ViewportHeight <= 0)
         {
             return;
         }

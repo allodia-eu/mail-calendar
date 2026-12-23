@@ -26,7 +26,7 @@ use mailcal_viewmodel::{
 
 use crate::{
     App, CachedRows,
-    snapshot::{InView, account_message},
+    snapshot::{InView, TotalOf, account_message, total},
 };
 
 impl<P: Provider> App<P> {
@@ -56,7 +56,7 @@ impl<P: Provider> App<P> {
     ) -> bool {
         if (upserted.is_empty() && removed.is_empty() && tombstoned == 0) || tombstoned > 0 {
             if tombstoned > 0 {
-                self.invalidate_list_cache();
+                self.drop_list_rows();
             }
             return false;
         }
@@ -184,8 +184,9 @@ impl<P: Provider> App<P> {
                         .cmp(&(b.account.as_str(), b.mail.key.as_str()))
                 })
         });
-        if cached.window != usize::MAX {
+        if rows.len() > cached.window {
             rows.truncate(cached.window);
+            cached.cut = true;
         }
         cached.rows = Arc::new(rows);
         cached.members = Arc::new(members);
@@ -239,17 +240,18 @@ impl<P: Provider> App<P> {
         // part of the rebuild: it is derived from `account_folders`, which was just passed in
         // empty, so leaving it computed would blank the All Inboxes badge on every optimistic
         // update and restore it a beat later when the authoritative rebuild lands.
-        // The cached rows are one window, so after a splice a full window cannot show how large
-        // the folder is: the count the last rebuild took stands until the next one recounts.
-        if mode == mailcal_viewmodel::ViewMode::Flat {
-            let counted = self
-                .row_cache
-                .lock()
-                .expect("row-cache mutex poisoned")
-                .as_ref()
-                .and_then(|cached| cached.full_total);
-            snapshot.total = snapshot.total.max(counted.unwrap_or(0));
-        }
+        // The cached rows are one window, so a full one cannot show how large the folder is: the
+        // count taken last stands until the pass's rebuild has counted again.
+        let cut = self
+            .row_cache
+            .lock()
+            .expect("row-cache mutex poisoned")
+            .as_ref()
+            .is_some_and(|cached| cached.cut);
+        let counted = TotalOf::listed(&[], in_view.mailboxes(), None, mode)
+            .and_then(|of| self.last_count(&of));
+        let shown = total(snapshot.total, snapshot.rows.len(), cut, counted);
+        (snapshot.total, snapshot.total_is_exact) = (shown.rows, shown.exact);
         crate::list_view::describe(&mut snapshot, ListView::default());
         snapshot.folders.clone_from(&current.folders);
         snapshot

@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use mailcal_bindings::{Intent, MailcalApp, ViewMode};
+use mailcal_bindings::{Intent, MailcalApp};
 
 use crate::{
     l10n,
@@ -404,20 +404,5 @@ impl AppModel {
             return l10n::search_results().to_owned();
         }
         folder_names::header_title(&self.snapshot)
-    }
-
-    fn subtitle(&self) -> String {
-        // The Outbox builds no mail list, so `total` is 0 there: counting conversations would
-        // say "0 conversations" over a list of messages the user can see. The same sentence the
-        // pane badge speaks, so the two agree (`docs/folder-pane.md`, rule 13).
-        if self.snapshot.showing_outbox {
-            let waiting = i64::try_from(self.snapshot.outbox.len()).unwrap_or(i64::MAX);
-            return l10n::a11y_outbox_count(waiting);
-        }
-        let total = i64::try_from(self.snapshot.total).unwrap_or(i64::MAX);
-        match self.snapshot.mode {
-            ViewMode::Flat => l10n::mailbox_count_messages(total),
-            ViewMode::Threaded => l10n::mailbox_count_conversations(total),
-        }
     }
 }

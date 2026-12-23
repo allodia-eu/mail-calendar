@@ -297,7 +297,8 @@ impl AppWidgets {
         );
         self.rendered_primary = Some(model.primary);
         self.subtitle.set_title(&model.list_title());
-        self.subtitle.set_subtitle(&model.subtitle());
+        self.subtitle
+            .set_subtitle(&super::model::list_count(&model.snapshot));
         self.search.render(&model.search, &model.snapshot);
         self.list_view.render(&model.snapshot);
         laps.end(Pane::Header);

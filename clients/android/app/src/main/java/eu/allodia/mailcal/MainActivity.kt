@@ -73,7 +73,7 @@ class MainActivity : AppCompatActivity() {
     // The Compose source of truth, driven by the Rust app.
     internal var rows by mutableStateOf<List<SnapshotRow>>(emptyList())
     internal var mode by mutableStateOf(ViewMode.FLAT)
-    // Pagination: the full row count for the current view (rows holds only the visible window)
+    // Pagination: how many rows the view has as far as the core knows (rows is the visible window)
     // and a guard that coalesces near-end callbacks into one in-flight request.
     internal var totalRows by mutableStateOf(0.toULong())
     internal var loadMorePending = false

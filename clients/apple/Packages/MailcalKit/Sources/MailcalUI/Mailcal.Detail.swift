@@ -98,7 +98,9 @@ extension ContentView {
             // the actions bar, which is where a user coming from Outlook reaches for either; a
             // footer is the one place on the window neither of them is looked for.
             HStack {
-                Text(footer).font(.caption).foregroundStyle(.secondary)
+                if !footer.isEmpty {
+                    Text(footer).font(.caption).foregroundStyle(.secondary)
+                }
                 // What the core has to say about mail arriving, or not: a pass nobody started,
                 // or an account whose server asked us to wait. Named in the status line the
                 // footer already draws rather than in a bar, so it takes no row of its own and
@@ -145,10 +147,11 @@ extension ContentView {
 
     var footer: String {
         if model.showingOutbox { return L10n.a11y_outbox_count(count: model.outbox.count) }
-        // The folder's full total, not the visible window (rows holds only the loaded page).
+        // No number where nobody counted (`docs/folder-pane.md`, rule 39).
+        guard let count = model.rowCount else { return "" }
         switch model.mode {
-        case .flat: return L10n.mailbox_count_messages(count: model.rowCount)
-        case .threaded: return L10n.mailbox_count_conversations(count: model.rowCount)
+        case .flat: return L10n.mailbox_count_messages(count: count)
+        case .threaded: return L10n.mailbox_count_conversations(count: count)
         }
     }
 

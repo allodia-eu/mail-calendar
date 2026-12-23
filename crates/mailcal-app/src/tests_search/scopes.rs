@@ -131,9 +131,9 @@ async fn the_scope_in_force_picked_again_keeps_the_list_where_it_was() {
     app.dispatch(Intent::Search(Some("Report".to_owned())))
         .await;
     app.dispatch(Intent::ShowMore).await;
-    let grown = *app.visible_limit.lock().unwrap();
+    let grown = app.visible_limit();
 
     app.dispatch(Intent::SetSearchScope(SearchScope::CurrentMailbox))
         .await;
-    assert_eq!(*app.visible_limit.lock().unwrap(), grown);
+    assert_eq!(app.visible_limit(), grown);
 }

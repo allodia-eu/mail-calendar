@@ -49,6 +49,7 @@ mod default_mail_app;
 mod dispatch;
 mod display_settings;
 mod draft_ops;
+mod folder_counts;
 mod folder_pane;
 mod folder_pane_snapshot;
 mod form_factor;
@@ -257,10 +258,9 @@ pub struct App<P> {
     list_views: Mutex<list_view::ListViewState>,
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
-    /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
-    /// [`PAGE`] on [`Intent::ShowMore`], and resets on any navigation that changes the list.
-    /// A background sync preserves it.
-    visible_limit: Mutex<usize>,
+    /// How far down the mailbox list is shown and read. Grows on [`Intent::ShowMore`], resets on
+    /// any navigation that changes the list; a background sync preserves it.
+    list_window: Mutex<window::ListWindow>,
     search: Mutex<snapshot_search::SearchState>,
     timezone: Mutex<TimeZoneState>,
     /// The persisted per-account synchronisation-behaviour choices (push vs. poll). The
@@ -345,6 +345,8 @@ pub struct App<P> {
     /// [`row_cache_dropped`](Self::row_cache_dropped) for why the two ways of getting there are
     /// not the same.
     row_cache: Mutex<Option<CachedRows>>,
+    /// How many messages the shown folders hold, counted after their rows ([`folder_counts`]).
+    folder_counts: folder_counts::FolderCountStore,
     /// Whether the cached list was **dropped** rather than never read, which the live path
     /// (`live_mailbox`) must tell apart: a streamed commit seeds a never-loaded list (a first
     /// sync, nothing on screen to lose) but never a dropped one, whose rows on screen a delta
@@ -358,7 +360,7 @@ pub struct App<P> {
     /// reports it filed where it was; [`cached_rows`](crate::App::cached_rows) drops it once the
     /// store has it gone or elsewhere, so the set self-prunes and a failed edit reappears.
     pending_removals: Mutex<hidden_rows::HiddenRows>,
-    /// Bumped on every [`invalidate_list_cache`](Self::invalidate_list_cache). A row load
+    /// Bumped on every [`drop_list_rows`](Self::drop_list_rows). A row load
     /// captures this before reading the store and refuses to cache its result if the value
     /// moved while the read was in flight: so a slow pre-sync load can't land after the
     /// post-sync invalidation and resurrect stale rows.

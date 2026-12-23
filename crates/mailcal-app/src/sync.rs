@@ -190,7 +190,7 @@ impl<P: Provider> App<P> {
         }
         self.apply_signin_expired(id, seen, expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
-        self.invalidate_list_cache();
+        self.drop_list_rows();
     }
 
     /// Syncs a just-added account's mail with the download bar **visible**; adding an account
@@ -279,6 +279,9 @@ impl<P: Provider> App<P> {
     /// network is down (`docs/sending.md`). The body prefetch stays behind the network, being
     /// the only part of this that needs one.
     pub(crate) async fn refresh_after_write(&self, id: &AccountId) {
+        // The store applies a write, or takes a refused one back, in any folder it named, and the
+        // sync below reports only the folders it reaches.
+        self.folder_counts.mail_changed(id, None);
         if self
             .refresh_account_once(id, "write-follow-up", false)
             .await

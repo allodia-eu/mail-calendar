@@ -166,9 +166,10 @@ extension MailboxModel {
         // unrelated views and jank scroll for nothing.
         let snapshot = app?.mailboxList()
         rows = snapshot?.rows ?? []
-        // Record the full count and release the "show more" guard: this snapshot answers any
+        // Record what there is in all and release the "show more" guard: this snapshot answers any
         // in-flight request, so the list may ask for the next page as it scrolls again.
         total = snapshot?.total ?? 0
+        totalIsExact = snapshot?.totalIsExact ?? false
         loadMorePending = false
         mode = snapshot?.mode ?? .flat
         accounts = snapshot?.accounts ?? []

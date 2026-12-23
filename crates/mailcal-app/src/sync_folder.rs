@@ -144,7 +144,7 @@ impl<P: Provider> App<P> {
         // whole-account reload was a large part of the boot CPU + scroll jank. Do the expensive
         // work only when the folder actually changed.
         if changed {
-            self.invalidate_list_cache();
+            self.drop_list_rows();
             self.rebuild_snapshot().await;
         }
         drop(provider);
@@ -301,7 +301,7 @@ impl<P: Provider> App<P> {
             .refresh_folders(core::slice::from_ref(&provider), account, tuning, &progress)
             .await;
         self.end_sync(&progress);
-        self.invalidate_list_cache();
+        self.drop_list_rows();
         log_refresh(acct, "on-demand", &report);
         if report.first_error().is_some() {
             // The same reasoning as the failed connect above: the folder was not downloaded,

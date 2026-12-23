@@ -139,8 +139,9 @@ extension MailboxModel {
     /// last row appears, before asking for the next page.
     var hasMore: Bool { UInt64(rows.count) < total }
 
-    /// The folder's full row count (the footer total), `rows` holds only the visible window.
-    var rowCount: Int { Int(total) }
+    /// How many rows the view has in all, for the footer, or `nil` where nobody has counted them:
+    /// `rows` holds only the visible window, and `total` may only say that there are more.
+    var rowCount: Int? { totalIsExact ? Int(total) : nil }
 
     /// Grow the visible window by one page, the list calls this as its last row appears.
     /// Guarded so the burst of appearances issues one request, and it no-ops once every row

@@ -183,6 +183,7 @@ impl From<AppSnapshot> for MailboxListSnapshot {
             mode: snapshot.mode.into(),
             rows: snapshot.rows.into_iter().map(SnapshotRow::from).collect(),
             total: snapshot.total as u64,
+            total_is_exact: snapshot.total_is_exact,
             search_horizon: snapshot.search_horizon.map(SearchHorizon::from),
             empty_reason: snapshot.empty_reason.map(EmptyReason::from),
             more_on_server: snapshot.more_on_server.map(MoreOnServer::from),
