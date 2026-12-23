@@ -9,11 +9,10 @@
 // showcase, so CI runs it. NotificationClickTests delivers a real click, on the harness.
 //
 // It asserts on how the launch ended, and waits for that, because the activation is real but nothing
-// behind it is: a broken build fails fast after 7 to 8 seconds, a fixed one waits for activation data
-// no shell will send and gives up after about ten with a managed exception. Killing the launch before
-// either is a case that passes on a broken build; so a launch that has not ended proves nothing and
-// fails. The cost is real: a green run still ends in a managed crash and a Windows Error Reporting
-// entry.
+// behind it is: a broken build fails fast, a fixed one waits for activation data no shell will send
+// and gives up with a managed exception, each after several seconds. Killing the launch before either
+// is a case that passes on a broken build; so a launch that has not ended proves nothing and fails.
+// The cost is real: a green run still ends in a managed crash and a Windows Error Reporting entry.
 //
 // An app compiled to native code ends a managed exception with the fail-fast's own exit code, where
 // the ordinary build has one for it (0xE0434352). What tells them apart on both is standard error: a
