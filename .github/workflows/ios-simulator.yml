@@ -4,11 +4,12 @@
 # A workflow of its own because booting and driving a simulator takes longer than every other job
 # and varies with the runner: a test run's median is near 20 minutes on this image. Apart, it has its
 # own queue on `main` and its own time limit, and `CI OK` does not wait for it. The price is a second
-# build of the core and the app, about six minutes, and a verdict that someone has to look at.
+# build of the app, and a verdict that someone has to look at.
 #
 # Where that verdict counts:
-#   - A pull request that touches the Apple client reports it beside `CI OK`, not in it, once it is
-#     ready for review. A draft skips it: each run holds a macOS runner for 15 to 30 minutes.
+#   - A pull request runs it on request, because each run holds a macOS runner for 15 to 30 minutes:
+#     put the `ios-simulator` label on it, or start the workflow by hand on its branch. It reports
+#     beside `CI OK`, not in it.
 #   - `main` runs it for any change the iOS app is built from. A push that arrives while one runs
 #     waits, and a newer one takes its place: the newest is always tested, and its tree contains
 #     what it replaced.
@@ -38,20 +39,15 @@ on:
       - '!global.json'
       - '!renovate.json'
       - '!rust-nightly.toml'
-  # The client's own files only. A change to the core turns on the iOS build in `ci.yml`, and what
-  # it breaks on a simulator alone is found on `main`: a simulator on every core change would cost
-  # more macOS minutes than the rest of a pull request's run together.
+  # The `ios-simulator` label starts one run, of the pull request as it is then. A later push starts
+  # none: take the label off and put it back to run again.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'clients/apple/**'
-      - '!**/*.md'
-      - '.github/workflows/ios-simulator.yml'
+    types: [labeled]
   # What no commit moves: the runner image, its Xcode and its simulator runtime. Monday and
   # Thursday at 04:47 UTC.
   schedule:
     - cron: '47 4 * * 1,4'
-  # For a branch that wants the simulator without touching the client.
+  # By hand, for a branch.
   workflow_dispatch:
   # A tag, from `ci.yml`.
   workflow_call:
@@ -60,9 +56,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-simulator-${{ github.ref }}
-  # As in `ci.yml`: a newer push to a pull request makes this one's answer worthless, and a run on
-  # `main` is never cut off by the next.
+  # The label is in the name because every label put on a pull request starts a run, and one that is
+  # not ours, about to skip its job, would otherwise cancel the suite.
+  group: ios-simulator-${{ github.ref }}-${{ github.event.label.name }}
+  # A run asked for again replaces the one before it, and a run on `main` is never cut off by the
+  # next.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The placeholders `ci.yml` builds with, and explains. A called workflow does not inherit its
@@ -77,11 +75,16 @@ env:
   MAILCAL_ALLODIA_CLIENT_ID: "ci-placeholder"
   MAILCAL_ALLODIA_HOST: "https://accounts.invalid"
   ALLODIA_TELEMETRY_URL: "https://telemetry.invalid"
+  # The bucket the compiled crates are shared through (.github/actions/kache). Empty in a fork.
+  KACHE_S3_ENDPOINT: ${{ vars.KACHE_S3_ENDPOINT }}
+  KACHE_S3_REGION: ${{ vars.KACHE_S3_REGION }}
+  KACHE_S3_BUCKET: ${{ vars.KACHE_S3_BUCKET }}
+  KACHE_PULL_REQUEST_BUCKET: ${{ vars.KACHE_S3_PULL_REQUEST_BUCKET }}
 
 jobs:
   ios-simulator:
     name: iOS simulator suite
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ios-simulator'
     runs-on: xcode-27
     # Not yet measured on `main`, where it has to be. The slowest tenth of runs took 29 minutes, but
     # only runs that ended within a 30 minute limit were counted, so how long the rest needed is
@@ -134,7 +137,15 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: apple-ios
+          cache-targets: false
           save-if: false
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: apple-ios
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       - name: Install XcodeGen
         run: brew install xcodegen

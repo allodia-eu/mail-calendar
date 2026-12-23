@@ -15,7 +15,11 @@
 # parallel legs is still a fair trade when it shortens the run. Five rules hold:
 #   1. Every expensive job gates on `changes`, which derives the affected areas from the actual
 #      change set (scripts/ci/changed-areas.sh). A manual run forces any subset via `areas`.
-#   2. Only `main` writes the shared caches — see the `save-if` notes on each cache step.
+#   2. Compiled Rust is shared through a bucket outside GitHub (.github/actions/kache), crate by
+#      crate, between jobs as well as runs. GitHub's own caches hold what that does not: Cargo's
+#      downloads (`cache-targets: false`, because a `target/` in both would be fetched twice),
+#      Xcode's and Gradle's outputs. Only `main` writes GitHub's; see the `save-if` notes on each
+#      cache step.
 #   3. The Android and Linux RELEASE builds run on a `v*` tag (or a manual dispatch), not on every
 #      push. They were the two longest steps in the workflow — 255s and 121s, more than a third of
 #      the run's critical path — and what they prove is a property of the thing being shipped.
@@ -124,6 +128,11 @@ env:
   MAILCAL_ALLODIA_CLIENT_ID: "ci-placeholder"
   MAILCAL_ALLODIA_HOST: "https://accounts.invalid"
   ALLODIA_TELEMETRY_URL: "https://telemetry.invalid"
+  # The bucket the compiled crates are shared through (.github/actions/kache). Empty in a fork.
+  KACHE_S3_ENDPOINT: ${{ vars.KACHE_S3_ENDPOINT }}
+  KACHE_S3_REGION: ${{ vars.KACHE_S3_REGION }}
+  KACHE_S3_BUCKET: ${{ vars.KACHE_S3_BUCKET }}
+  KACHE_PULL_REQUEST_BUCKET: ${{ vars.KACHE_S3_PULL_REQUEST_BUCKET }}
 
 jobs:
   # Two jobs run on every push, ungated, and they are deliberately separate.
@@ -362,7 +371,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: lint
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: lint
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       - name: Formatting (nightly rustfmt.toml)
         run: cargo +${{ steps.nightly.outputs.name }} fmt --all --check
@@ -413,7 +430,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: jmap-stalwart
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: workspace-tests
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       # Doc build is the CI backstop for the rustdoc warnings-as-errors: the workspace
       # denies all rustdoc lints (broken/private links, HTML tags), so a bad doc link fails
@@ -598,10 +623,18 @@ jobs:
           # Per leg, because each holds one target triple's dependencies and a shared key would
           # hand whichever leg saved second a cache with none of its own.
           shared-key: apple-${{ matrix.platform }}
+          cache-targets: false
           # Only main saves. A cache written on a PR ref is readable by nothing but that PR, so
           # every PR would upload ~1 GB that serves no later run and only evicts main's entries
           # from the repo's 10 GB budget. PRs restore main's entry and rebuild what they touched.
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: apple-${{ matrix.platform }}
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -744,8 +777,16 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows
+          cache-targets: false
           # Every shard builds the same thing, so one of them saves it.
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: windows
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       # No NuGet cache on purpose. The entry was ~1 GB (WindowsAppSDK + the Windows SDK build
       # tools dominate) and restoring it cost ~2 min at the runner's ~60 MB/s from the cache
@@ -843,7 +884,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: android
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: android
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       # Gradle's dependency cache, plus ~/.m2: Robolectric fetches its `android-all-instrumented`
       # runtime (~100 MB) through its own Maven resolver on first use, not through Gradle, so it
@@ -1004,7 +1053,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: android-native-fault
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: android-native-fault
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       # Installed as its own step rather than left to the script's `cargo install` fallback, so its
       # cost is visible in the log instead of hidden inside a step named for something else.
@@ -1108,7 +1165,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: linux-${{ matrix.arch }}
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: linux-${{ matrix.arch }}
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       - name: Clippy (warnings as errors)
         run: cargo clippy -p mailcal-linux --all-targets --all-features -- -D warnings
@@ -1359,6 +1424,13 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          build: unbranded
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
       - name: The credential-free build still compiles and passes
         run: cargo test -p mailcal-oauth -p mailcal-bindings

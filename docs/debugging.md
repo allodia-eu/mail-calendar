@@ -796,8 +796,8 @@ workspace-relative path, so a checkout can be handed another's binary, and a tes
 [kache](https://github.com/kunobi-ninja/kache) keys on content with workspace, target and Cargo home
 paths mapped to placeholders, so it hits across worktrees (sccache keys on absolute paths and
 misses, base-directory setting included). Set it up once per machine; `kache init` writes the
-`rustc-wrapper` into your own `~/.cargo/config.toml`, never a tracked one (that would break CI and
-the Flatpak SDK sandbox):
+`rustc-wrapper` into your own `~/.cargo/config.toml`, never a tracked one (that would break the
+Flatpak SDK sandbox and the CI jobs that build without it):
 
 ```sh
 cargo install kache --locked

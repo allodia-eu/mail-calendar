@@ -1,0 +1,97 @@
+# Puts kache in front of rustc for the rest of the job, sharing compiled crates through an
+# S3-compatible bucket: between the jobs of one run, and from one run to the next. kache keys a crate
+# on its content, so a job restores what any other job of the same target has compiled, this
+# workspace's own crates included.
+#
+# Who reads and writes what:
+#   - A push to `main` reads and writes the main bucket.
+#   - A pull request from a branch of this repository reads the main bucket, then the pull-request
+#     one, and writes only the latter. kache decides that from the event; `main` never reads what a
+#     pull request wrote.
+#   - A scheduled or manual run reads the main bucket and writes nothing.
+#   - A fork's pull request gets no key from GitHub, so kache is not installed and the job compiles
+#     everything.
+#   - Nor is it on a `v*` tag: a release is compiled from its sources alone.
+# kache deletes nothing from a bucket; a lifecycle rule on each bucket expires its objects.
+#
+# The cache can slow a build down but never fail one: every step here carries on when it cannot do
+# its work, and a bucket that does not answer or refuses the key is a miss. The job summary says so,
+# and ends with kache's own table of hits and misses.
+name: Share compiled crates
+description: Build through kache, with a shared bucket behind it
+
+inputs:
+  build:
+    description: Names this build's list of crates to fetch ahead. Jobs that build the same thing share a name.
+    required: true
+  access-key:
+    description: The bucket's access key. Empty means no cache.
+    required: false
+    default: ''
+  secret-key:
+    description: The bucket's secret key. Empty means no cache.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Is there a cache to use?
+      id: cache
+      shell: bash
+      env:
+        ACCESS_KEY: ${{ inputs.access-key }}
+        SECRET_KEY: ${{ inputs.secret-key }}
+      run: |
+        reason=
+        if [[ $GITHUB_REF == refs/tags/* ]]; then
+          reason='a tag is built without it'
+        elif [[ -z $ACCESS_KEY || -z $SECRET_KEY || -z $KACHE_S3_BUCKET || -z $KACHE_S3_ENDPOINT ]]; then
+          reason='this run has no key for the bucket, as in a pull request from a fork'
+        fi
+        if [[ -n $reason ]]; then
+          echo "Not building through kache: $reason."
+          echo "**kache** is off: $reason." >>"$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        echo 'use=true' >>"$GITHUB_OUTPUT"
+        {
+          # kache does not store what rustc compiles incrementally.
+          echo 'CARGO_INCREMENTAL=0'
+          echo 'KACHE_LOG=kache=warn'
+          # The bucket alone does not let a pull request write: without a prefix kache stays
+          # read-only there. The two buckets keep it apart from the main one's, so the name is the same.
+          echo 'KACHE_PULL_REQUEST_PREFIX=artifacts'
+          echo "KACHE_PULL_REQUEST_S3_ACCESS_KEY=$ACCESS_KEY"
+          echo "KACHE_PULL_REQUEST_S3_SECRET_KEY=$SECRET_KEY"
+        } >>"$GITHUB_ENV"
+
+    - name: Install kache and start its daemon
+      if: steps.cache.outputs.use == 'true'
+      continue-on-error: true
+      uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
+      with:
+        version: v2.5.1
+        s3-endpoint: ${{ env.KACHE_S3_ENDPOINT }}
+        s3-region: ${{ env.KACHE_S3_REGION }}
+        s3-bucket: ${{ env.KACHE_S3_BUCKET }}
+        s3-access-key-id: ${{ inputs.access-key }}
+        s3-secret-access-key: ${{ inputs.secret-key }}
+        manifest-key: ${{ inputs.build }}
+        cache-executables: true
+        # On Windows the workspace is on D: and the default store on C:, a far slower disk that no
+        # file can be linked from.
+        cache-dir: ${{ runner.os == 'Windows' && format('{0}\kache', runner.temp) || '' }}
+        pr-comment: false
+
+    # A refused key and an empty bucket both read as misses, and the build is green either way.
+    - name: Does the bucket answer?
+      if: steps.cache.outputs.use == 'true'
+      shell: bash
+      run: |
+        report=$(kache doctor 2>&1) || true
+        grep -E '^ *Remote' <<<"$report" || true
+        if ! grep -qE '^ *Remote access +✓' <<<"$report"; then
+          echo '::warning title=kache::The shared cache does not answer, so this job compiles everything itself.'
+          echo '**kache** cannot reach its bucket: this job compiled everything itself.' >>"$GITHUB_STEP_SUMMARY"
+        fi

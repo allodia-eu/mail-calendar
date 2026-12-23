@@ -314,9 +314,9 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `clients/apple/Scripts/build-and-run.sh --macos --no-run` (add `--iphone`).
 - **A build is not the screen.** `clients/apple/Scripts/test-ui.sh` (XCUITest, simulator only) is
   the only Apple gate that drives a gesture. CI runs nine of its classes, in
-  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on a PR that touches `clients/apple` and
-  is no draft, on `main` and at a tag, outside `CI OK` except at the tag, so read its result
-  yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
+  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on `main`, at a tag, and on a PR only
+  when asked, by the `ios-simulator` label or a manual run. It is outside `CI OK` except at the tag,
+  so read its result yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
   (`--simulator "iPad Pro 11-inch (M5)"`).
 - **A `#![cfg(unix)]` test file reports `running 0 tests ... ok` on Windows.** Each `cfg` branch
   needs its own test; read the per-file `running N tests` lines.
@@ -360,7 +360,10 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   one that builds nothing. On `main` the change is everything since the last green push. **`CI OK`**
   is the one check to mark required in the ruleset, never individual jobs (a skipped job reports no
   status); while the ruleset does not require it, GitHub merges a red PR, so read it first. Only
-  `main` writes caches. The `apple` job never links `aarch64-apple-ios`.
+  `main` writes GitHub's caches. The `apple` job never links `aarch64-apple-ios`.
+- **CI jobs share compiled crates through a bucket** ([`.github/actions/kache`](.github/actions/kache/action.yml),
+  which says who writes what); a job that compiles Rust starts with that step. The job summary holds
+  its hits and misses, or says that it had no cache. A `v*` tag and a fork's PR compile everything.
 - **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
   apt package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads
