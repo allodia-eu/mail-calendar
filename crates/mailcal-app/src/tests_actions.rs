@@ -13,10 +13,7 @@ use fakes::{
 };
 
 use super::{Intent, ReaderId, Surface};
-use crate::{
-    helpers::{forward_subject, reply_subject},
-    tests_fakes as fakes,
-};
+use crate::tests_fakes as fakes;
 
 #[tokio::test]
 async fn a_message_action_routes_by_owning_account_on_a_key_collision() {
@@ -260,25 +257,6 @@ async fn open_message_flags_a_load_error_when_the_body_cannot_be_fetched() {
     assert_eq!(reading.key, "does-not-exist");
     assert!(reading.load_error);
     assert!(reading.html.is_none() && reading.plain.is_none());
-}
-
-#[test]
-fn reply_and_forward_subjects_prefix_without_doubling() {
-    assert_eq!(
-        reply_subject(Some("Quarterly report")),
-        "Re: Quarterly report"
-    );
-    assert_eq!(
-        forward_subject(Some("Quarterly report")),
-        "Fwd: Quarterly report"
-    );
-    // Already-prefixed subjects (any case) are not doubled.
-    assert_eq!(reply_subject(Some("Re: Lunch")), "Re: Lunch");
-    assert_eq!(reply_subject(Some("re: Lunch")), "re: Lunch");
-    assert_eq!(forward_subject(Some("FWD: Deck")), "FWD: Deck");
-    // A missing/blank subject yields the bare prefix.
-    assert_eq!(reply_subject(None), "Re:");
-    assert_eq!(reply_subject(Some("   ")), "Re:");
 }
 
 #[tokio::test]

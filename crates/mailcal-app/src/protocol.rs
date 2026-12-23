@@ -175,19 +175,6 @@ pub struct StagedAttachment {
     pub media_type: String,
 }
 
-/// Suggested recipients for a reply or reply-all, for a host to pre-fill the composer's
-/// editable `To`/`Cc` fields (which the user may then edit before sending). Each is a
-/// comma-separated address list. A plain reply has an empty `cc`; both are empty when the
-/// original message can't be resolved. Produced by [`crate::App::reply_recipients`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RecipientSuggestion {
-    /// The suggested `To` field: the original's `Reply-To`, else its `From`.
-    pub to: String,
-    /// The suggested `Cc` field: for a reply-all, the other original recipients; empty
-    /// for a plain reply.
-    pub cc: String,
-}
-
 /// What one action does to every row the user has selected.
 ///
 /// One variant per button a selection bar offers. Read and unread are separate variants rather

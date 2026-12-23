@@ -3,12 +3,12 @@
 //! What a folder pane lists and in which order ([`sorted_folder_rows`]), what a row, a selection
 //! and the command bar offer ([`row_menu_over`], [`row_hover`], [`command_bar_over`]), what a move
 //! takes and where it lands ([`conversation_move_to_role`], [`move_target`]), where the reading
-//! pane goes next ([`stop_after_removing_from`]), what a search covers and its order ([`searched`],
-//! [`search_order`]), where a day, week or month draws its events and which days a step lands on
-//! ([`calendar`]), who answered an invitation ([`effective_response`]), how people and their
-//! address books are listed ([`contacts`], [`contacts_pane`]), what a signature may hold
-//! ([`signature_name`], [`signature_image`], [`body_images`]), and the settings and their bounds
-//! ([`WeekStart`], [`Appearance`]).
+//! pane goes next ([`stop_after_removing_from`]), who a reply goes to ([`reply_recipients`]), what
+//! a search covers and its order ([`searched`], [`search_order`]), where a day, week or month draws
+//! its events and which days a step lands on ([`calendar`]), who answered an invitation
+//! ([`effective_response`]), how people and their address books are listed ([`contacts`],
+//! [`contacts_pane`]), what a signature may hold ([`signature_name`], [`signature_image`],
+//! [`body_images`]), and the settings and their bounds ([`WeekStart`], [`Appearance`]).
 //!
 //! A rule is given facts and returns an answer a client draws. Nothing here does I/O, reads a
 //! clock, waits, or holds state between calls, and the crate depends on no store, no async runtime
@@ -48,6 +48,7 @@ mod pictures;
 mod places;
 pub mod reading;
 mod reading_stop;
+mod reply;
 mod row_hover;
 mod row_menu;
 mod row_menu_offers;
@@ -107,6 +108,10 @@ pub use reading::{
     importance_banner, people_fold, reading_date,
 };
 pub use reading_stop::{conversation_opens, stop_after_removing_from};
+pub use reply::{
+    RecipientSuggestion, default_reply, forward_subject, join_emails, parse_addresses,
+    reply_recipients, reply_subject,
+};
 pub use row_hover::row_hover;
 pub use row_menu::{
     AccountOffers, MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over, row_menu_with_rules,

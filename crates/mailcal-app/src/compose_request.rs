@@ -114,5 +114,5 @@ pub struct ComposeOpening {
 /// holds a recipient, as the send does. The recipient is required and the note is not, so an
 /// unaddressed composer starts where it cannot send from (`docs/contacts.md`).
 pub(crate) fn opens_in_body(to: &str) -> bool {
-    !crate::mail_compose::parse_addresses(to).is_empty()
+    !mailcal_rules::parse_addresses(to).is_empty()
 }

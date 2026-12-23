@@ -154,7 +154,7 @@ use display_settings::DisplaySettingsState;
 use draft_ops::DraftState;
 pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importance::*, moved::*};
 pub use grant_refusals::GrantRefusals;
-pub use helpers::{export_file_name, forward_subject, reply_subject};
+pub use helpers::export_file_name;
 pub use invitations_fallback::ReplyPrompt;
 pub use invitations_rsvp::InvitationResponse;
 pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
@@ -164,7 +164,7 @@ pub use prefetch::default_prefetch_size_limit;
 pub use protocol::{
     AppObserver, BulkAction, CalendarWriteStatus, ComposerBlob, CompositionId, ContactWriteStatus,
     ContactsIntent, DraftStatus, DraftsIntent, EventIntent, FolderIntent, Intent, OutboxIntent,
-    RecipientSuggestion, SearchScope, SendStatus, StagedAttachment, Surface,
+    SearchScope, SendStatus, StagedAttachment, Surface,
 };
 pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;

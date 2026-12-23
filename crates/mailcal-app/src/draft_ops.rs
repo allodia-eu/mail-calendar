@@ -20,13 +20,11 @@ use engine_api::{
     PutDraftOutcome,
 };
 use mailcal_composer::ComposerDocument;
+use mailcal_rules::parse_addresses;
 
 use crate::{
-    App, ComposerBlob, CompositionId, DraftStatus, DraftsIntent, Surface,
-    ai::AiWorkKey,
-    draft_ops::digest::digest,
-    helpers::new_message_id,
-    mail_compose::{parse_addresses, rich_draft},
+    App, ComposerBlob, CompositionId, DraftStatus, DraftsIntent, Surface, ai::AiWorkKey,
+    draft_ops::digest::digest, helpers::new_message_id, mail_compose::rich_draft,
 };
 
 mod digest;

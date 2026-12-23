@@ -10,13 +10,12 @@
 //! one when it is resumed (`docs/drafts.md`).
 
 use engine_api::{AccountId, Importance, MessageIdHeader, Provider};
+use mailcal_rules::{forward_subject, reply_subject};
 
 use super::{moved::ComposerState, reopen::Opening};
 use crate::{
-    App, ComposeKind, ComposeOpening, CompositionId, QuoteSource,
-    draft_ops::Threading,
-    helpers::{forward_subject, new_message_id, reply_subject},
-    reference::MessageRef,
+    App, ComposeKind, ComposeOpening, CompositionId, QuoteSource, draft_ops::Threading,
+    helpers::new_message_id, reference::MessageRef,
 };
 
 /// What a composer is opened on.
