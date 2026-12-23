@@ -207,7 +207,9 @@ public sealed class WritingStyleShowcaseTests(OfferAiShowcaseApp showcase)
             Assert.Equal(
                 new[] { "learn_range_last_twelve_months", "learn_range_all", "learn_range_until_last_year", "learn_range_between" }.Select(Catalog.English),
                 app.Agent.FindAll(new Filter { Type = "RadioButton", Under = ranges }).Select(range => range.Name));
-            Assert.True(app.Agent.Read(NamedRadio(app, ranges, "learn_range_last_twelve_months")).Selected == true,
+            // The group marks its choice on the frame after its buttons are laid out.
+            var twelveMonths = NamedRadio(app, ranges, "learn_range_last_twelve_months");
+            Assert.True(App.Eventually(() => app.Agent.Read(twelveMonths).Selected == true, TimeSpan.FromSeconds(5)),
                 "the flow starts on the last twelve months");
 
             // What Next fetches is said under the ranges: the showcase holds three months of sent

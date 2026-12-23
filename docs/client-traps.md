@@ -239,6 +239,14 @@ that same file.
   Apple). On a narrow pane the labels collapse and every button matches **by accident**, so a test
   must force the labelled width and say so when it cannot
   ([`ReadingActionRowTests.cs`](../clients/windows/Mailcal.UiTests/Suites/ReadingActionRowTests.cs)).
+- **A WinUI `RadioButtons` group drops a choice made before it has loaded.** Its buttons are laid out
+  and answer automation first; the group listens to them, and marks its own `SelectedIndex`, only
+  once its inner `ItemsRepeater` raises `Loaded`, on the next frame. A button selected in between
+  draws itself checked and `SelectionChanged` never fires, or the group puts its old choice back. No
+  person can do it, since the frame is drawn after `Loaded`, but code and tests can. The test agent
+  reports such a button as not `enabled`
+  ([`TestAgent.Describe.cs`](../clients/windows/Mailcal/Services/TestAgent.Describe.cs)), and a suite
+  that reads which button is chosen waits for it.
 - **`Path.GetInvalidFileNameChars()` answers differently per host, and `Mailcal.Tests` is not a
   Windows assembly.** On Linux it returns `/` and NUL alone, so `:`, `*`, `?` and `\` pass, and the
   gate runs the plain `net10.0` suite on any host. Name the reserved set explicitly. Any `Path`,

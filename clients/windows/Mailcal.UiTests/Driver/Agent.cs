@@ -140,14 +140,25 @@ internal sealed class Agent : IDisposable
     /// disabled is waited for, as a person waits for one, because the agent refuses to press it.</summary>
     internal void Invoke(Element element)
     {
-        if (!App.Eventually(() => Read(element).Element.Enabled, TimeSpan.FromSeconds(5)))
-        {
-            throw new InvalidOperationException($"'{element.Name}' (#{element.Id}) stayed disabled, so it cannot be pressed");
-        }
+        WaitEnabled(element, "pressed");
         Call(Handle("activate", element));
     }
 
-    internal void Select(Element element) => Call(Handle("select", element));
+    /// <summary>Chooses the element: a radio button, a list row, a tab. One that is disabled is waited
+    /// for, as <see cref="Invoke"/> does: a radio button is until its group takes a choice.</summary>
+    internal void Select(Element element)
+    {
+        WaitEnabled(element, "chosen");
+        Call(Handle("select", element));
+    }
+
+    private void WaitEnabled(Element element, string done)
+    {
+        if (!App.Eventually(() => Read(element).Element.Enabled, TimeSpan.FromSeconds(5)))
+        {
+            throw new InvalidOperationException($"'{element.Name}' (#{element.Id}) stayed disabled, so it cannot be {done}");
+        }
+    }
 
     /// <summary>Sets a text box's text, which the box takes as an edit.</summary>
     internal void SetText(Element element, string text)
