@@ -7,7 +7,7 @@ using System.Text;
 
 namespace Allodia.Mailcal.Services;
 
-/// <summary>Which of the two releases this is; docs/credential-record.md, section 4.</summary>
+/// <summary>Which of the two releases a store acts as; docs/credential-record.md, section 4.</summary>
 internal enum CredentialRelease
 {
     /// <summary>Reads slots, and writes one only where an account already is in one.</summary>
@@ -88,7 +88,12 @@ internal sealed partial class CredentialVault(
     internal string[] Configs()
     {
         using var held = storeLock.Enter();
-        var ids = List().Ids;
+        var listing = List();
+        if (listing.WithOldEntry.Count > 0)
+        {
+            IndexBeforeMigrating();
+        }
+        var ids = listing.Ids;
         var opened = ids.Select(OpenAtLaunch).ToArray();
         string[] configs = [.. opened.Select(account => account.Config)];
         if (HoldsNoMailAccount(configs, core.IsReservedConfig))
@@ -133,6 +138,10 @@ internal sealed partial class CredentialVault(
             // Named first: an account the index does not name and that a kill then damages would be taken
             // for an add that never finished.
             UpdateIndexes();
+        }
+        else if (account.Place == Place.Old)
+        {
+            IndexBeforeMigrating();
         }
         switch (account.Place)
         {

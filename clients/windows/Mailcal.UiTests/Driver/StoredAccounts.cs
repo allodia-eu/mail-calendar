@@ -1,9 +1,10 @@
 // The accounts a dev namespace keeps in Credential Manager, planted in the format without slots,
 // which every release of the app reads (docs/credential-record.md): an index credential holding the
-// ordered ids as JSON, and one credential per account holding its config. Only what a suite needs to
-// stage a stored account the core cannot read, and only in a `dev` namespace, so the developer's own
-// accounts are out of its reach.
+// ordered ids as JSON, and one credential per account holding its config. A launch moves what the core
+// can read into slots, so what the app stored is read from there. Only what a suite needs, and only in
+// a `dev` namespace, so the developer's own accounts are out of its reach.
 
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +18,11 @@ internal static class StoredAccounts
     private const uint CredPersistLocalMachine = 2;
     private const int MostChunks = 64;
     private const int ErrorNotFound = 1168;
+
+    // A slot's chunk (docs/credential-record.md, section 3): its header, and where the header says how
+    // recent the slot is.
+    private const int SlotHeaderBytes = 84;
+    private const int SlotSequenceOffset = 8;
 
     // What a suite stores by hand to be no account of anyone's, and an account of the harness: one of its
     // people, on a server of this machine.
@@ -64,13 +70,20 @@ internal static class StoredAccounts
     /// <summary>Adds <paramref name="id"/> as a value of which only the start of slot b is left.</summary>
     internal static void PlantDamaged(string space, string id) => Write(Target(space, $"record:b:0:{id}"), "CRS1");
 
-    /// <summary>Whether anything is stored for <paramref name="id"/> in the format <see cref="Plant"/>
-    /// writes.</summary>
-    internal static bool Holds(string space, string id) => Config(space, id) is not null;
+    /// <summary>Whether anything is stored for <paramref name="id"/>.</summary>
+    internal static bool Holds(string space, string id) => Stored(space, id) is not null;
 
-    /// <summary>What is stored for <paramref name="id"/> in that format, when it fits in one
-    /// credential, or <c>null</c>.</summary>
-    internal static string? Config(string space, string id) => Read(Target(space, $"account:{id}"));
+    /// <summary>What is stored for <paramref name="id"/>, when it fits in one credential, or <c>null</c>:
+    /// the config <see cref="Plant"/> wrote, or the record a launch made of it.</summary>
+    internal static string? Stored(string space, string id) =>
+        Read(Target(space, $"account:{id}"))
+        ?? new[] { 'a', 'b' }
+            .Select(slot => ReadBytes(Target(space, $"record:{slot}:0:{id}")))
+            .OfType<byte[]>()
+            .Where(blob => blob.Length > SlotHeaderBytes)
+            .OrderByDescending(blob => BinaryPrimitives.ReadUInt64BigEndian(blob.AsSpan(SlotSequenceOffset)))
+            .Select(blob => Encoding.UTF8.GetString(blob.AsSpan(SlotHeaderBytes)))
+            .FirstOrDefault();
 
     /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again, from the slots the app
     /// may have moved it to as well. Safe when it is not there.</summary>
@@ -124,7 +137,9 @@ internal static class StoredAccounts
         }
     }
 
-    private static string? Read(string target)
+    private static string? Read(string target) => ReadBytes(target) is { } bytes ? Encoding.UTF8.GetString(bytes) : null;
+
+    private static byte[]? ReadBytes(string target)
     {
         if (!CredReadW(target, CredTypeGeneric, 0, out var handle))
         {
@@ -135,7 +150,7 @@ internal static class StoredAccounts
             var credential = Marshal.PtrToStructure<Credential>(handle);
             var bytes = new byte[credential.CredentialBlobSize];
             Marshal.Copy(credential.CredentialBlob, bytes, 0, bytes.Length);
-            return Encoding.UTF8.GetString(bytes);
+            return bytes;
         }
         finally
         {
