@@ -236,7 +236,11 @@ public sealed class NextcloudFixtureFactAttribute : FactAttribute
 
     private bool _needsHarness;
 
-    private static bool FixtureUp()
+    /// <summary>Whether the fixture answers. Asked once a run: every case asks while the run is
+    /// being discovered, and on Windows a refused connection to a closed port costs two seconds.</summary>
+    private static bool FixtureUp() => Up.Value;
+
+    private static readonly Lazy<bool> Up = new(() =>
     {
         try
         {
@@ -248,5 +252,5 @@ public sealed class NextcloudFixtureFactAttribute : FactAttribute
         {
             return false;
         }
-    }
+    });
 }
