@@ -137,6 +137,9 @@
          used to reach no gate outside a Windows desktop, so a change to it was unverifiable until
          someone booted the app. -->
     <Compile Include="..\Mailcal\Services\Log.cs" Link="Services\Log.cs" />
+    <!-- What the app saves as it ends, and in which order. Pure BCL: the core's two calls and the log
+         arrive as delegates. -->
+    <Compile Include="..\Mailcal\Services\ClosingSaves.cs" Link="Services\ClosingSaves.cs" />
     <!-- When a WebView2's close may run: nothing of it in flight. WebViewRelease.cs is its WinUI
          half. Pure BCL. -->
     <Compile Include="..\Mailcal\Services\WebViewWork.cs" Link="Services\WebViewWork.cs" />

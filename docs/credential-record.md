@@ -459,7 +459,7 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | iOS, iPadOS | the scene enters the background | off the main thread, in a `beginBackgroundTask` that ends with the answer |
   | Android | the activity's `onStop` | off the main thread; nobody waits for it |
   | Linux | the component's `shutdown`, which follows the main window's close, SIGTERM, SIGINT and SIGHUP | the main thread, as on macOS |
-  | Windows | the main window's `Closed` | the UI thread, as on macOS |
+  | Windows | the main window's `Closed`, the end of the Windows session (`WM_ENDSESSION`) and the relaunch Settings offers after a change of language: the last two close no window | the UI thread, as on macOS |
 
   It returns at once, and does not ask the store, while nothing is unsaved. A document the store has not answered yet
   is unsaved too, as is one that waits for its turn: the call waits for those first and then offers what was refused,
@@ -684,6 +684,9 @@ store in memory can stop at, tear, or refuse any call.
     does not. An only account of a newer release asks for an update, and a damaged one ends on account setup, in either
     format. An entry of the core's own that cannot be read is a first run.
 19. **The real conversions, called from C#** (`MailcalVerify`): a document comes back, and a newer record is refused.
+20. **The ways out of the Windows app** (`Mailcal.UiTests`, first run): a renewed sign-in still being stored as the
+    window closes, or as the Windows session ends, is stored before the app lets go; one that is refused is logged, as
+    the window closes and at the relaunch from Settings.
 
 `Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which both releases read; its `Remove` must also
 delete slots. `clear-dev-namespace.ps1` deletes by prefix and needs no change.

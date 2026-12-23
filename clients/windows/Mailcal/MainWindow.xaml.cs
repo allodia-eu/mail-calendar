@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
         RestorePaneWidth();
         this.AppWindow.Changed += OnAppWindowChanged;
         this.Closed += OnClosed;
+        SessionEnd.Watch(this, Model.SaveBeforeEnding);
 
         Welcome.Init(Model);
         SetupView.Init(Model);

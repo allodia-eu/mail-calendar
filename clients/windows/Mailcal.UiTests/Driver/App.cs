@@ -169,6 +169,15 @@ internal sealed partial class App : IDisposable
         return _process.WaitForExit(timeout);
     }
 
+    /// <summary>Whether the app ends itself and starts again within <paramref name="timeout"/>, as
+    /// after a change of language. The copy it starts, which has no driver, is ended.</summary>
+    internal bool Relaunches(TimeSpan timeout)
+    {
+        var relaunched = Eventually(() => _process.HasExited && OwnApp().Any(), timeout);
+        Stop();
+        return relaunched;
+    }
+
     /// <summary>
     /// The welcome question answered with Get started, then the setup form. Ready means the question
     /// was answered and not merely that the form is up: the form with no welcome question before it is

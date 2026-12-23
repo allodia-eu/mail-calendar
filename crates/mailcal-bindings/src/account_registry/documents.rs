@@ -263,6 +263,9 @@ impl Documents {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::credential_store::{
+        StoredCredential, config_from_credential_record, credential_record_from_config,
+    };
 
     #[test]
     fn a_document_nobody_here_stored_is_used_as_it_is() {
@@ -324,6 +327,31 @@ mod tests {
             documents.hash("not = = toml"),
             documents.hash("nor = = this")
         );
+    }
+
+    /// Windows keeps an account in slots as a record, which has the grant's token apart from the
+    /// rest.
+    #[test]
+    fn a_document_kept_as_a_record_is_recognised() {
+        let grant = "refresh_token = \"t1\"\nscopes = [\"mail\"]\nclient_id = \"c\"\n";
+        for (rest, table) in [
+            ("", "microsoft"),
+            ("capabilities = [\"mail\"]\n", "google"),
+            ("", "zoom"),
+            ("", "allodia"),
+            ("[imap]\nusername = \"a\"\n", "oauth"),
+            ("[jmap]\nemail = \"a@example.org\"\n", "jmap.oauth"),
+        ] {
+            let stored = format!("{rest}[{table}]\n{grant}");
+            let record = credential_record_from_config(stored.clone(), None).expect("a record");
+            let StoredCredential::Config { config_toml } = config_from_credential_record(record)
+            else {
+                panic!("[{table}] did not come back");
+            };
+            let documents = Documents::default();
+            documents.stored("a", &stored);
+            assert!(!documents.read("a", &config_toml), "[{table}] is another's");
+        }
     }
 
     /// Another process of the same user stored it after the last one stored here.

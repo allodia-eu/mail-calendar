@@ -66,7 +66,11 @@ internal static class StoredAccounts
 
     /// <summary>Whether anything is stored for <paramref name="id"/> in the format <see cref="Plant"/>
     /// writes.</summary>
-    internal static bool Holds(string space, string id) => Read(Target(space, $"account:{id}")) is not null;
+    internal static bool Holds(string space, string id) => Config(space, id) is not null;
+
+    /// <summary>What is stored for <paramref name="id"/> in that format, when it fits in one
+    /// credential, or <c>null</c>.</summary>
+    internal static string? Config(string space, string id) => Read(Target(space, $"account:{id}"));
 
     /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again, from the slots the app
     /// may have moved it to as well. Safe when it is not there.</summary>
