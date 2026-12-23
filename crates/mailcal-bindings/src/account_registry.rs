@@ -65,6 +65,7 @@ mod dial_parts;
 mod dial_run;
 mod documents;
 mod endpoints;
+pub(crate) mod grants;
 mod links;
 mod merged;
 mod nextcloud;
@@ -113,6 +114,8 @@ pub(crate) struct AccountRegistry {
     dav_dialled: Mutex<HashMap<String, std::time::Instant>>,
     /// The accounts a refresh's wider grant opened a use for (`widened.rs`).
     widened: widened::Widened,
+    /// The refusals counted for each grant (`grants.rs`).
+    grants: grants::Grants,
     /// Whether every Gmail account here names the drafted-reply keyword (`docs/ai.md` rule 25).
     gmail_naming: mailcal_account::GmailKeywordNaming,
 }

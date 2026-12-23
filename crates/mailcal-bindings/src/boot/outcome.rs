@@ -78,6 +78,24 @@ pub(crate) enum DialFailure {
     },
 }
 
+impl DialFailure {
+    /// The same failure once it is decided whether the person is asked (`asked`) about a refused
+    /// sign-in, which is asked of no other failure. When they are not, the account waits to connect
+    /// as an unreachable one does.
+    pub(super) fn judged(self, asked: impl FnOnce() -> bool) -> Self {
+        let Self::MailFailed {
+            detail,
+            signin_rejected,
+            insecure,
+        } = self;
+        Self::MailFailed {
+            detail,
+            signin_rejected: signin_rejected && asked(),
+            insecure,
+        }
+    }
+}
+
 /// Dials every prepared account, at most [`MAX_CONCURRENT_DIALS`] at a time, and returns each
 /// account (live on success, its original placeholder on failure) beside what went wrong.
 ///

@@ -339,3 +339,61 @@ async fn a_stored_secret_jmap_account_is_left_untouched() {
         "nothing to rotate, so nothing to persist",
     );
 }
+
+/// A shared store signs in with its parent's grant, so the parent's refusals are its own; an
+/// account with a password has no grant, and is asked about at the first refusal.
+#[test]
+fn a_shared_store_follows_its_parents_grant_and_a_password_is_asked_about_at_once() {
+    let (id, registry) = oauth_jmap_account();
+    let parent = id.as_str();
+    registry.set_shared_store(
+        parent,
+        mailcal_account::SharedStoreChoice {
+            handle: engine_api::SharedAccountId::try_from("f").unwrap(),
+            name: "Support".to_owned(),
+            address: None,
+            holds: mailcal_account::SharedUses::of(mailcal_account::SharedUse::Mail),
+        },
+        true,
+    );
+    let store = registry.shared_children(parent).remove(0).id;
+    assert_eq!(registry.grant_of(parent).as_deref(), Some(parent));
+    assert_eq!(registry.grant_of(store.as_str()).as_deref(), Some(parent));
+    registry.refusals().refused(parent);
+    assert!(!registry.note_server_refusal(parent));
+    assert!(!registry.note_server_refusal(store.as_str()));
+
+    let config = JmapAccountConfig {
+        email: "bob@example.com".to_owned(),
+        base_url: "https://api.example.com".to_owned(),
+        password: Some(Secret::new("pw".to_owned())),
+        token: None,
+        oauth: None,
+        shape: mailcal_account::AccountShape::default(),
+    };
+    let bob = config.account_id().unwrap();
+    registry.register_stored(
+        bob.as_str(),
+        crate::account_registry::OpenedAccount::jmap(config, None),
+    );
+    assert_eq!(registry.grant_of(bob.as_str()), None);
+    assert!(registry.note_server_refusal(bob.as_str()));
+}
+
+/// What becomes of a sign-in the account does not have, one being tried or one replaced since,
+/// says nothing about the one it has: its refusal is answered at once and counted nowhere, and its
+/// renewal forgets nothing.
+#[test]
+fn only_the_sign_in_an_account_has_is_counted() {
+    let (id, registry) = oauth_jmap_account();
+    let other = mailcal_account::SignInNumber::next();
+    assert!(registry.note_grant_refused(&id, other).ask);
+    assert!(!registry.refusals().any(id.as_str()));
+
+    let own = registry.sign_in(id.as_str());
+    assert!(!registry.note_grant_refused(&id, own).ask);
+    registry.note_grant_renewed(&id, other, true);
+    assert!(registry.refusals().any(id.as_str()));
+    registry.note_grant_renewed(&id, own, true);
+    assert!(!registry.refusals().any(id.as_str()));
+}

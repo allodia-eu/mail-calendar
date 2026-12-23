@@ -39,7 +39,7 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | `unreachable_accounts` | `Unreachable` | Degraded | Mail | ✓ | `Retry` | No |
 | `offline` | `Offline` | Informational | Everywhere | | none | No |
 | `allodia_sign_in_ended` | `AllodiaSignInEnded { address }` | Degraded | Everywhere | | `SignInToAllodia` | No |
-| Zoom refused a stored Zoom sign-in | `ZoomSignInEnded { address }` | Degraded | Everywhere | | `ConnectZoom` | No |
+| Zoom refused a stored Zoom sign-in often enough to ask | `ZoomSignInEnded { address }` | Degraded | Everywhere | | `ConnectZoom` | No |
 | `account_connect_errors` | `AccountsSkipped { count }` | Degraded | Mail | | none | Yes |
 | `folder_notice` | `FolderChangeRefused { folder, action, problem }` | Degraded | Mail | ✓ | none | Yes |
 | `unfiled_copy` | `SentNotFiled { subject }` | Degraded | Mail | ✓ | `FileSentCopy`, or `LeaveSentCopy` | No |
@@ -91,9 +91,10 @@ where its platform puts it. Two platforms showing the same moment show the same 
 - **A Zoom sign-in Zoom refused is one notice per Zoom account**
   ([`conferencing.md`](conferencing.md) rule 17). A Zoom account is no mail account, so the
   notice names it by its address and carries no `account`: no row or page marks it. Mail,
-  calendar and contacts all work without it, so it is Degraded. The refusal is stored with the
-  grant, so the notice stands across launches; connecting that Zoom user again or disconnecting
-  it takes it away. The core holds the Zoom sign-in, so it draws the notice running while one is
+  calendar and contacts all work without it, so it is Degraded. It is raised as a mail account's is
+  ([`provider-oauth.md`](provider-oauth.md) rule 12) and stored with the grant, so the notice
+  stands across launches; connecting that Zoom user again, a renewal that works after all, or
+  disconnecting it takes it away. The core holds the Zoom sign-in, so it draws the notice running while one is
   out and marks its remedy failed when one does not complete, as it does for `SignInAgain`.
 
 **A question's notice is the only place it is asked.** The core no longer offers the questions

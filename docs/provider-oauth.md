@@ -84,12 +84,15 @@ capturing the redirect), because that is inherently platform-specific.
    not always how it was requested.
 
    **A refusal is classified, never matched on text.** `OAuthError::refusal()` answers with a
-   `GrantRefusal`: `Dead` (`invalid_grant`: revoked or expired), `Underscoped` (`invalid_scope`:
-   alive but narrower than this build needs), or `Indeterminate` (everything else, which says
-   nothing about the grant at all). The first two both need consent and neither recovers by
-   waiting, so a token source treats them alike and stops retrying; the third must never change
-   what anyone believes about a sign-in, or a bad afternoon at a provider signs somebody out. This
-   is the OAuth-layer twin of the mail side's `FailureClass::Authentication`, and it applies to
+   `GrantRefusal`: `Dead` (`invalid_grant`: revoked or expired; and `interaction_required`,
+   `consent_required` and `login_required`, with which Microsoft says that only the person can
+   bring the next token), `Underscoped` (`invalid_scope`: alive but narrower than this build
+   needs), or `Indeterminate` (everything else, which says
+   nothing about the grant at all: a `429`, a `5xx`, an answer that cannot be read, and any error
+   the server marks `temporary`, as Fastmail does, `invalid_grant` included). A mail account's
+   token source counts only `Dead`, and one of those is not yet a question to the person (rule 12);
+   the rest never change what anyone believes about a sign-in, or a bad afternoon at a provider
+   signs somebody out. This is the OAuth-layer twin of the mail side's `FailureClass::Authentication`, and it applies to
    every provider at once because they all share this crate.
 
    The core refreshes an access token before expiry (skew margin) and, when the provider
@@ -250,7 +253,7 @@ capturing the redirect), because that is inherently platform-specific.
    outcome with the new validity window, and **whether the server rotated the token**, plus an
    `ERROR` when a rotation cannot be persisted (the account will fail to authenticate at the next
    launch, which is not a warning), and a `WARN` naming `invalid_grant` when the stored token is
-   refused. A failed refresh logs **which side of `reach()` it fell on** and how long the account
+   refused, which says whether the person is asked and when the next try is. A failed refresh logs **which side of `reach()` it fell on** and how long the account
    will hold off, so a log can distinguish "the phone had no network" from "we may have just spent
    the token": the two look identical otherwise, and only one of them explains a dead account. And
    the line that says *why* a refresh is starting names a previous failure rather than reporting
@@ -415,8 +418,8 @@ capturing the redirect), because that is inherently platform-specific.
     scopes already consented, and Google, which has no incremental consent for installed apps, is
     asked for the whole set.
 
-12. **A grant that is *gone* is a different prompt from a scope that is missing, and it is never
-    an outage.** Rule 11 covers a grant that is too **narrow**; this covers one that is **dead**:
+12. **A grant that is *gone* is a different prompt from a scope that is missing, and once it is
+    asked about it is no outage.** Rule 11 covers a grant that is too **narrow**; this covers one that is **dead**:
     the refresh token expired or was revoked (Google `invalid_grant — Token has been expired or
     revoked`, a Microsoft `AADSTS700082`, a withdrawn OAuth JMAP token), so it mints no access
     token at all and **nothing** about the account syncs. It is classified **structurally**, on the
@@ -426,14 +429,45 @@ capturing the redirect), because that is inherently platform-specific.
     consequences bind every client: an account listed there is **excluded** from
     `unreachable_accounts` (the server *was* reached and answered: "can't reach this account's
     server" would be a lie, and the two prompts would contradict each other); only a **successful**
-    sync retracts the prompt, never a transport failure or a concurrent-sync skip, since neither is
-    evidence the credential works; and the core decides which sign-in the button runs, because
+    sync, a new sign-in or a renewal of the grant retracts the prompt, never a transport failure or
+    a concurrent-sync skip, since neither is evidence the credential works; and the core decides which sign-in the button runs, because
     unlike rule 11 this can hit a Microsoft, Google, JMAP **or** password account: one with a
     browser flow is offered `SignInAgain`, which a client sends as `AccountPageIntent::SignIn` and
     the core runs as that account's sign-in ([`waiting.md`](waiting.md)), and one without is
     pointed at Settings (`OpenAccountSettings`). Like the re-consent
     prompts it is **not** suppressed while offline, and the raise/clear is logged for support with
     a count and a reason, **never** the address.
+
+    **"Sign in again" is never a cautious default: a grant is asked about after three refusals,
+    the last at least an hour after the first.** One `invalid_grant` proves little: a server can
+    give it for a while, or for a token whose replacement was lost. The core decides
+    (`GrantRefusals`), and every path that meets a refusal takes its answer: the dial at launch and
+    at a retry, the headless launch, a sync of mail, calendar or contacts, the token source trying
+    by itself, and a Zoom account's grant. The refusal that is one too many asks as it is
+    answered, for the account and the shared stores it opens, not at the next launch.
+    - **What counts** is a `Dead` answer (rule 5) about the sign-in the account has. A sign-in
+      being tried is answered at once, to the person making it, and a late answer about a replaced
+      one counts for nothing.
+    - **A server that turns down a token just minted for it counts too**, towards the same three:
+      a new consent can grant what the old one lacked. Refusals within ten minutes of each other
+      are one, a pass that reached something is none, and a token the server accepts forgets them;
+      a renewal does not, since each of these tokens is one. Meanwhile no replacement is minted for
+      the account within ten minutes of the last, and an account that did not connect is dialled
+      again by itself after them, also once the person has been asked.
+    - **Until then the account waits to connect**: its cached mail stays, it shows as one that
+      cannot be reached, and nothing queued for it is tried, "Send now" included, so no change is
+      given up for it. Trying to send marks the account at once, so its notice says why.
+    - **The token source tries again by itself**, a minute after the first refusal and every ten
+      minutes from then on, also once the person has been asked. An answer marked `temporary` is
+      not counted, and is tried again on the same footing.
+    - **A renewal, by whichever try, forgets the refusals**, withdraws the prompt, connects the
+      account and sends what was queued. A new sign-in and removing the account forget them too.
+    - **The count and the times of the first and the last refusal are kept in the preferences**
+      (`sign_in_refusals`), so a restart does not start them again. A first refusal in the future,
+      after the clock was set back, starts its hour again. The hour is the wall clock's, so a clock
+      set forward can bring the question early, but never before the third refusal.
+    - A shared store follows the grant of the account that opens it. A password or a pasted token
+      is not renewed by anything, so its refusal is asked about at once.
 
     **"Settings" must be a remedy, not a shrug.** That wording is correct only where a credential
     can actually be re-entered: a password account. A **JMAP** account is two different things
@@ -493,7 +527,7 @@ capturing the redirect), because that is inherently platform-specific.
     credential the server has just refused, so an account whose connect raised the prompt is not
     queued for the next Refresh or the network coming back, as an unreachable one is. What dials it
     again is a replaced credential (signing in again, a new password, edited servers), which
-    connects before it stores anything, or the next launch.
+    connects before it stores anything, a grant that is renewed after all, or the next launch.
 
     **And it must be classified for every kind of credential, not only a token.** An OAuth-shaped
     verdict at the connect end badges an account whose *password* the server refused as "can't reach
@@ -1061,14 +1095,6 @@ relay or to a service the person has no account with, and the answer is never st
   pending registration with the Microsoft flow) was not re-tested after that re-routing. Neither
   is a known break; both are simply untried, which is why the `account_provider` row reads
   "Google · Microsoft untested" rather than a bare ✅.
-- **The headless boot path still badges a dead grant as an outage.** Rule 12 classifies the two
-  paths a real client takes: the background reconnect (`AccountError::TokenExpired`) and the sync
-  pass (`FailureClass::Authentication`). The **synchronous** boot connect, used only by the
-  headless background-sync worker, records its failures as `(id, detail)` strings before anything
-  can classify them (`record_stored_outcome`), so an expired account is badged unreachable there.
-  It is deliberately left: that path has no UI to show a prompt on, and the account is reclassified
-  the moment the interactive app next dials it. Threading the typed error through would be a wider
-  refactor of the boot outcome plumbing.
 - **Google runtime sign-in: Android verified end-to-end; Linux Gmail sign-in verified; the other
   hosts and remaining Linux paths stay 🚧.** The full
   OAuth round-trip is proven on **Android** (real device, allow-listed account, Gmail + Google

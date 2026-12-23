@@ -2,13 +2,14 @@
 //!
 //! Split out of `token_source.rs` to keep that file under the 500-line cap, and because it is one
 //! idea: a refresh can fail in three ways with three different consequences, and every one of
-//! them is a decision about whether re-presenting the same refresh token is safe. Keeping the
-//! three cool-downs beside the enum that chooses between them means the reasoning for each is
-//! readable against the other two, which is where it stops being arbitrary.
+//! them is a decision about when the same refresh token is presented again. How long a refused one
+//! waits is the host's answer ([`RefusedGrant`]), which counts the refusals across launches; the
+//! two cool-downs for a refresh that brought no answer are here.
 
 use mailcal_oauth::TokenRequestReach;
 use time::{Duration, OffsetDateTime};
 
+use super::RefusedGrant;
 use crate::AccountError;
 
 /// How long a refresh failure that **provably never left the device** suppresses further
@@ -30,6 +31,10 @@ pub(super) const NOT_SENT_COOLDOWN: Duration = Duration::seconds(10);
 /// does not improve the odds of success, it multiplies the number of rolls. So back off far
 /// enough that a bad minute costs one attempt instead of hundreds.
 ///
+/// A server may still accept the refresh token whose answer was lost, for as long as it takes a
+/// rotated one back into use. Once this pause has outlasted that, the refresh after it is refused,
+/// which is one refusal like any other: it is counted, and by itself asks nobody to sign in.
+///
 /// It is deliberately shorter than [`super::REFRESH_SKEW`], so a transient blip still gets a second
 /// and third try before the cached access token actually dies and the account goes
 /// unreachable. A timer is a proxy for the question we actually want to ask; *is the network
@@ -37,50 +42,27 @@ pub(super) const NOT_SENT_COOLDOWN: Duration = Duration::seconds(10);
 /// replaces.
 pub(super) const MAYBE_PROCESSED_COOLDOWN: Duration = Duration::seconds(60);
 
-/// How long a refresh the server answered with **`invalid_grant`** suppresses further attempts
-/// for this account.
-///
-/// The longest of the three, because it is the one outcome that certainly will not change: the
-/// stored refresh token is expired or revoked, and no amount of asking makes a dead grant live.
-/// This arm deliberately bypassed the cool-down at first, on the reasoning that a terminal
-/// failure needs no back-off, which had it backwards. A production log shows four refreshes in
-/// under two minutes (08:39:56, 08:40:48, 08:41:23, 08:41:41), each presenting a token the
-/// previous one had already been told was dead, and every folder provider on the account joins
-/// that queue.
-///
-/// It costs the grant nothing (it is already revoked) but it hammers an authorization server
-/// with credentials it has just rejected, which is precisely the traffic a server is entitled to
-/// start rate-limiting or locking out, and it buries the *one* line support needs under repeats
-/// of itself.
-///
-/// Memoizing cannot wedge the recovery, which is the only reason a long value is safe here.
-/// Re-authenticating does not retry this source: it builds a **new** one and replaces the
-/// registry entry (JMAP), or seeds the fresh access token in, and
-/// [`super::GraphTokenSource::seed_access_token`] clears the remembered failure explicitly, for
-/// exactly this reason.
-pub(super) const DEAD_GRANT_COOLDOWN: Duration = Duration::minutes(30);
-
 /// Why a refresh failed, in the distinction that decides how long the account holds off **and
 /// which error every caller queued behind it is handed**.
 ///
-/// The second half is why this is not just [`TokenRequestReach`]. A dead grant must keep
-/// surfacing as [`AccountError::SigninRejected`] however it is served; from the server or from
-/// this memo; because that variant is what raises the "sign in again" prompt (rule 12), and a
-/// remembered failure that flattened into a transient error would make the prompt appear only for
-/// whichever caller happened to lose the race to the server.
+/// The second half is why this is not just [`TokenRequestReach`]. A refusal the person is asked
+/// about surfaces as [`AccountError::SigninRejected`] however it is served, from the server or from
+/// this memo, because that variant is what raises the "sign in again" prompt (rule 12); one they
+/// are not asked about never does, so an account that waits looks the same to every caller.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum FailureKind {
-    /// The server answered, refusing the stored refresh token (`invalid_grant`). Terminal.
-    DeadGrant,
+    /// The server answered, refusing the stored refresh token (`invalid_grant`), and this is what
+    /// the host made of it.
+    Refused(RefusedGrant),
     /// No usable answer arrived, classified by how far the request provably got.
     Unanswered(TokenRequestReach),
 }
 
 impl FailureKind {
-    /// How long this failure suppresses further attempts; see the three cool-down constants.
+    /// How long this failure suppresses further attempts; see the two cool-down constants.
     pub(super) const fn cooldown(self) -> Duration {
         match self {
-            Self::DeadGrant => DEAD_GRANT_COOLDOWN,
+            Self::Refused(refused) => refused.next_try,
             Self::Unanswered(TokenRequestReach::NotSent) => NOT_SENT_COOLDOWN,
             Self::Unanswered(TokenRequestReach::MaybeProcessed) => MAYBE_PROCESSED_COOLDOWN,
         }
@@ -90,7 +72,7 @@ impl FailureKind {
     /// posting its own request.
     pub(super) const fn describe(self) -> &'static str {
         match self {
-            Self::DeadGrant => "with invalid_grant: the sign-in is dead",
+            Self::Refused(_) => "with the sign-in refused",
             Self::Unanswered(TokenRequestReach::NotSent) => "before leaving this device",
             Self::Unanswered(TokenRequestReach::MaybeProcessed) => {
                 "after possibly reaching the server"
@@ -99,17 +81,21 @@ impl FailureKind {
     }
 
     /// The error to hand a caller that took this memo, preserving the one distinction downstream
-    /// acts on: a dead sign-in needs a person, a transient failure needs a retry.
+    /// acts on: a sign-in the person is asked about, or a failure the next try may not meet.
     pub(super) fn error(self, message: &str) -> AccountError {
         match self {
-            Self::DeadGrant => AccountError::SigninRejected(message.to_owned()),
-            Self::Unanswered(_) => AccountError::Graph(format!("token refresh: {message}")),
+            Self::Refused(RefusedGrant { ask: true, .. }) => {
+                AccountError::SigninRejected(message.to_owned())
+            }
+            Self::Refused(_) | Self::Unanswered(_) => {
+                AccountError::Graph(format!("token refresh: {message}"))
+            }
         }
     }
 }
 
 /// A remembered refresh failure: when it happened, why, and what to tell the callers that arrive
-/// while it still stands.
+/// while it still stands. One timed later than now is over: the clock was put back since.
 pub(super) struct RefreshFailure {
     pub(super) at: OffsetDateTime,
     pub(super) kind: FailureKind,

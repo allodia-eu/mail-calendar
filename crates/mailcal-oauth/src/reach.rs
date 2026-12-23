@@ -176,6 +176,7 @@ mod tests {
         let err = OAuthError::Endpoint {
             error: "http 500".to_owned(),
             description: None,
+            temporary: true,
         };
         assert_eq!(err.reach(), TokenRequestReach::MaybeProcessed);
         // A 2xx body we could not parse held the rotation we needed.

@@ -99,7 +99,7 @@ optional OAuth sign-in, and secure storage of the resulting config.
    shared mailbox.
 
 8. **A sign-in that dies can be re-run in place, from the account's own grant.** An expired or
-   revoked grant raises the expired-sign-in prompt
+   revoked grant raises the expired-sign-in prompt, once it was refused often enough
    ([`provider-oauth.md`](provider-oauth.md) rule 12); for an account connected by *signing in*
    its button re-authorises that account rather than sending the user to Settings:
    `begin_jmap_reauth` builds the authorization URL from the **persisted** endpoints, client id,
@@ -140,8 +140,10 @@ optional OAuth sign-in, and secure storage of the resulting config.
    ends, or the server refuses the next connect with a `401`. **Every failure reconnects with the
    watch loop's capped backoff, never in a hot loop, and each connect asks the account's credential
    source afresh**, so an OAuth account presents its current token and, after a refusal, the
-   replacement from its single-flight refresh (rule 7). A credential the server refuses for good
-   keeps backing off at the cap, and the account's ordinary sync raises the sign-in prompt.
+   replacement from its single-flight refresh (rule 7). A credential the server keeps refusing
+   keeps backing off at the cap, and the stream raises nothing: whether the person is asked to
+   sign in again is decided from the account's syncs, dials and token refreshes
+   ([`provider-oauth.md`](provider-oauth.md) rule 12).
 
 ## What works today
 

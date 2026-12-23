@@ -5,7 +5,10 @@
 
 use engine_api::SyncError;
 
-use crate::connectivity::{is_signin_expired, is_throttled};
+use crate::{
+    connectivity::{is_signin_expired, is_throttled},
+    signin_expired::PassVerdict,
+};
 
 /// One sync op's bearing on whether the account reached its server.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,7 +95,7 @@ pub(crate) fn reachability(list: Reach, folders: impl Iterator<Item = Reach>) ->
 
 /// Whether the pass saw a refused credential **and nothing that worked**: the caller raises
 /// (`Some(true)`), clears (`Some(false)`) or leaves alone (`None`) the account's expired-sign-in
-/// prompt from this.
+/// prompt from this. Raising is not this alone's to decide ([`crate::App::judge_pass`]).
 ///
 /// One credential serves every scope on an account, so a scope that authenticated disproves an
 /// expired one: the refusal came from the server's side and costs the user nothing. Servers do
@@ -122,6 +125,16 @@ pub(crate) fn signin_expired(list: Reach, folders: impl Iterator<Item = Reach>) 
         (false, true) => Some(true),
         (true, false) => Some(false),
         _ => None,
+    }
+}
+
+/// All a pass that sets its account's connectivity says of it.
+pub(crate) fn pass_verdict(list: Reach, others: &[Reach]) -> PassVerdict {
+    let all = || others.iter().copied();
+    PassVerdict {
+        reachable: reachability(list, all()),
+        expired: signin_expired(list, all()),
+        accepted: list == Reach::Reached || others.contains(&Reach::Reached),
     }
 }
 

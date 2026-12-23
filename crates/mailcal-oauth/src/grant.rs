@@ -14,49 +14,69 @@ use crate::OAuthError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrantRefusal {
     /// The grant is **dead**: expired, revoked here, or withdrawn at the provider
-    /// (`invalid_grant`). Nothing about it recovers by waiting, and the person is signed out
-    /// whether or not this device has noticed.
+    /// (`invalid_grant`), or worth nothing until the person signs in or consents again
+    /// (`interaction_required`, `consent_required`, `login_required`, which Microsoft answers a
+    /// refresh with), and the server did not call that temporary. A host asks for a new sign-in
+    /// only once it has heard this more than once: a server can say it and accept the same token
+    /// later.
     Dead,
     /// The grant is **alive but under-scoped**: it was issued without a scope this build asked
     /// for (`invalid_scope`). The person is still signed in and most of the app still works;
     /// re-consenting is what widens it, and waiting never will.
     ///
-    /// [`crate::refresh`] no longer names any scope, so this should not arrive on one at all. It
-    /// still classified,
-    /// because a server may raise it on an exchange, and because a caller that treated it as
-    /// transient would retry a request that cannot ever succeed.
+    /// [`crate::refresh`] names no scope, so a refresh should never be answered with this. A mail
+    /// account's token source therefore treats it as it treats [`Indeterminate`](Self::Indeterminate):
+    /// a refresh that did not work, which says nothing about the grant.
     Underscoped,
-    /// Anything else: a configuration fault, an unreachable endpoint, a body that could not be
-    /// read. Nobody learned anything about the grant, so nothing about it may change.
+    /// Anything else: a refusal the server calls temporary ([`OAuthError::is_temporary`]), a
+    /// configuration fault, an unreachable endpoint, a body that could not be read. Nobody learned
+    /// anything about the grant, so nothing about it may change.
     Indeterminate,
 }
 
-impl GrantRefusal {
-    /// Whether signing in again is the remedy; true for a dead grant and an under-scoped one,
-    /// false when nothing was learned.
-    #[must_use]
-    pub const fn needs_reauth(self) -> bool {
-        matches!(self, Self::Dead | Self::Underscoped)
-    }
-}
+/// The errors a refresh is answered with once only the person can bring a token: RFC 6749 §5.2's
+/// refused grant, and the OpenID Connect Core §3.1.2.6 ones.
+const NEEDS_THE_PERSON: [&str; 4] = [
+    "invalid_grant",
+    "interaction_required",
+    "consent_required",
+    "login_required",
+];
 
 impl OAuthError {
     /// What this refusal means for the stored grant. See [`GrantRefusal`].
     #[must_use]
     pub fn refusal(&self) -> GrantRefusal {
         match self {
-            Self::Endpoint { error, .. } if error == "invalid_grant" => GrantRefusal::Dead,
+            Self::Endpoint {
+                temporary: true, ..
+            } => GrantRefusal::Indeterminate,
+            Self::Endpoint { error, .. } if NEEDS_THE_PERSON.contains(&error.as_str()) => {
+                GrantRefusal::Dead
+            }
             Self::Endpoint { error, .. } if error == "invalid_scope" => GrantRefusal::Underscoped,
             _ => GrantRefusal::Indeterminate,
         }
     }
 
-    /// Whether this error means the stored grant is dead and the user must sign in
-    /// again (an `invalid_grant` from the endpoint), versus a transient/config fault a
-    /// caller might retry or surface differently.
+    /// Whether this is a definite refusal of the grant ([`GrantRefusal::Dead`]), rather than a
+    /// fault that says nothing about it.
     #[must_use]
-    pub fn is_invalid_grant(&self) -> bool {
+    pub fn refuses_the_grant(&self) -> bool {
         self.refusal() == GrantRefusal::Dead
+    }
+
+    /// Whether the endpoint answered that it does not take the request for now: it said so
+    /// itself, or it answered `429` or `5xx`. The same request can be made again later.
+    #[must_use]
+    pub fn is_temporary(&self) -> bool {
+        matches!(
+            self,
+            Self::Endpoint {
+                temporary: true,
+                ..
+            }
+        )
     }
 }
 
