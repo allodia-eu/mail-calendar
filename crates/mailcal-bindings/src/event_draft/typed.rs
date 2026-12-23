@@ -43,11 +43,9 @@ fn clock_parts(clock: &str) -> Option<(u32, u32)> {
     match clock.len() {
         1 | 2 => Some((digits(clock, 1..=2)?, 0)),
         3 | 4 => {
-            let split = clock.len() - 2;
-            Some((
-                digits(&clock[..split], 1..=2)?,
-                digits(&clock[split..], 2..=2)?,
-            ))
+            // `None` where the cut falls inside a character, which is no digit either.
+            let (hour, minute) = clock.split_at_checked(clock.len() - 2)?;
+            Some((digits(hour, 1..=2)?, digits(minute, 2..=2)?))
         }
         _ => None,
     }
@@ -93,6 +91,13 @@ mod tests {
     #[test]
     fn what_names_no_time_is_refused() {
         for text in ["", "24:00", "9:60", "9:5", "12345", "noon", "9:30:00", "-1"] {
+            assert_eq!(parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_letter_of_several_bytes_names_no_time() {
+        for text in ["é1", "1é", "1é1", "é11", "11é", "١٢", "é", "9:é", "1é1 pm"] {
             assert_eq!(parse(text), None, "{text}");
         }
     }

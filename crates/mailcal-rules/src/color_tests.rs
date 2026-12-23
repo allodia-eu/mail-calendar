@@ -224,3 +224,19 @@ fn an_event_colour_that_does_not_parse_still_draws() {
         event_swatch(PALETTE[0], false)
     );
 }
+
+#[test]
+fn a_server_colour_that_is_not_ascii_hex_names_no_colour() {
+    // Every text here has the byte length of a hex colour, and a cut inside a character panics.
+    for raw in [
+        "#é1",
+        "#1é",
+        "#aéabc",
+        "#abcdeé",
+        "#aaaaaaé",
+        "#+1+2+3",
+        "#+a+",
+    ] {
+        assert_eq!(nearest_index(raw), None, "{raw}");
+    }
+}

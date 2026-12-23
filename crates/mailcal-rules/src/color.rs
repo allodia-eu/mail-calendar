@@ -313,6 +313,10 @@ impl Rgb {
 fn parse(raw: &str) -> Option<Rgb> {
     let raw = raw.trim();
     if let Some(hex) = raw.strip_prefix('#') {
+        // A server's text, cut by bytes below: a cut inside a character would panic.
+        if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
         return match hex.len() {
             // `#abc` is shorthand for `#aabbcc`.
             3 => {
@@ -326,16 +330,11 @@ fn parse(raw: &str) -> Option<Rgb> {
             }
             // `#rrggbbaa` is CalDAV's `calendar-color` as Apple defines it (iCloud sends it); a
             // calendar is drawn opaque, so the alpha only has to be valid hex.
-            6 | 8 => {
-                if hex.len() == 8 {
-                    u8::from_str_radix(&hex[6..8], 16).ok()?;
-                }
-                Some(Rgb {
-                    r: u8::from_str_radix(&hex[0..2], 16).ok()?,
-                    g: u8::from_str_radix(&hex[2..4], 16).ok()?,
-                    b: u8::from_str_radix(&hex[4..6], 16).ok()?,
-                })
-            }
+            6 | 8 => Some(Rgb {
+                r: u8::from_str_radix(&hex[0..2], 16).ok()?,
+                g: u8::from_str_radix(&hex[2..4], 16).ok()?,
+                b: u8::from_str_radix(&hex[4..6], 16).ok()?,
+            }),
             _ => None,
         };
     }
