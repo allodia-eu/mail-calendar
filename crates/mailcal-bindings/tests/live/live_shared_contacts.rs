@@ -51,11 +51,13 @@ fn person(app: &MailcalApp, email: &str) -> Option<String> {
 
 /// Chooses dave's store and the group's for `parent`, reads their books, writes a card into the
 /// group's and deletes it again, then switches alice's contacts off and the stores with them.
-/// `holds` is what each store is offered as holding over this protocol.
+/// `holds` is what each store is offered as holding over `protocol`, which also names the card:
+/// the tests here run at once as alice, and each waits for its own.
 fn the_shared_address_books_are_listed_chosen_written_and_dropped(
     app: &Arc<MailcalApp>,
     store: &RecordingStore,
     parent: &str,
+    protocol: &str,
     holds: SharedStoreHolds,
 ) {
     let stores = offered(app, parent);
@@ -129,7 +131,7 @@ fn the_shared_address_books_are_listed_chosen_written_and_dropped(
     eventually("the group's card to sync", || person(app, SUPPORT_CARD));
 
     // A card written into the group's book lands there, and is deleted from there.
-    let email = format!("shared-book-{}@test.local", std::process::id());
+    let email = format!("shared-book-{protocol}-{}@test.local", std::process::id());
     app.dispatch(Intent::CreateContact {
         account: Some(group.account.clone()),
         address_book: Some(group.books[0].id.clone()),
@@ -200,6 +202,7 @@ fn a_jmap_account_opens_the_address_books_shared_with_it() {
         &app,
         &store,
         &parent,
+        "jmap",
         SharedStoreHolds::MailCalendarAndContacts,
     );
 }
@@ -222,6 +225,7 @@ fn a_carddav_account_opens_the_address_books_shared_with_it() {
         &app,
         &store,
         &parent,
+        "carddav",
         SharedStoreHolds::CalendarAndContacts,
     );
 }
