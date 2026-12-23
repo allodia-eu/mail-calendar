@@ -88,7 +88,7 @@ impl<P: Provider> App<P> {
             {
                 Ok(_) => {
                     self.clear_mail_reauth_required(account);
-                    WriteEnd::Lands
+                    WriteEnd::Made
                 }
                 Err(err) => self.end_of_failure(account, "spam report", &err),
             };

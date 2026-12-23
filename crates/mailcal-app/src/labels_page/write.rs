@@ -258,7 +258,7 @@ enum Failure {
 fn failure_class(err: &ApiError, kind: LabelChangeKind) -> Failure {
     match (WriteEnd::of(err), err) {
         (_, ApiError::Sync(SyncError::Unrecorded(_))) => Failure::Unrecorded,
-        (WriteEnd::Lands, _) => Failure::Parked,
+        (WriteEnd::Made | WriteEnd::Waits, _) => Failure::Parked,
         (WriteEnd::Unconfirmed, _) => Failure::Unknown,
         (WriteEnd::Refused, err) if err.is_conflict() => Failure::Conflict(match kind {
             LabelChangeKind::Create | LabelChangeKind::Rename => LabelsResult::NameTaken,

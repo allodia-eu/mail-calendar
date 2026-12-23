@@ -15,8 +15,10 @@ use crate::{App, helpers::generated_idempotency, reference::MessageRef};
 /// What became of a change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WriteEnd {
-    /// The server made it, or it waits in the outbox and a drain pass sends it.
-    Lands,
+    /// The server made it.
+    Made,
+    /// It waits in the outbox, and a drain pass sends it.
+    Waits,
     /// It may have been made, and it is not repeated. The next sync shows what the server holds.
     Unconfirmed,
     /// It was not made, and nothing is left waiting.
@@ -35,7 +37,7 @@ impl WriteEnd {
             ApiError::Sync(SyncError::Provider(provider)) if provider.is_retryable()
         );
         if parked || err.is_queued() {
-            Self::Lands
+            Self::Waits
         } else {
             Self::Refused
         }
@@ -46,7 +48,8 @@ impl WriteEnd {
         match (self, other) {
             (Self::Refused, _) | (_, Self::Refused) => Self::Refused,
             (Self::Unconfirmed, _) | (_, Self::Unconfirmed) => Self::Unconfirmed,
-            (Self::Lands, Self::Lands) => Self::Lands,
+            (Self::Waits, _) | (_, Self::Waits) => Self::Waits,
+            (Self::Made, Self::Made) => Self::Made,
         }
     }
 }
@@ -81,7 +84,7 @@ impl<P: Provider> App<P> {
     /// Lets the row a removal hid follow what became of the write. The caller rebuilds.
     pub(super) fn settle_removal(&self, account: &AccountId, key: &ProviderKey, end: WriteEnd) {
         match end {
-            WriteEnd::Lands => {}
+            WriteEnd::Made | WriteEnd::Waits => {}
             WriteEnd::Unconfirmed => self.doubt_row(account, key),
             WriteEnd::Refused => {
                 log::warn!(
@@ -168,10 +171,10 @@ impl<P: Provider> App<P> {
         // Clone the account handle, then send with the read guard released: the IMAP
         // round-trip must not hold the lock.
         let Some(acct) = self.account_handle(account).await else {
-            return WriteEnd::Lands;
+            return WriteEnd::Waits;
         };
         let Some(provider) = acct.providers.first() else {
-            return WriteEnd::Lands;
+            return WriteEnd::Waits;
         };
         match self
             .engine
@@ -182,9 +185,9 @@ impl<P: Provider> App<P> {
                 // The write went through, so the grant carries the mail-write scope; clear any
                 // standing "reconnect to manage mail" prompt for this account.
                 self.clear_mail_reauth_required(account);
-                WriteEnd::Lands
+                WriteEnd::Made
             }
-            Ok(MailEditSent::Queued { .. }) => WriteEnd::Lands,
+            Ok(MailEditSent::Queued { .. }) => WriteEnd::Waits,
             Err(err) => self.end_of_failure(account, "message change", &err),
         }
     }
@@ -200,7 +203,9 @@ impl<P: Provider> App<P> {
     ) -> WriteEnd {
         let end = WriteEnd::of(err);
         match end {
-            WriteEnd::Lands => log::info!("mail: a {what} waits until the server answers: {err}"),
+            WriteEnd::Made | WriteEnd::Waits => {
+                log::info!("mail: a {what} waits until the server answers: {err}");
+            }
             WriteEnd::Unconfirmed => log::warn!(
                 "mail: a {what} may have been made, but the server did not confirm it; it is not \
                  repeated, and the next sync shows what the server holds: {err}"

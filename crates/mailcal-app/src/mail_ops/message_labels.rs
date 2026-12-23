@@ -65,7 +65,7 @@ impl<P: Provider> App<P> {
         let Some((add, remove)) = self.applicable(&message.account, add, remove).await else {
             return WriteEnd::Refused;
         };
-        let mut end = WriteEnd::Lands;
+        let mut end = WriteEnd::Made;
         for edit in MailEdit::set_labels(&message.key, &add, &remove) {
             end = end.and(self.apply_edit(&message.account, edit, refresh).await);
         }

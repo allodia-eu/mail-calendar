@@ -30,7 +30,7 @@ async fn a_change_never_confirmed_says_so_and_the_pane_shows_what_the_server_has
     let app = tree_app(provider);
     app.dispatch(Intent::RefreshMail).await;
 
-    // The answer to the rename is lost, and the server made it.
+    // The answer is lost, and another device's rename shows that the list was read again.
     unanswered.store(true, Ordering::SeqCst);
     tree.lock()
         .unwrap()

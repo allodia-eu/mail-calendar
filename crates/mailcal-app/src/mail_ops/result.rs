@@ -38,8 +38,10 @@ const COALESCE_WINDOW: Duration = Duration::from_secs(2);
 /// What an action that was not refused came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionOutcome {
-    /// Done, or recorded and made as soon as the server answers.
+    /// Done.
     Done,
+    /// Recorded, and made as soon as the server answers. Asking again would make it twice.
+    Queued,
     /// The server may have done it and did not say so. It is not repeated: a caller that asks
     /// again could undo what changed since. The next sync shows what the server holds.
     Unconfirmed,
@@ -49,7 +51,8 @@ impl WriteEnd {
     /// The end of a write as an action reports it.
     pub(super) fn reported(self) -> Result<ActionOutcome, MailActionError> {
         match self {
-            Self::Lands => Ok(ActionOutcome::Done),
+            Self::Made => Ok(ActionOutcome::Done),
+            Self::Waits => Ok(ActionOutcome::Queued),
             Self::Unconfirmed => Ok(ActionOutcome::Unconfirmed),
             Self::Refused => Err(MailActionError::Rejected),
         }

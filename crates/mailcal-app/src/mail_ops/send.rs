@@ -214,7 +214,7 @@ impl<P: Provider> App<P> {
                     );
                     SendOutcome::Unconfirmed
                 }
-                WriteEnd::Lands => {
+                WriteEnd::Made | WriteEnd::Waits => {
                     log::warn!(
                         "send[a{acct}]: not sent yet; it was queued to go out later, but is not \
                          in the Outbox now: {err}"

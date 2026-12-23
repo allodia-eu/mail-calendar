@@ -203,7 +203,7 @@ impl<P: Provider> App<P> {
         match WriteEnd::of(&err) {
             // The copy goes when the network is back. Nothing to tell the composer, which has
             // closed.
-            WriteEnd::Lands => {
+            WriteEnd::Made | WriteEnd::Waits => {
                 log::info!("drafts: removing the stored draft waits for the server: {err}");
             }
             WriteEnd::Unconfirmed => {

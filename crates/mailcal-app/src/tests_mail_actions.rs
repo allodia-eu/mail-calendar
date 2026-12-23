@@ -287,7 +287,7 @@ async fn a_throttled_mark_read_is_queued_not_rejected() {
     unreachable.store(true, Ordering::SeqCst);
     assert_eq!(
         app.act_mark_read(&msg("acct-1", "m1"), true).await,
-        Ok(ActionOutcome::Done)
+        Ok(ActionOutcome::Queued)
     );
     assert_eq!(
         shown(&app.mailbox_list()),

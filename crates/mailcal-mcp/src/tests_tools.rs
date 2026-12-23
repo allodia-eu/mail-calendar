@@ -192,23 +192,32 @@ async fn a_silent_no_op_becomes_something_the_model_can_report() {
 }
 
 #[tokio::test]
-async fn a_change_the_server_never_confirmed_is_not_reported_as_done_or_as_failed() {
-    let backend = Arc::new(FakeBackend {
-        write_outcome: ActionOutcome::Unconfirmed,
-        ..FakeBackend::default()
-    });
-    let ctx = ctx_with(backend, exposing_work());
-
-    let result = call(
-        &ctx,
-        "move_to_trash",
-        json!({"account": "work", "key": "m1"}),
-    )
-    .await
-    .expect("it may have been made, so it is no failure to try again");
-    let outcome = result["outcome"].as_str().unwrap();
-    assert!(outcome.starts_with("not confirmed"), "{outcome}");
-    assert!(outcome.contains("do not repeat it"), "{outcome}");
+async fn a_change_that_waits_or_was_never_confirmed_is_not_to_be_repeated() {
+    for (end, says) in [
+        (
+            ActionOutcome::Queued,
+            "queued (labels changed): the app makes this change as soon as the mail server \
+             answers; do not repeat it",
+        ),
+        (
+            ActionOutcome::Unconfirmed,
+            "not confirmed (labels changed): the mail server did not say whether it made this \
+             change; do not repeat it, and read the message again later to see",
+        ),
+    ] {
+        let backend = Arc::new(FakeBackend {
+            write_outcome: end,
+            ..FakeBackend::default()
+        });
+        let result = call(
+            &ctx_with(backend, exposing_work()),
+            "set_labels",
+            json!({"account": "work", "key": "m1", "add": ["keyword:x"], "remove": []}),
+        )
+        .await
+        .expect("it is made later or may have been made, so it is no failure to try again");
+        assert_eq!(result["outcome"], says);
+    }
 }
 
 #[tokio::test]

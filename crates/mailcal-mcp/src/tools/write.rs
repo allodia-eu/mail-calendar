@@ -244,24 +244,25 @@ fn join(addresses: &[String]) -> String {
         .join(", ")
 }
 
-/// The result of a change to a message: what was done, or that the server never confirmed it.
+/// The result of a change to a message: what was done, or that it waits or was never confirmed.
 fn acted(
     account: &str,
     key: String,
     end: ActionOutcome,
     outcome: &str,
 ) -> Result<Value, ToolFailure> {
-    match end {
-        ActionOutcome::Done => done(account, Some(key), outcome),
-        ActionOutcome::Unconfirmed => done(
-            account,
-            Some(key),
-            &format!(
-                "not confirmed: the mail server did not say whether it was {outcome}; do not \
-                 repeat it, and read the message again later to see"
-            ),
+    let outcome = match end {
+        ActionOutcome::Done => outcome.to_owned(),
+        ActionOutcome::Queued => format!(
+            "queued ({outcome}): the app makes this change as soon as the mail server answers; do \
+             not repeat it"
         ),
-    }
+        ActionOutcome::Unconfirmed => format!(
+            "not confirmed ({outcome}): the mail server did not say whether it made this change; \
+             do not repeat it, and read the message again later to see"
+        ),
+    };
+    done(account, Some(key), &outcome)
 }
 
 /// The successful result every action returns.

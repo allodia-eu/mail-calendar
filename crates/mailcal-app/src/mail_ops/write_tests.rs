@@ -156,6 +156,39 @@ async fn a_waiting_move_the_server_refuses_puts_the_message_back() {
     assert_eq!(listed(&app), 2, "it is still in the Inbox");
 }
 
+/// The newer change takes the older one out of the queue, so refused, it leaves neither made.
+#[tokio::test]
+async fn a_change_refused_after_it_replaced_a_waiting_move_puts_the_message_back() {
+    for drained in [false, true] {
+        let (app, server) = mailbox(FakeProvider::with_trash(mail())).await;
+        on(&server.down);
+        app.dispatch(Intent::Archive {
+            message: msg(ACCOUNT, "m1"),
+        })
+        .await;
+        if !drained {
+            off(&server.down);
+            on(&server.refusing);
+        }
+        app.dispatch(Intent::Delete {
+            message: msg(ACCOUNT, "m1"),
+        })
+        .await;
+        if drained {
+            assert_eq!(listed(&app), 1, "both wait");
+            off(&server.down);
+            on(&server.refusing);
+            app.flush_outboxes().await;
+        }
+        assert_eq!(listed(&app), 2, "still in the Inbox, drained: {drained}");
+
+        off(&server.refusing);
+        app.flush_outboxes().await;
+        assert!(server.edits.lock().unwrap().is_empty(), "neither is made");
+        assert_eq!(listed(&app), 2);
+    }
+}
+
 #[tokio::test]
 async fn a_waiting_report_the_server_refuses_puts_the_message_back() {
     let (app, server) = mailbox(FakeProvider::with(mail()).with_junk_folder()).await;

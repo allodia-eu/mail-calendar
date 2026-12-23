@@ -203,7 +203,7 @@ impl<P: Provider> App<P> {
         err: &ApiError,
     ) -> Option<FolderProblem> {
         match WriteEnd::of(err) {
-            WriteEnd::Lands => {
+            WriteEnd::Made | WriteEnd::Waits => {
                 log::info!("folders: a folder change is queued until the server answers");
                 None
             }
