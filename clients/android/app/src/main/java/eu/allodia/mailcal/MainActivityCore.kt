@@ -162,6 +162,8 @@ private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, dev
         openCore(configs, dataSubdir, devMode, deviceZone)
     }
     activity.mainHandler.post {
+        // Ended while the core opened: the next activity takes the core.
+        if (activity.isDestroyed) return@post
         activity.app = connected
         // This activity's search is closed, and the one before it may have left one running.
         connected.dispatch(Intent.Search(null))
@@ -195,6 +197,7 @@ private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, dev
         activity.observeNetworkReachability()
         activity.refreshAccountsSnapshot()
         activity.pullNotices()
+        activity.pullHeld(connected)
         // Render the primed cached snapshot right away, so the last-synced mail shows
         // instantly, even offline, when the RefreshMail below short-circuits (its rebuild
         // signal is what the list otherwise waits for, and the boot prime's own signal
@@ -360,7 +363,7 @@ internal fun MainActivity.threadHead(thread: ThreadRow, head: ThreadMessage?): O
 // (ReportNetworkReachable): offline stops it attempting syncs (and raises the banner), online
 // triggers a catch-up refresh that also re-dials any dropped provider connections. The callback
 // fires with the current state on registration, so the core learns the initial state too; it's
-// retained on the activity so it isn't garbage-collected.
+// kept on the activity for [stopObservingNetwork].
 internal fun MainActivity.observeNetworkReachability() {
     val activity = this
     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
@@ -391,4 +394,11 @@ internal fun MainActivity.observeNetworkReachability() {
     val online = cm.getNetworkCapabilities(cm.activeNetwork)
         ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     activity.app?.dispatch(Intent.ReportNetworkReachable(online))
+}
+
+// The system holds the callback, and with it the activity, until it is unregistered.
+internal fun MainActivity.stopObservingNetwork() {
+    val callback = networkCallback ?: return
+    networkCallback = null
+    getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
 }

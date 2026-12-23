@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent as AndroidIntent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -187,7 +188,7 @@ class MainActivity : AppCompatActivity() {
     // The core's notices, pulled on a NOTICES surface change and once at launch
     // (MainActivityNotices.kt).
     internal val notices = NoticesState()
-    internal var networkCallback: Any? = null
+    internal var networkCallback: ConnectivityManager.NetworkCallback? = null
     // `showingSettings` swaps the unified Settings screen in over the mailbox, like the reading
     // view.
     internal var showingSettings by mutableStateOf(false)
@@ -467,6 +468,7 @@ class MainActivity : AppCompatActivity() {
             "activity destroyed (finishing=$isFinishing, changing_config=$isChangingConfigurations)",
         )
         closeAllodiaPurchases()
+        stopObservingNetwork()
         MailcalApplication.interactiveCore.signals.leave(observer)
         super.onDestroy()
     }
