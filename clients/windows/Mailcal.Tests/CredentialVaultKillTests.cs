@@ -25,12 +25,12 @@ public sealed class CredentialVaultKillTests
         ["one slot"] = stored => Writing(stored).Save(Id, Config("v1")),
         ["two slots"] = stored => Saved(stored, Config("v0", 3000), Config("v1")),
         ["two large slots"] = stored => Saved(stored, Config("v0", 7000), Config("v1", 5000)),
-        ["old"] = stored => new TodaysStore(stored).Save(Id, Config("v1")),
-        ["large old"] = stored => new TodaysStore(stored).Save(Id, Config("v1", 5000)),
+        ["old"] = stored => new SlotlessStore(stored).Save(Id, Config("v1")),
+        ["large old"] = stored => new SlotlessStore(stored).Save(Id, Config("v1", 5000)),
         ["old over slots"] = stored =>
         {
             Saved(stored, Config("v-1", 5000), Config("v0", 3000));
-            new TodaysStore(stored).Save(Id, Config("v1", 5000));
+            new SlotlessStore(stored).Save(Id, Config("v1", 5000));
         },
         ["copied"] = stored => Copied(stored, Config("v1", 5000)),
         ["erased, not cleaned up"] = stored =>
@@ -185,9 +185,9 @@ public sealed class CredentialVaultKillTests
 
     // At every kill the older store reads the value the newer one reads, or nothing: never a token
     // that has been replaced.
-    private static void AssertTodaysReleaseReadsNoEarlierToken(FakeCredentialManager left)
+    private static void AssertNoSlotsReadsNoEarlierToken(FakeCredentialManager left)
     {
-        if (new TodaysStore(left).Read(Id) is { } read)
+        if (new SlotlessStore(left).Read(Id) is { } read)
         {
             Assert.Equal(Value(left), read);
         }
@@ -203,7 +203,7 @@ public sealed class CredentialVaultKillTests
         {
             var read = Value(left);
             Assert.True(read == old || read == after, $"a third value: {read?[..Math.Min(read.Length, 20)]}");
-            AssertTodaysReleaseReadsNoEarlierToken(left);
+            AssertNoSlotsReadsNoEarlierToken(left);
             GoesOn(left, read);
         }, left =>
         {
@@ -333,7 +333,7 @@ public sealed class CredentialVaultKillTests
     // An account whose migration was killed after its copy was committed.
     private static void Copied(FakeCredentialManager stored, string config)
     {
-        new TodaysStore(stored).Save(Id, config);
+        new SlotlessStore(stored).Save(Id, config);
         stored.CannotDelete = target => target == $"{Prefix}account:{Id}";
         Writing(stored).Configs();
         stored.CannotDelete = _ => false;

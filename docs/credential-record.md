@@ -124,15 +124,15 @@ can need several. [`CredWriteW`](https://learn.microsoft.com/en-us/windows/win32
 replaces one and promises nothing about being interrupted. Each value is therefore kept in two slots, `a` and `b`. A
 write fills the slot that is not current, and becomes the value when its last chunk lands.
 
-In the names below, `<prefix>` is today's: the application id and `:`, then the dev namespace and `:` in a harness
+In the names below, `<prefix>` is the application id and `:`, then the dev namespace and `:` in a harness
 run.
 
 | Credential | Target name |
 |---|---|
 | Chunk `n` of an account's slot | `<prefix>record:<a or b>:<n>:<id>` |
 | Chunk `n` of the index's slot | `<prefix>record-index:<a or b>:<n>` |
-| Old entry of an account (today's) | `<prefix>account:<id>`, then `<prefix>account:<id>:1`, `:2`, … |
-| Old index (today's) | `<prefix>account-index`, then `:1`, `:2`, … |
+| Old entry of an account | `<prefix>account:<id>`, then `<prefix>account:<id>:1`, `:2`, … |
+| Old index | `<prefix>account-index`, then `:1`, `:2`, … |
 
 `n` is decimal. The id comes last because it can itself end in `:` and digits (a JMAP id may carry a port). Type,
 persistence and user label stay as they are. Target names, and so ids, are compared without case.
@@ -218,8 +218,9 @@ An **old entry** exists when its chunk 0 does. These rules are about accounts; t
 
 ### Migrating an account
 
-A new value is never written while an old entry holds an earlier one: today's release would present the token that
-value replaced. So the old entry is **first copied as it is**, then deleted, and only then does anything change.
+A new value is never written while an old entry holds an earlier one: a release without slots would present the
+token that value replaced. So the old entry is **first copied as it is**, then deleted, and only then does anything
+change.
 
 1. Unless the current slot is already its copy, write the old entry's value to the slots, with its SHA-256 as
    `superseded`.
@@ -278,13 +279,13 @@ An old entry has no second copy, so a write overwrites it. What can be kept whol
 A kill between two calls of an add leaves nothing stored; one while a value is replaced can damage that account or
 leave a token that is refused: old and new chunks can still be a document, one with a token made of both.
 
-**An add that never finished.** Today's release writes chunk 0 first and the index last, so an add of its own that was
-killed or refused can leave a shortened entry. An old entry is taken for one, and is not listed, when **all** of this
-holds: no slot has its id; at least one index is stored, and both can be read or are absent; neither names it; each
-chunk that is there is full; and the core cannot read what they hold. It is not deleted, and a sign-in to that account
-replaces it. This cannot hide an account that a launch has opened:
+**An add that never finished.** A release without slots writes chunk 0 first and the index last, so an add of its
+own that was killed or refused can leave a shortened entry. An old entry is taken for one, and is not listed, when
+**all** of this holds: no slot has its id; at least one index is stored, and both can be read or are absent; neither
+names it; each chunk that is there is full; and the core cannot read what they hold. It is not deleted, and a
+sign-in to that account replaces it. This cannot hide an account that a launch has opened:
 
-- Today's release opens only what its index names, and clears the mail of every other account itself.
+- A release without slots opens only what its index names, and clears the mail of every other account itself.
 - The reading and writing releases list an account without a line in the index, and write that line at the next
   launch, and before they overwrite its entry.
 - With no index, or one that cannot be read, nothing says that the entry was an add, so it is listed as damaged.
@@ -296,16 +297,16 @@ replaces it. This cannot hide an account that a launch has opened:
   to `:63` is a chunk, unless the old index names it as an id. A chunk without its chunk 0 is deleted if its id has
   a slot, but not while the old index is stored and cannot be read: the name could then be an id.
 - The index sorts them: ids in the new index first, then those only the old index names, then the rest by ordinal
-  comparison. An indexed id with nothing stored is skipped, as today.
+  comparison. An indexed id with nothing stored is skipped.
 - The new index is read and written by the slot rules alone. Its `superseded` is always zeros, and writing it never
   touches the old one.
-- **The old index names every account that has an old entry**, so that today's release finds them. It is deleted,
-  chunk 0 first, only when the new index is stored and no old entry is left.
-- A missing, damaged or short index costs the order and no account. It is written again, from the listing, **at every
-  launch** and at each change to the set of accounts, and not written when it is right already. Today's release finds
-  an account nowhere else, and clears the mail of the ones it does not find. At a launch, an index that Credential
-  Manager would not give to the listing is left alone, since it may be whole and the listing lacks its order. A
-  listing that fails is an error, never "no accounts".
+- **The old index names every account that has an old entry**, so that a release without slots finds them. It is
+  deleted, chunk 0 first, only when the new index is stored and no old entry is left.
+- A missing, damaged or short index costs the order and no account. It is written again, from the listing, **at
+  every launch** and at each change to the set of accounts, and not written when it is right already. A release
+  without slots finds an account nowhere else, and clears the mail of the ones it does not find. At a launch, an
+  index that Credential Manager would not give to the listing is left alone, since it may be whole and the listing
+  lacks its order. A listing that fails is an error, never "no accounts".
 - Adding writes the record, then the index. Removing erases the record, then writes the index. A refused index write,
   or a listing that fails at that point, is logged and the operation succeeds: the account is stored, or gone. A new
   index that was refused keeps the old one from being deleted, not from being written.
@@ -347,9 +348,10 @@ No core is opened after a throw: rule 4 of [`boot-sequence.md`](boot-sequence.md
 | Erase, `O` is the value | during any delete of the slots | whole old: `O` matches no `superseded`, or matches the copy of itself |
 | | after `O0`, or after `O1` | nothing stored |
 
-Migrating `O` to `a` and then storing a new value in `b`. No state gives today's release a token that was replaced:
+Migrating `O` to `a` and then storing a new value in `b`. No state gives a release without slots a token that was
+replaced:
 
-| Killed | Read gives | Today's release would read |
+| Killed | Read gives | A release without slots would read |
 |---|---|---|
 | before the last chunk of `a` has landed | `O`: whole old | `O`: whole old |
 | after it, before `O0` is deleted | `a`, a copy of `O`: whole old | `O`: whole old |
@@ -363,9 +365,10 @@ the new one sorts first.
 
 ## 4. Reading before writing
 
-Two releases, in this order; the second ships only once the first is the released version.
+Two releases, in this order; the second ships only once the first is the released version. A release **without
+slots** is 0.24.0 or any before it.
 
-| | Today's release | The **reading** release | The **writing** release |
+| | A release without slots | The **reading** release | The **writing** release |
 |---|---|---|---|
 | Reads | old entries | old entries and slots, by section 3 | the same |
 | Lists accounts | from the old index | by enumeration, both indexes for the order | the same |
@@ -378,7 +381,7 @@ Two releases, in this order; the second ships only once the first is the release
 
 **What each release cures.** The reading release cures the loss of accounts through the index, because it no longer
 needs the index to find them, and repairs it for a person who goes back. It still writes old entries in place, so a
-kill while one is replaced can damage that one account or leave it a refused token, as today; a refused write puts it
+kill while one is replaced can damage that one account or leave it a refused token; a refused write puts it
 back. **Only the writing release makes a write of an account safe against a kill**, and only for accounts in slots.
 
 The reading release contains the whole slot writer, because a value in a slot is never written back to the old
@@ -389,7 +392,7 @@ to migrate does not hold up the launch.
 **The old format's reader and the migration stay.** Both channels update from any version straight to the newest, so
 there is no release after which every installation is known to have migrated.
 
-### The core's part, from the reading release on
+### The core's part
 
 **One lock per account id around "serialise, then persist".** An account serialised under the registry's lock and
 stored after it was released can be overtaken: a token rotation stores its token in between, and the older document
@@ -558,11 +561,11 @@ the grant when it opens
 
 None of the above reaches another process, an erase that is made again included: a process that still has the account
 can store it once more. `persist` carries no expected token, so a process that kept an older one
-stores it over a newer one, and to the store that looks like a new sign-in. What keeps it from happening today:
+stores it over a newer one, and to the store that looks like a new sign-in. What keeps it from happening:
 
 | | A second process over the same store | What protects the record then |
 |---|---|---|
-| **Windows** | The same package: no, a second launch is handed to the first (`Program.cs`). The Store package beside the direct one: yes | The lock of section 3 keeps each value whole, except beside today's release, which takes no lock. Nothing prevents a stale token |
+| **Windows** | The same package: no, a second launch is handed to the first (`Program.cs`). The Store package beside the direct one: yes | The lock of section 3 keeps each value whole, except beside a release without slots, which takes no lock. Nothing prevents a stale token |
 | **macOS** | Launch Services activates the running app, but `open -n` or a second copy starts another | Each Keychain item is replaced whole. Nothing prevents a stale token |
 | **Linux** | The application is unique on the session bus, so a second launch is handed to the first; without a session bus it is not | As its keyring does (section 5). Nothing prevents a stale token |
 | **iOS, iPadOS, Android** | No: the app and its background pass are one process, and the share extension opens no core | Not needed |
@@ -589,18 +592,18 @@ Each row assumes that the later release renewed the sign-in first.
 |---|---|---|
 | writing | reading | Reads the slot, presents the current token, and writes the next one to the slot. An account it adds gets an old entry and a place in both indexes |
 | later, with refresh in the shared crate | writing or reading | Reads `refresh_token` and `host_data` of the same record; the rest may go out of date (section 1) |
-| reading | today's | Reads every account that has an old entry, through the old index, those just added included, and those an earlier loss of the index hid |
-| writing | today's | Sees no migrated account, since their old entries are gone, and so presents no replaced token. The accounts return at the next update. ⚠️ If it does see one, because it was added there or did not migrate, its next launch clears the local mail of the others, unsent messages included: it takes them for removed accounts |
-| writing, then today's, where an account is **added again** | reading or writing | The new old entry is no copy of what the slot holds, so it is the value and is migrated. If it is identical to the entry the slot was copied from, both hold the same value |
-| the same, and the account is then **removed** there | reading or writing | **The account returns, with its earlier sign-in, and has to be removed again.** Today's release deletes only what it knows, and what is left looks the same as an account it never touched. Guessing the other way would lose accounts |
+| reading | without slots | Reads every account that has an old entry, through the old index, those just added included, and those an earlier loss of the index hid |
+| writing | without slots | Sees no migrated account, since their old entries are gone, and so presents no replaced token. With no account at all it opens account setup and clears no mail. The accounts return at the next update. ⚠️ If it does see one, because it was added there or did not migrate, its next launch clears the local mail of the others, unsent messages included: it takes them for removed accounts |
+| writing, then without slots, where an account is **added again** | reading or writing | The new old entry is no copy of what the slot holds, so it is the value and is migrated. If it is identical to the entry the slot was copied from, both hold the same value |
+| the same, and the account is then **removed** there | reading or writing | **The account returns, with its earlier sign-in, and has to be removed again.** The release without slots deletes only what it knows, and what is left looks the same as an account it never touched. Guessing the other way would lose accounts |
 
 Two packages on one machine update separately, so the release order above holds for each of them and not between
 them. What follows:
 
 - Between any two of the reading, writing and later releases, the lock and the rules above keep every record whole.
-- **Today's release beside a later one is not supported while both run.** It takes no lock, so it can rewrite an old
-  entry between steps 2 and 3 of a migration, and nothing a later release does can prevent that. Started after the
-  migration, it is the "today's" row above.
+- **A release without slots beside a later one is not supported while both run.** It takes no lock, so it can
+  rewrite an old entry between steps 2 and 3 of a migration, and nothing a later release does can prevent that.
+  Started after the migration, it is the "without slots" row above.
 - **Two running packages are two presenters of one grant**, whatever their releases, because each keeps its token in
   memory and the refresh guard does not exist before the shared crate. The record cannot change that.
   [`windows-channels.md`](windows-channels.md) tells people to keep one package.
@@ -639,20 +642,20 @@ store in memory can stop at, tear, or refuse any call.
    listed, a new one can be stored under its id, and the next listing that can delete finishes the erase.
 4. **Chunk 0 of the old entry cannot be deleted**: no other chunk is deleted, the account reads whole, a write goes
    to the old entry and is read back, and a later launch migrates it. An erase then fails with the value whole.
-5. **Kill during migration, then today's reading code** (copied into the test): at every call it reads the old value
-   or nothing, never an earlier token than the one stored.
+5. **Kill during migration, then the reading code of the release without slots** (copied into the test): at every
+   call it reads the old value or nothing, never an earlier token than the one stored.
 6. **Index** torn, missing, not JSON, or one id short: every account is listed, and the next add keeps them all;
-   also for the old index, which a launch of either release repairs, so that today's code lists every account again. A
-   failed listing is an error and writes no index. An add that today's release did not finish is no account, and an
-   entry that is named, whole, or has no index to ask is one.
+   also for the old index, which a launch of either release repairs, so that the code without slots lists every
+   account again. A failed listing is an error and writes no index. An add that the release without slots did not
+   finish is no account, and an entry that is named, whole, or has no index to ask is one.
 7. **The old index's life**: with one password account whose old entry stays, adding another account keeps the old
-   index, and today's code still lists the first. It goes with the last old entry.
+   index, and the code without slots still lists the first. It goes with the last old entry.
 8. **Two processes, or threads, on one slot**: the operations run one after the other, both accounts added are
    listed, and an abandoned mutex is taken over.
 9. **Slot choice**: the higher sequence wins; a valid slot wins over a torn one with a higher sequence; both torn is
    damaged; `a0` alone is nothing at sequence 1 and damaged above it; equal sequences are one value or damaged; a
    damaged value can be written and erased.
-10. **Going back**: every row of section 4's table, the removal in today's release and the identical password
+10. **Going back**: every row of section 4's table, the removal in the release without slots and the identical password
     document included. A record with every member of section 1 opens in both releases.
 11. **Newer** (`v` of 2, and `CRS2`), **unreadable and damaged**: nothing is presented, each is handed on as an
     empty document, and its bytes are kept. As the only account, each does what the table in section 3 says, an old
@@ -667,23 +670,23 @@ store in memory can stop at, tear, or refuse any call.
     a removal or disconnect stores nothing; one of an old sign-in after a new one leaves the new one stored. Two
     link changes over the same accounts in opposite order both finish. A replacement that does not connect leaves
     the earlier sign-in stored, with a rotation that arrived meanwhile. The second step of each race starts to wait
-    for the first before that one is let go, so no case passes by timing.
-    The same between two cores of one data directory, and for a core opened from a document read before another
-    core stored or erased the account and was dropped.
-    A store that refuses a number of times: the token is stored without another change, the newest one is, and not
-    after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
-    As the app closes, what is unsaved is offered once, nothing is asked while all is stored, and a store that does not
-    answer holds up neither that nor the end of a core, a write under way or waiting for its turn included. What a person
-    declined is offered once more after five minutes, then only with the next change and as the app closes, and one
-    declined account at a time (`what_a_person_declined_twice_is_offered_with_the_next_write_and_by_no_timer`,
+    for the first before that one is let go, so no case passes by timing. The same between two cores of one data
+    directory, and for a core opened from a document read before another core stored or erased the account and was
+    dropped. A store that refuses a number of times: the token is stored without another change, the newest one is,
+    and not after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait
+    itself. As the app closes, what is unsaved is offered once, nothing is asked while all is stored, and a store
+    that does not answer holds up neither that nor the end of a core, a write under way or waiting for its turn
+    included. What a person declined is offered once more after five minutes, then only with the next change and as
+    the app closes, and one declined account at a time
+    (`what_a_person_declined_twice_is_offered_with_the_next_write_and_by_no_timer`,
     `a_person_is_asked_about_one_declined_account_at_a_time`). A refused erase is made again, unless the account was
     added again (`an_erase_the_store_refused_is_made_again`,
-    `an_account_added_again_is_not_erased_for_the_one_before`).
-    Once the host has removed everything it stores, neither a core still open nor a refused token brings an account
-    back. A new sign-in the store refuses leaves an entry the launch could not read.
-    A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed
-    in twice stays the one that is used. A config tried again after its token was renewed presents the newer one, for
-    an account being added and one being replaced. Every test fails on a log line written under a lock.
+    `an_account_added_again_is_not_erased_for_the_one_before`). Once the host has removed everything it stores,
+    neither a core still open nor a refused token brings an account back. A new sign-in the store refuses leaves an
+    entry the launch could not read. A Zoom account whose disconnect was refused keeps its token to be stored. A
+    document of another process handed in twice stays the one that is used. A config tried again after its token was
+    renewed presents the newer one, for an account being added and one being replaced. Every test fails on a log
+    line written under a lock.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.

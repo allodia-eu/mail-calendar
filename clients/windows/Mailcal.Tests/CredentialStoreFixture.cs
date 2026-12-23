@@ -193,7 +193,7 @@ internal static class Credentials
 
 /// <summary>The store of the release that knows no slots, kept as it shipped: it is what somebody who
 /// goes back runs, and what runs beside an updated package.</summary>
-internal sealed class TodaysStore(ICredentialManager manager)
+internal sealed class SlotlessStore(ICredentialManager manager)
 {
     private const string IndexTarget = Credentials.Prefix + "account-index";
 

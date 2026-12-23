@@ -19,7 +19,7 @@ public sealed class CredentialVaultTests
 
     private readonly FakeCredentialManager _stored = new();
 
-    private TodaysStore Today => new(_stored);
+    private SlotlessStore Slotless => new(_stored);
 
     private CredentialVault Reading => Vault(_stored, CredentialRelease.Reading);
 
@@ -29,9 +29,9 @@ public sealed class CredentialVaultTests
 
     private void ThreeOldAccounts()
     {
-        Today.Save(A, Three[0]);
-        Today.Save(B, Three[1]);
-        Today.Save(C, Three[2]);
+        Slotless.Save(A, Three[0]);
+        Slotless.Save(B, Three[1]);
+        Slotless.Save(C, Three[2]);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class CredentialVaultTests
         Reading.Save("new", Config("new"));
         Assert.Equal(Three.Append(Config("new")).Order(), Reading.Configs().Order());
         _stored.CannotRead = _ => false;
-        Assert.Equal(Three.Append(Config("new")).Order(), Today.Configs().Order());
+        Assert.Equal(Three.Append(Config("new")).Order(), Slotless.Configs().Order());
     }
 
     [Theory]
@@ -130,10 +130,10 @@ public sealed class CredentialVaultTests
     public void TheOldIndexLivesAsLongAsTheLastOldEntry()
     {
         // The core cannot read it, so it is never copied.
-        Today.Save(A, Unreadable);
+        Slotless.Save(A, Unreadable);
         Writing.Save(B, Config("b"));
         Assert.Equal(["", Config("b")], Writing.Configs());
-        Assert.Equal([Unreadable], Today.Configs());
+        Assert.Equal([Unreadable], Slotless.Configs());
         Assert.Contains(Prefix + "account-index", _stored.Targets);
 
         Writing.Remove(A);
@@ -144,7 +144,7 @@ public sealed class CredentialVaultTests
     // --- What each release writes where ---
 
     [Fact]
-    public void TheReadingReleaseKeepsWritingWhatTodaysReleaseReads()
+    public void TheReadingReleaseKeepsWritingWhatAReleaseWithoutSlotsReads()
     {
         ThreeOldAccounts();
         Reading.Configs();
@@ -154,24 +154,24 @@ public sealed class CredentialVaultTests
 
         Assert.DoesNotContain(_stored.Targets, target => target.Contains("record", StringComparison.Ordinal));
         string[] expected = [Three[0], Config("b2", 5000), Config("new", 5000)];
-        Assert.Equal(expected, Today.Configs());
+        Assert.Equal(expected, Slotless.Configs());
         Assert.Equal(expected, Reading.Configs());
     }
 
     [Fact]
     public void TheWritingReleaseMovesEveryAccountAndLeavesNothingOld()
     {
-        Today.Save(A, Config("a", 9000));
-        Today.Save(B, Three[1]);
+        Slotless.Save(A, Config("a", 9000));
+        Slotless.Save(B, Three[1]);
         Assert.Equal([Config("a", 9000), Three[1]], Writing.Configs());
         Assert.All(_stored.Targets, target => Assert.StartsWith(Prefix + "record", target, StringComparison.Ordinal));
-        Assert.Empty(Today.Configs());
+        Assert.Empty(Slotless.Configs());
     }
 
     [Fact]
     public void AnUnreadableOldEntryStaysUntilANewSignInTakesItsPlace()
     {
-        Today.Save(A, Unreadable);
+        Slotless.Save(A, Unreadable);
         Assert.Equal([""], Writing.Configs());
         Assert.Contains(Old(A), _stored.Targets);
         Writing.Save(A, Config("fresh"));
@@ -182,7 +182,7 @@ public sealed class CredentialVaultTests
     [Fact]
     public void AnOldEntryThatCannotBeDeletedStaysTheValueUntilALaterLaunch()
     {
-        Today.Save(A, Config("a1", 5000));
+        Slotless.Save(A, Config("a1", 5000));
         _stored.CannotDelete = target => target == Old(A);
 
         Assert.Equal([Config("a1", 5000)], Writing.Configs());
@@ -191,12 +191,12 @@ public sealed class CredentialVaultTests
         Assert.Equal([Config("a1", 5000)], Writing.Configs());
 
         Writing.Save(A, Config("a2", 5000));
-        Assert.Equal(Config("a2", 5000), Today.Read(A));
+        Assert.Equal(Config("a2", 5000), Slotless.Read(A));
         Assert.Equal([Config("a2", 5000)], Writing.Configs());
 
         _stored.CannotDelete = _ => false;
         Assert.Equal([Config("a2", 5000)], Writing.Configs());
-        Assert.Null(Today.Read(A));
+        Assert.Null(Slotless.Read(A));
         Assert.DoesNotContain(_stored.Targets, target => target.StartsWith(Old(A), StringComparison.Ordinal));
     }
 
@@ -225,7 +225,7 @@ public sealed class CredentialVaultTests
     [Fact]
     public void ChunksADeletedEntryLeftBehindGoWithTheNextListing()
     {
-        Today.Save(A, Config("a", 9000));
+        Slotless.Save(A, Config("a", 9000));
         _stored.CannotDelete = target => target == Old(A) + ":4";
         Writing.Configs();
         Assert.Equal([Old(A) + ":4"], _stored.Targets.Where(target => target.StartsWith(Old(A), StringComparison.Ordinal)));
@@ -239,63 +239,63 @@ public sealed class CredentialVaultTests
     [Fact]
     public void BackFromWritingToReading()
     {
-        Today.Save(A, Config("a1"));
+        Slotless.Save(A, Config("a1"));
         Writing.Configs();
         Writing.Save(A, Config("a2"));
 
         Assert.Equal([Config("a2")], Reading.Configs());
         Reading.Save(A, Config("a3"));
-        Assert.Null(Today.Read(A));
+        Assert.Null(Slotless.Read(A));
         Reading.Save(B, Config("b"));
-        Assert.Equal(Config("b"), Today.Read(B));
-        Assert.Equal([Config("b")], Today.Configs());
+        Assert.Equal(Config("b"), Slotless.Read(B));
+        Assert.Equal([Config("b")], Slotless.Configs());
         Assert.Equal([Config("a3"), Config("b")], Reading.Configs());
         Assert.Contains(B, Encoding.UTF8.GetString(new CredentialSlots(_stored).Read(new($"{Prefix}record-index:", "")).Payload!), StringComparison.Ordinal);
         Assert.Equal([Config("a3"), Config("b")], Writing.Configs());
     }
 
     [Fact]
-    public void BackFromReadingToTodaysRelease()
+    public void BackFromReadingToNoSlots()
     {
         ThreeOldAccounts();
         Reading.Configs();
         Reading.Save("new", Config("new"));
         Reading.Save(A, Config("a2"));
-        Assert.Equal([Config("a2"), Three[1], Three[2], Config("new")], Today.Configs());
+        Assert.Equal([Config("a2"), Three[1], Three[2], Config("new")], Slotless.Configs());
     }
 
     [Fact]
-    public void BackFromWritingToTodaysReleaseShowsNoReplacedToken()
+    public void BackFromWritingToNoSlotsShowsNoReplacedToken()
     {
-        Today.Save(A, Config("a1"));
+        Slotless.Save(A, Config("a1"));
         Writing.Configs();
         Writing.Save(A, Config("a2"));
-        Assert.Empty(Today.Configs());
-        Assert.Null(Today.Read(A));
+        Assert.Empty(Slotless.Configs());
+        Assert.Null(Slotless.Read(A));
         Assert.Equal([Config("a2")], Writing.Configs());
     }
 
     [Theory]
     [InlineData("a9")]
     [InlineData("a1")]
-    public void AnAccountAddedAgainInTodaysReleaseIsTheValue(string token)
+    public void AnAccountAddedAgainWithoutSlotsIsTheValue(string token)
     {
         // "a1" is the entry the slot was copied from: a password account signed in to again.
-        Today.Save(A, Config("a1"));
+        Slotless.Save(A, Config("a1"));
         Writing.Configs();
-        Today.Save(A, Config(token));
+        Slotless.Save(A, Config(token));
         Assert.Equal([Config(token)], Vault(_stored.Copy(), CredentialRelease.Reading).Configs());
         Assert.Equal([Config(token)], Writing.Configs());
-        Assert.Null(Today.Read(A));
+        Assert.Null(Slotless.Read(A));
     }
 
     [Fact]
-    public void AnAccountRemovedAgainInTodaysReleaseReturnsAndCanBeRemoved()
+    public void AnAccountRemovedAgainWithoutSlotsReturnsAndCanBeRemoved()
     {
-        Today.Save(A, Config("a1"));
+        Slotless.Save(A, Config("a1"));
         Writing.Configs();
-        Today.Save(A, Config("a9"));
-        Today.Remove(A);
+        Slotless.Save(A, Config("a9"));
+        Slotless.Remove(A);
         Assert.Equal([Config("a1")], Reading.Configs());
         Reading.Remove(A);
         Assert.Empty(Reading.Configs());
@@ -311,11 +311,11 @@ public sealed class CredentialVaultTests
         Put(A, """{"v":2,"generation":1}""");
         Put(B, "not a record");
         _stored[$"{Prefix}record:a:0:{C}"] = "CRS2 whatever comes"u8.ToArray();
-        Today.Save("d", Config("d", 5000));
+        Slotless.Save("d", Config("d", 5000));
         _stored.CannotRead = target => target == Old("d") + ":1";
         var before = _stored.Targets.ToDictionary(target => target, target => _stored[target]);
         // One that can be read, without which there would be nothing to open.
-        Today.Save("e", Config("e"));
+        Slotless.Save("e", Config("e"));
 
         foreach (var release in Enum.GetValues<CredentialRelease>())
         {
@@ -347,7 +347,7 @@ public sealed class CredentialVaultTests
         string[] ids = ["me@host:8080", "me@host:443", "me@other:1"];
         foreach (var id in ids)
         {
-            Today.Save(id, Config(id, 5000));
+            Slotless.Save(id, Config(id, 5000));
         }
         string[] expected = [.. ids.Select(id => Config(id, 5000))];
         Assert.Equal(expected, Reading.Configs());
@@ -361,7 +361,7 @@ public sealed class CredentialVaultTests
     [Fact]
     public void AnUnreadableOldIndexDeletesNothingThatMayBeAnAccount()
     {
-        Today.Save("me@host:1", Config("port one"));
+        Slotless.Save("me@host:1", Config("port one"));
         Writing.Save("me@host", Config("no port"));
         _stored[Prefix + "account-index"] = "["u8.ToArray();
         var before = _stored.Targets.Contains(Old("me@host:1"));
