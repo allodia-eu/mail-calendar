@@ -19,12 +19,17 @@ import Testing
         action.intent(account: account, op: op, stagingDirectory: staging)
     }
 
-    private func row(_ state: QueuedState, editable: Bool) -> QueuedRow {
+    private func row(
+        _ state: QueuedState,
+        editable: Bool,
+        to: String = "ada@example.test",
+        subject: String = "Terms"
+    ) -> QueuedRow {
         QueuedRow(
             account: account,
             op: op,
-            to: "ada@example.test",
-            subject: "Terms",
+            to: to,
+            subject: subject,
             state: state,
             attempts: 1,
             detail: nil,
@@ -95,5 +100,18 @@ import Testing
         for action in [OutboxRowAction.sendNow, .edit, .markSent, .confirmNotSent, .sendAgain, .saveAgain] {
             #expect(!action.isDestructive)
         }
+    }
+
+    @Test func aRowNamesItsRecipientsAndSubject() {
+        let row = row(.waiting, editable: true)
+        #expect(row.recipientsLine(accountAddress: "bob@example.test") == "ada@example.test")
+        #expect(row.subjectLine == "Terms")
+    }
+
+    /// An account's id is the core's own name for it, never something a person reads.
+    @Test func aDraftWithoutRecipientsOrSubjectNamesItsAddressAndSaysSo() {
+        let row = row(.draftUnconfirmed, editable: false, to: "", subject: "")
+        #expect(row.recipientsLine(accountAddress: "bob@example.test") == "bob@example.test")
+        #expect(row.subjectLine == L10n.mail_no_subject())
     }
 }

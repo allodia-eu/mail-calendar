@@ -43,6 +43,16 @@ extension ContentView {
         model.selectFolder(account: account, folder: key)
     }
 
+    /// Opens the Outbox. Nothing is stored for the next launch: it exists only while something is
+    /// in it, so a scene comes back to the mail it was opened over.
+    func selectOutbox() {
+        dismissSidebar()
+        endSelecting()
+        sceneDestination = AppDestination.mail.rawValue
+        clearOpenedMessage()
+        model.showOutbox()
+    }
+
     /// Back to the mailbox, with the account and folder exactly as they were left.
     ///
     /// Deliberately not `selectAccount(model.selectedAccount)`: dispatching an account resets the

@@ -8,6 +8,26 @@ import MailcalBindings
 import SwiftUI
 
 extension ContentView {
+    /// The **Outbox** row: every account's unsent messages, above the trees, and **only while
+    /// there are some** (`docs/folder-pane.md`, rule 18).
+    ///
+    /// Not inside a tree, because it is not a folder on anybody's server, and not per account,
+    /// because "did that go?" is not a question about a particular mailbox. It carries the
+    /// count as its badge, which is the one place in this pane a number is drawn for something
+    /// other than unread mail; at zero the row is absent rather than saying nothing.
+    @ViewBuilder var outboxRow: some View {
+        if !model.outbox.isEmpty {
+            sidebarRow(
+                title: L10n.folder_outbox(),
+                icon: "tray.and.arrow.up",
+                unread: UInt32(model.outbox.count),
+                spokenCount: L10n.a11y_outbox_count(count: model.outbox.count)
+            ) { selectOutbox() }
+                .padding(.leading, paneRowShift)
+                .sidebarRowHighlight(showingMail && model.showingOutbox)
+        }
+    }
+
     /// The queued sends, oldest first: the order they will go out in.
     var outboxList: some View {
         List {
@@ -16,14 +36,13 @@ extension ContentView {
                     .contextMenu { outboxActions(row) }
             }
         }
-        // An empty Outbox is not a state this list is ever left in: the row that opens it
-        // disappears with the last message, and the core moves the list back to mail.
+        // Reachable without navigating: the last message can leave while its list is showing.
         .overlay {
             if model.outbox.isEmpty {
                 ContentUnavailableView(
                     L10n.folder_outbox(),
                     systemImage: "tray.and.arrow.up",
-                    description: Text(L10n.outbox_waiting())
+                    description: Text(L10n.outbox_empty())
                 )
             }
         }
@@ -49,10 +68,10 @@ extension ContentView {
     /// One unsent message: who it is for, what it says, and why it has not gone.
     @ViewBuilder func outboxRowView(_ row: QueuedRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(row.to.isEmpty ? row.account : row.to)
+            Text(row.recipientsLine(accountAddress: accountName(row.account)))
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
-            Text(row.subject)
+            Text(row.subjectLine)
                 .font(.body)
                 .lineLimit(1)
             HStack(spacing: 6) {
@@ -124,6 +143,15 @@ extension ContentView {
 extension QueuedRow {
     /// The row's identity in the list: an op id is unique only within its own account's queue.
     var rowID: String { "\(account):\(op)" }
+
+    /// Who the message is for. A draft need not name anyone yet, and a message can go by Bcc
+    /// alone; the address it is sent from then stands in, since an empty line reads as a fault.
+    func recipientsLine(accountAddress: String) -> String {
+        to.isEmpty ? accountAddress : to
+    }
+
+    /// The subject, or the words the message list has for mail without one.
+    var subjectLine: String { subject.isEmpty ? L10n.mail_no_subject() : subject }
 }
 
 /// An Outbox action waiting on the user's confirmation, and the row it is for.

@@ -73,13 +73,21 @@ import Testing
         // The All Accounts group's child, not the group: the header and the pane row carry the
         // same word, and "All Accounts" is a word no row the user can select has.
         #expect(
-            listTitle(selectedAccount: nil, selectedFolder: nil, folders: [])
+            listTitle(showingOutbox: false, selectedAccount: nil, selectedFolder: nil, folders: [])
                 == L10n.folder_inbox()
         )
         // A folder that is *not* selected must not name the header either way round.
         #expect(
-            listTitle(selectedAccount: nil, selectedFolder: "sent", folders: [])
+            listTitle(showingOutbox: false, selectedAccount: nil, selectedFolder: "sent", folders: [])
                 == L10n.folder_inbox()
+        )
+    }
+
+    /// The Outbox selects no account and no folder, as the unified inbox does.
+    @Test func theOutboxIsNeverCalledTheInbox() {
+        #expect(
+            listTitle(showingOutbox: true, selectedAccount: nil, selectedFolder: nil, folders: [])
+                == L10n.folder_outbox()
         )
     }
 
@@ -87,21 +95,21 @@ import Testing
         let folders = [folder("archive", "Archief 2024", .archive), folder("tenders", "Tenders", nil)]
 
         #expect(
-            listTitle(selectedAccount: "work", selectedFolder: nil, folders: folders)
+            listTitle(showingOutbox: false, selectedAccount: "work", selectedFolder: nil, folders: folders)
                 == L10n.sidebar_all_mail()
         )
         // The app's word for a role-bearing folder, the server's for one the user made.
         #expect(
-            listTitle(selectedAccount: "work", selectedFolder: "archive", folders: folders)
+            listTitle(showingOutbox: false, selectedAccount: "work", selectedFolder: "archive", folders: folders)
                 == L10n.folder_archive()
         )
         #expect(
-            listTitle(selectedAccount: "work", selectedFolder: "tenders", folders: folders)
+            listTitle(showingOutbox: false, selectedAccount: "work", selectedFolder: "tenders", folders: folders)
                 == "Tenders"
         )
         // A key the folder list has moved on from (a rename, a sync): named, never blank.
         #expect(
-            listTitle(selectedAccount: "work", selectedFolder: "gone", folders: folders)
+            listTitle(showingOutbox: false, selectedAccount: "work", selectedFolder: "gone", folders: folders)
                 == L10n.folder_fallback()
         )
     }
