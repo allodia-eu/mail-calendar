@@ -18,6 +18,7 @@ impl<P: Provider> App<P> {
         match domain {
             SearchDomain::Mail => {
                 self.clear_mail_reauth_required(account);
+                self.folder_counts.mail_cleared(Some(account));
                 self.invalidate_list_cache();
                 self.rebuild_snapshot().await;
             }

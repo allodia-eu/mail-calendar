@@ -260,7 +260,8 @@ internal fun MailboxScreen(
             val listState = position.listState
             // Infinite scroll: when the last loaded row nears view, ask the core for the next page.
             // `onShowMore` is guarded in the host (it no-ops once every row is shown); keying the
-            // effect on `rows.size` re-arms it after each page so scrolling keeps loading.
+            // effect on `rows.size` re-arms it after each page so scrolling keeps loading, and on
+            // whether there is more because the total can pass the rows without a row being added.
             val nearEnd by remember(listState) {
                 derivedStateOf {
                     val info = listState.layoutInfo
@@ -268,7 +269,7 @@ internal fun MailboxScreen(
                     info.totalItemsCount > 0 && last >= info.totalItemsCount - 5
                 }
             }
-            LaunchedEffect(nearEnd, visibleRows.size) {
+            LaunchedEffect(nearEnd, visibleRows.size, rows.size.toULong() < totalRows) {
                 if (nearEnd) onShowMore()
             }
             // Where a settled scroll left the list. Reported on every settle rather than read on

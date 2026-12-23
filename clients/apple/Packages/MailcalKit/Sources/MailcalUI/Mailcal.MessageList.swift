@@ -64,6 +64,13 @@ extension ContentView {
         }
     }
 
+    /// Asks for the next page when `entry` is the list's last row; the model ignores it when
+    /// there is nothing more.
+    private func askForMore(at entry: MessageListEntry, lastRow: String?) {
+        guard case .row(let row) = entry, row.rowID == lastRow else { return }
+        Task { @MainActor in model.showMore() }
+    }
+
     /// The list, with the selection behaviour every shell shares. Each shell adds its own style
     /// and the surfaces around it.
     var messageRows: some View {
@@ -76,10 +83,10 @@ extension ContentView {
                     // Infinite scroll: when the last row appears, ask the core for the next page.
                     // Deferred to the next main-actor hop so the list is not grown from inside the
                     // table's layout pass (the NSTableView "reentrant operation" warning).
-                    .onAppear {
-                        if case .row(let row) = entry, row.rowID == rows.last?.rowID {
-                            Task { @MainActor in model.showMore() }
-                        }
+                    .onAppear { askForMore(at: entry, lastRow: rows.last?.rowID) }
+                    // The total can pass the rows while the last one is already on screen.
+                    .onChange(of: model.hasMore) {
+                        askForMore(at: entry, lastRow: rows.last?.rowID)
                     }
             }
             if let more = model.moreOnServer,

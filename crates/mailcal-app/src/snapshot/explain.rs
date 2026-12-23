@@ -3,23 +3,24 @@
 
 use engine_api::{AccountId, Mailbox, Provider};
 use mailcal_account::SyncDepth;
-use mailcal_viewmodel::{
-    EmptyReason, FolderCounts, MailboxListSnapshot, MoreOnServer, server_holds_more,
-};
+use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, MoreOnServer};
 
-use crate::{App, sync_settings::can_fetch_further_back};
+use crate::{App, folder_counts::holds_more, sync_settings::can_fetch_further_back};
 
 impl<P: Provider> App<P> {
     /// Says what a folder list leaves out: why it has no rows, and whether the server holds
     /// older mail than the device does (`docs/folder-pane.md`, rules 20 and 36).
-    pub(crate) async fn explain_list(
+    ///
+    /// Reads no count: a list with rows carries the notice only on the word of an earlier one.
+    /// Returns the folder to count for it once the rows are shown, and whether it is carried now.
+    pub(super) async fn explain_list(
         &self,
         snapshot: &mut MailboxListSnapshot,
         selected: Option<&AccountId>,
         folder: Option<&str>,
         accounts: &[AccountId],
         folders: &[Mailbox],
-    ) {
+    ) -> Option<(AccountId, Mailbox, bool)> {
         let empty = snapshot.total == 0;
         // Only once the folder has actually been looked at: a list published while its first
         // download is still to come, or still running for a new account, has no rows yet either,
@@ -34,7 +35,7 @@ impl<P: Provider> App<P> {
             || (!self.awaiting_download(accounts)
                 && !self.list_download_pending(selected, folder).await);
         if !looked_at {
-            return;
+            return None;
         }
         // A level of the tree holds no mail at any depth, so offering the depth setting there
         // would claim older mail is waiting on the server.
@@ -43,9 +44,29 @@ impl<P: Provider> App<P> {
                 .iter()
                 .any(|mailbox| mailbox.id.key().as_str() == key && !mailbox.selectable)
         });
-        snapshot.more_on_server = self.more_on_server(selected, folder, empty, folders).await;
+        let bounded = self.bounded_folder(selected, folder, folders);
+        let mut uncounted = None;
+        if let Some((account, mailbox, months)) = bounded {
+            let known = self.folder_counts.folder(account, &mailbox.id);
+            if empty || holds_more(mailbox, known) {
+                snapshot.more_on_server = Some(MoreOnServer {
+                    account: account.as_str().to_owned(),
+                    folder: mailbox.id.key().as_str().to_owned(),
+                    months,
+                    can_fetch_older: can_fetch_further_back(mailbox),
+                    fetching: self.fetching_folder(account, mailbox.id.key().as_str()),
+                });
+            }
+            // The device's own count answers only beside rows, and only a server that reports a
+            // count of its own.
+            let compared = mailbox.unread_count.is_some() || mailbox.total_count.is_some();
+            if !empty && compared {
+                let shown = snapshot.more_on_server.is_some();
+                uncounted = Some((account.clone(), mailbox.clone(), shown));
+            }
+        }
         if !empty {
-            return;
+            return uncounted;
         }
         snapshot.empty_reason = if container {
             Some(EmptyReason::NoMail)
@@ -59,6 +80,7 @@ impl<P: Provider> App<P> {
         } else {
             self.empty_reason(accounts)
         };
+        None
     }
 
     /// Whether `folder` of `account` is being fetched further back right now.
@@ -69,55 +91,25 @@ impl<P: Provider> App<P> {
             .is_fetching(account.as_str(), folder)
     }
 
-    /// Whether the folder on screen has older mail on the server, and how far back it is held.
+    /// The one selectable folder on screen, where it is held to a bounded window, with the months
+    /// it is held to: the only list whose folder may have older mail on the server.
     ///
-    /// Only for a list of one selectable folder held to a bounded window: an account's all-mail
-    /// view and the unified inbox have no one folder to hold further back, and a folder held in
-    /// full has nothing older to fetch. See [`mailcal_viewmodel::server_holds_more`] for what
-    /// decides it.
-    pub(crate) async fn more_on_server(
+    /// An account's all-mail view and the unified inbox have no one folder to hold further back,
+    /// and a folder held in full has nothing older to fetch. See
+    /// [`mailcal_viewmodel::server_holds_more`] for what decides whether it does.
+    fn bounded_folder<'a>(
         &self,
-        selected: Option<&AccountId>,
+        selected: Option<&'a AccountId>,
         folder: Option<&str>,
-        list_is_empty: bool,
-        folders: &[Mailbox],
-    ) -> Option<MoreOnServer> {
+        folders: &'a [Mailbox],
+    ) -> Option<(&'a AccountId, &'a Mailbox, u16)> {
         let (account, key) = (selected?, folder?);
         let mailbox = folders
             .iter()
             .find(|mailbox| mailbox.id.key().as_str() == key && mailbox.selectable)?;
-        let SyncDepth::Months(months) = self.effective_folder_depth(account.as_str(), key) else {
-            return None;
-        };
-        // The device's own counts are read only for a list with rows, and only when the server
-        // reports a count to compare them with. This folder's alone: counting every folder of the
-        // account walked all its mail on each switch, whatever the folder's size.
-        let (local_unread, local_total) =
-            if list_is_empty || (mailbox.unread_count.is_none() && mailbox.total_count.is_none()) {
-                (0, 0)
-            } else {
-                self.engine
-                    .mailbox_counts_of(account, &mailbox.id)
-                    .await
-                    .map_or((0, 0), |counts| {
-                        (
-                            u32::try_from(counts.unread).unwrap_or(u32::MAX),
-                            u32::try_from(counts.total).unwrap_or(u32::MAX),
-                        )
-                    })
-            };
-        let counts = FolderCounts {
-            server_unread: mailbox.unread_count,
-            server_total: mailbox.total_count,
-            local_unread,
-            local_total,
-        };
-        server_holds_more(list_is_empty, counts).then(|| MoreOnServer {
-            account: account.as_str().to_owned(),
-            folder: key.to_owned(),
-            months,
-            can_fetch_older: can_fetch_further_back(mailbox),
-            fetching: self.fetching_folder(account, key),
-        })
+        match self.effective_folder_depth(account.as_str(), key) {
+            SyncDepth::Months(months) => Some((account, mailbox, months)),
+            SyncDepth::AllTime => None,
+        }
     }
 }

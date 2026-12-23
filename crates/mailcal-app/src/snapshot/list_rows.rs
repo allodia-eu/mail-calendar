@@ -12,6 +12,13 @@ use engine_api::{AccountId, MailListRow, Provider};
 use super::InView;
 use crate::{App, CachedRows};
 
+/// The rows one load answered with.
+pub(crate) struct LoadedRows {
+    pub(crate) rows: Arc<Vec<Arc<MailListRow>>>,
+    /// Whether the store may hold more than these ([`CachedRows::cut`]).
+    pub(crate) cut: bool,
+}
+
 impl<P: Provider> App<P> {
     /// The windowed rows for projection: the [`load_rows`](Self::load_rows) set with any
     /// **optimistically removed** rows filtered out. A hide the store shows has landed is pruned
@@ -23,13 +30,13 @@ impl<P: Provider> App<P> {
         accounts: &[AccountId],
         in_view: &InView,
         window: usize,
-    ) -> Arc<Vec<Arc<MailListRow>>> {
-        let base = self.load_rows(accounts, in_view, window).await;
+    ) -> LoadedRows {
+        let LoadedRows { rows: base, cut } = self.load_rows(accounts, in_view, window).await;
         if self.pending_hidden_keys().is_empty() {
-            return base;
+            return LoadedRows { rows: base, cut };
         }
         let hidden = self.prune_hidden_rows(accounts, &base);
-        Arc::new(
+        let rows = Arc::new(
             base.iter()
                 .filter(|row| {
                     !hidden.contains(&(
@@ -39,7 +46,8 @@ impl<P: Provider> App<P> {
                 })
                 .cloned()
                 .collect(),
-        )
+        );
+        LoadedRows { rows, cut }
     }
 
     /// The newest `window` rows of the view, from the in-memory cache; one ordered store read on
@@ -53,14 +61,14 @@ impl<P: Provider> App<P> {
     /// **deeper or equal** window (a wider window is a superset: the extra newest rows are
     /// harmless, the view truncates). Another folder, another set of accounts, or a deeper
     /// [`Intent::ShowMore`] than the cache holds, reloads.
-    /// [`invalidate_list_cache`](Self::invalidate_list_cache) drops it after a sync so it never
+    /// [`drop_list_rows`](Self::drop_list_rows) drops it after a sync so it never
     /// serves stale rows.
     async fn load_rows(
         &self,
         accounts: &[AccountId],
         in_view: &InView,
         window: usize,
-    ) -> Arc<Vec<Arc<MailListRow>>> {
+    ) -> LoadedRows {
         let mailboxes = in_view.mailboxes();
         let view = self.list_view();
         if let Some(cached) = self
@@ -70,7 +78,10 @@ impl<P: Provider> App<P> {
             .as_ref()
             .filter(|cached| cached.serves(accounts, mailboxes.as_deref(), view, window))
         {
-            return Arc::clone(&cached.rows);
+            return LoadedRows {
+                rows: Arc::clone(&cached.rows),
+                cut: cached.cut,
+            };
         }
         // Miss: snapshot the cache generation, then read from the store without holding the lock
         // across the await. This is one indexed read of exactly `window` projected rows; no
@@ -92,11 +103,8 @@ impl<P: Provider> App<P> {
         // If the store returned fewer rows than the window asked for, this IS everything the
         // accounts hold; cache it as satisfying an *unbounded* window, so scrolling deeper
         // reuses it instead of re-reading the same full set every step.
-        let effective_window = if rows.len() < window {
-            usize::MAX
-        } else {
-            window
-        };
+        let cut = rows.len() >= window;
+        let effective_window = if cut { window } else { usize::MAX };
         // Only publish this load if no sync invalidated the cache while it was in flight;
         // otherwise a slow pre-sync read could land *after* the invalidation and resurrect stale
         // rows. On a mismatch, return the freshly-read rows for this one snapshot without caching
@@ -110,19 +118,28 @@ impl<P: Provider> App<P> {
                 rows: Arc::clone(&rows),
                 members: Arc::new(Vec::new()),
                 completed: false,
-                full_total: None,
+                cut,
             });
             // The store read landed, so the list is held in memory again and the live path may
             // splice into it once more.
             self.row_cache_dropped.store(false, Ordering::SeqCst);
         }
-        rows
+        LoadedRows { rows, cut }
     }
 
-    /// Drops the cached list so the next snapshot re-reads it; called after a sync commits new
-    /// state. The read it forces is one indexed query for the window on screen, which is why this
-    /// no longer needs to be per-account.
+    /// Drops everything kept of the list after the store's mail changed in a way no sync commit
+    /// reports: the user's own edit, a prune, an account forgotten.
     pub(crate) fn invalidate_list_cache(&self) {
+        self.folder_counts.all_mail_changed();
+        self.drop_list_rows();
+    }
+
+    /// Drops the cached rows so the next snapshot reads them again, and leaves the folder counts:
+    /// for a list sorted or narrowed differently, for previews warmed, and after a sync, whose
+    /// commits have each said which folder changed
+    /// ([`note_mail_commit`](Self::note_mail_commit)). The read it forces is one indexed query
+    /// for the window on screen, which is why it is not per account.
+    pub(crate) fn drop_list_rows(&self) {
         self.row_cache_generation.fetch_add(1, Ordering::SeqCst);
         *self.row_cache.lock().expect("row-cache mutex poisoned") = None;
         // Mark it, don't just drop it: the live path must be able to tell "we dropped this" from

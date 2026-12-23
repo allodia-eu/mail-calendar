@@ -103,6 +103,7 @@ public sealed partial class MailboxModel : INotifyPropertyChanged
     // that coalesces the burst of scroll events into one in-flight "show more" request.
     private ulong _total;
     private bool _loadMorePending;
+    private bool _hadMore;
 
     /// <summary>Whether more rows can be shown than are currently in <see cref="Rows"/>, the
     /// view checks this as it scrolls toward the end before asking for the next page.</summary>

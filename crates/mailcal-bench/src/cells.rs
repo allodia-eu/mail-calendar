@@ -66,9 +66,9 @@ impl Cell {
 pub(crate) const PAGE: usize = 100;
 
 /// Pages in a row that add nothing before the list is taken to have ended. The app reads four
-/// messages for each row it may show and rounds that up to a multiple of 2,000, so it reads further
-/// once in five pages: ten pages are two such reads, in case all the first one brings belongs to
-/// conversations already listed.
+/// messages for each row it may show and rounds that up to a multiple of 2,000. A core that reads
+/// no further than that does so once in five pages: ten pages are two such reads, in case all the
+/// first one brings belongs to conversations already listed.
 const PATIENCE: usize = 10;
 
 /// Pages after which a list that still grows is a failure: more than any mailbox paged here holds.

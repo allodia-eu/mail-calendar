@@ -40,10 +40,9 @@ client holds would.
 A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
 Where `reach-client` stops short of the conversations the folder holds, which the runner prints
 beside it, a person cannot scroll to the rest. `reach-all` is how far the core itself can go. One
-page that adds nothing is not the end: the app reads four messages for each row it may show, rounded
-up to a multiple of 2,000, so only one page in five reads further. Ten pages are two such reads. The
-run fails if the list still grows after 500 pages, and records the pages up to the last that added
-rows.
+page that adds nothing is not taken for the end, so that a core that reads further only once in
+several pages can be measured beside one that does so on every page that needs it. The run fails if
+the list still grows after 500 pages, and records the pages up to the last that added rows.
 
 `open` comes from another folder because an account's inbox and the unified inbox of one account
 are the same rows, already in memory.

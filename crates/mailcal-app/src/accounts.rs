@@ -316,6 +316,7 @@ impl<P: Provider> App<P> {
         if self.engine.forget_account(id).await.is_err() {
             log::warn!("remove_account: engine forget failed");
         }
+        self.folder_counts.mail_cleared(Some(id));
         self.rebuild_snapshot().await;
         self.observer.surface_changed(Surface::Settings);
     }
