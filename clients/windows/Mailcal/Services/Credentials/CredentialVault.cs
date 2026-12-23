@@ -46,8 +46,8 @@ internal sealed partial class CredentialVault(
     // takes no lock can do that.
     private const int MigrationAttempts = 5;
 
-    private readonly CredentialSlots _slots = new(manager);
-    private readonly OldCredentialEntries _old = new(manager);
+    private readonly CredentialSlots _slots = new(new CheckedCredentialManager(manager));
+    private readonly OldCredentialEntries _old = new(new CheckedCredentialManager(manager));
 
     private enum Place
     {

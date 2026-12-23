@@ -128,6 +128,19 @@ public sealed class CredentialVaultKillTests
         EveryRefusal(Start(start), CredentialRelease.Reading, vault => vault.Remove(Id), after: null);
     }
 
+    // A call that is acknowledged and not done: whatever it was, the store says so or it did not matter.
+    [Theory]
+    [MemberData(nameof(Replacements))]
+    public void ALostCallIsReportedOrCostsNothing(string start, int size)
+    {
+        foreach (var release in Enum.GetValues<CredentialRelease>())
+        {
+            EveryLoss(Start(start), release, vault => vault.Save(Id, Config("v2", size)), Config("v2", size));
+            EveryLoss(Start(start), release, vault => vault.Remove(Id), after: null);
+            EveryLoss(Start(start), release, vault => vault.Configs(), Value(Start(start)));
+        }
+    }
+
     // The old format is overwritten in place where there is a value already, so that one can only be put
     // back by the calls that follow: a system that refuses every one of them leaves what a kill does.
     [Theory]
@@ -239,6 +252,24 @@ public sealed class CredentialVaultKillTests
                     break;
                 }
             }
+        }
+    }
+
+    private static void EveryLoss(
+        FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation, string? after)
+    {
+        var old = Value(before);
+        for (var call = 0; Reached(before, release, operation, call); call++)
+        {
+            var faulty = before.Copy(new FakeCredentialManager { LoseAt = call });
+            var done = Record.Exception(() => operation(Vault(faulty, release)));
+            Assert.True(done is null or CredentialStoreException, done?.ToString());
+            var left = faulty.Copy();
+            var read = Value(left);
+            Assert.True(read == after || (done is not null && read == old),
+                $"{release}, change {call}: reported {done?.Message ?? "done"}, reads {read?[..Math.Min(read.Length, 20)] ?? "nothing"}");
+            AssertNoSlotsReadsNoEarlierToken(left);
+            GoesOn(left, read);
         }
     }
 

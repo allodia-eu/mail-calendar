@@ -169,6 +169,12 @@ Test vectors, with `superseded` all zeros:
 | empty | 8 | `4352533100000001 0000000000000008 00000000` | `3280e6f656bfa01479a0aeb5be28c189d0639176a3f64ef42bc9baa3d6201ff6` |
 | 5,000 × `x` (blobs of 2,132, 2,132 and 988 bytes) | 9 | `4352533100000003 0000000000000009 00001388` | `84c009154e2b7072a31ac314fd36559be56dc6f6e95b25ee3bdea9c49650d20a` |
 
+⚠️ **Credential Manager can say that it wrote or deleted a credential when it did not**, where several processes
+write at once, other apps included: about one write in 100,000 was gone at once on a Windows 11 machine with several
+processes writing all the time. So every write and delete is read back
+([`CheckedCredentialManager.cs`](../clients/windows/Mailcal/Services/Credentials/CheckedCredentialManager.cs)), and
+one that was not done counts as refused. A test on the real store writes from one process at a time.
+
 ### The lock
 
 The store lock is a named mutex, `Global\<prefix>credentials:<the user's SID>`, held around every operation of this
@@ -640,6 +646,8 @@ store in memory can stop at, tear, or refuse any call.
    none left. A
    case of its own: an erase has committed and `a0` cannot be deleted. The empty value stays, the account is not
    listed, a new one can be stored under its id, and the next listing that can delete finishes the erase.
+   A call that is acknowledged and not done, at every write and delete of each operation, is reported or costs
+   nothing (`ALostCallIsReportedOrCostsNothing`).
 4. **Chunk 0 of the old entry cannot be deleted**: no other chunk is deleted, the account reads whole, a write goes
    to the old entry and is read back, and a later launch migrates it. An erase then fails with the value whole.
 5. **Kill during migration, then the reading code of the release without slots** (copied into the test): at every

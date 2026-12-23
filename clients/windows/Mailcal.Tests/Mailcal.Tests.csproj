@@ -187,6 +187,7 @@
     <Compile Include="..\Mailcal\Services\AppPaths.cs" Link="Services\AppPaths.cs" />
     <!-- The credential store (docs/credential-record.md), all but the façade that hands it the core's
          conversions: those load the cdylib, so the tests pass their own. -->
+    <Compile Include="..\Mailcal\Services\Credentials\CheckedCredentialManager.cs" Link="Services\Credentials\CheckedCredentialManager.cs" />
     <Compile Include="..\Mailcal\Services\Credentials\CredentialChunk.cs" Link="Services\Credentials\CredentialChunk.cs" />
     <Compile Include="..\Mailcal\Services\Credentials\CredentialManager.cs" Link="Services\Credentials\CredentialManager.cs" />
     <Compile Include="..\Mailcal\Services\Credentials\CredentialSlots.cs" Link="Services\Credentials\CredentialSlots.cs" />
