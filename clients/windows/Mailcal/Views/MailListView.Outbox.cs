@@ -73,6 +73,7 @@ public sealed partial class MailListView
         QueuedAction.Cancel => L10n.ActionCancelSend(),
         QueuedAction.Discard => L10n.ActionDiscard(),
         QueuedAction.MarkSent => L10n.ActionMarkSent(),
+        QueuedAction.SaveAgain => L10n.ActionSaveAgain(),
         _ => string.Empty,
     };
 }

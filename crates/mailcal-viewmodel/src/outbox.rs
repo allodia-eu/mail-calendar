@@ -1,4 +1,5 @@
-//! The Outbox: the sends that have not gone, projected for the folder pane and the list.
+//! The Outbox: the sends that have not gone, and the drafts nobody knows were saved, projected
+//! for the folder pane and the list.
 //!
 //! A queued send is not a stored message, and the two must not share a row type. It has no
 //! provider key (nothing on a server has it yet), no sender to show (it is the user), no read
@@ -10,7 +11,7 @@
 //! and the pane is always on screen (`docs/folder-pane.md`, rule 1). An empty list is what
 //! takes the row off screen entirely.
 
-use engine_api::{PendingOpRow, PendingOpState, queued_draft};
+use engine_api::{Draft, DraftPut, PendingOpKind, PendingOpRow, PendingOpState, queued_draft};
 
 use crate::sender::address_label;
 
@@ -37,9 +38,12 @@ pub enum QueuedState {
     /// Kept rather than dropped: it is the user's message, and the Outbox may be the only
     /// place left holding it. It stays until they send it again, edit it or discard it.
     NotSent,
+    /// Not a send: a draft that may or may not have been saved on the server. Nothing saves it
+    /// again on its own, so the person saves it again or gives it up.
+    DraftUnconfirmed,
 }
 
-/// One queued send, as the Outbox shows it.
+/// One queued send or held draft, as the Outbox shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueuedRow {
     /// The account it will be sent from.
@@ -61,16 +65,18 @@ pub struct QueuedRow {
     /// host-visible hint (`docs/logging.md`).
     pub detail: Option<String>,
     /// Whether Edit is offered: false for a send that answers an invitation, whose calendar
-    /// part a composer cannot hold, so editing it would send something else.
+    /// part a composer cannot hold, so editing it would send something else, and for a held
+    /// draft, which its own composer or the Drafts folder opens.
     pub editable: bool,
 }
 
 /// Projects an account's outstanding outbox rows into the Outbox list.
 ///
-/// Only **sends** appear. A queued archive or flag change is a write the user made on a
-/// message that is already in a folder, and the folder is where they will look for it; a
-/// row for it in a list of unsent mail would be a second, stranger copy of the same action.
-/// Those drain in the background and are never shown here.
+/// Only **sends** appear, and a **draft save the server never confirmed**: both wait for an answer
+/// only a person has, and the row may be the only place holding their words. A draft save that
+/// merely waits for the network goes out by itself. A queued archive or flag change is a write the
+/// user made on a message that is already in a folder, and the folder is where they will look for
+/// it. Those drain in the background and are never shown here.
 #[must_use]
 pub fn queued_rows(account: &str, ops: &[PendingOpRow]) -> Vec<QueuedRow> {
     ops.iter()
@@ -79,6 +85,9 @@ pub fn queued_rows(account: &str, ops: &[PendingOpRow]) -> Vec<QueuedRow> {
 }
 
 fn queued_row(account: &str, row: &PendingOpRow) -> Option<QueuedRow> {
+    if let Some(draft) = held_draft(row) {
+        return Some(row_of(account, row, &draft, QueuedState::DraftUnconfirmed));
+    }
     // `queued_draft` refuses anything that is not a submission, which is also the filter
     // that keeps edits and reports out of the list.
     let draft = queued_draft(row)?;
@@ -91,7 +100,19 @@ fn queued_row(account: &str, row: &PendingOpRow) -> Option<QueuedRow> {
         // practice; dropping the row is the harmless reading either way.
         PendingOpState::Succeeded | PendingOpState::Cancelled => return None,
     };
-    Some(QueuedRow {
+    Some(row_of(account, row, &draft, state))
+}
+
+/// The draft of a save the server never confirmed.
+fn held_draft(row: &PendingOpRow) -> Option<Draft> {
+    let held = row.kind == Some(PendingOpKind::MailDraftPut)
+        && row.state == PendingOpState::NeedsConfirmation;
+    let put = held.then(|| serde_json::from_value::<DraftPut>(row.payload.clone()).ok())??;
+    Some(put.draft)
+}
+
+fn row_of(account: &str, row: &PendingOpRow, draft: &Draft, state: QueuedState) -> QueuedRow {
+    QueuedRow {
         account: account.to_owned(),
         op: row.id.get(),
         to: draft
@@ -104,6 +125,6 @@ fn queued_row(account: &str, row: &PendingOpRow) -> Option<QueuedRow> {
         state,
         attempts: row.attempts,
         detail: row.detail.clone(),
-        editable: draft.calendar.is_none(),
-    })
+        editable: state != QueuedState::DraftUnconfirmed && draft.calendar.is_none(),
+    }
 }

@@ -122,12 +122,16 @@ impl<P: Provider> App<P> {
                 self.adopt_saved_key(&composition, saved.key);
             }
             Some(Err(err)) => {
-                let Some(queued) = self.queued_save(account, draft).await else {
+                // A save that waits, or that nobody knows was made, is still in the outbox with the
+                // message's words, so the send can leave the queue.
+                let kept = self
+                    .record_unsaved(&composition, account, draft, &err)
+                    .await;
+                if !kept {
                     self.close_composition(&composition);
                     return Err(NotMoved::Save(err.to_string()));
-                };
+                }
                 self.drafted_save_settled(account, &draft.message_id, &metadata, None);
-                self.record_queued(&composition, queued);
             }
             None => {
                 self.close_composition(&composition);
@@ -141,15 +145,7 @@ impl<P: Provider> App<P> {
 
     /// Records the key a save stored the composition under, with no digest.
     fn adopt_saved_key(&self, composition: &CompositionId, key: engine_api::ProviderKey) {
-        if let Some(open) = self
-            .drafts
-            .lock()
-            .expect("drafts mutex poisoned")
-            .open
-            .get_mut(composition)
-        {
-            open.key = Some(key);
-        }
+        self.change_composition(composition, |open| open.key = Some(key));
     }
 }
 

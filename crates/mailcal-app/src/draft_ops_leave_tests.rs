@@ -10,6 +10,9 @@ use mailcal_composer::{Block, ComposerDocument, InlineContent, Paragraph, TextRu
 use super::{SubmitProvider, app_over};
 use crate::{CompositionId, DraftStatus, DraftsIntent, Intent};
 
+#[path = "draft_ops_held_tests.rs"]
+mod held;
+
 fn composition(id: &str) -> CompositionId {
     CompositionId::new(id).expect("a composition id")
 }

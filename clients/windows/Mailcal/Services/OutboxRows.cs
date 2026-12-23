@@ -17,10 +17,12 @@ namespace Allodia.Mailcal.Services;
 /// <param name="Sending">"Sending…": a submission is in flight.</param>
 /// <param name="Unconfirmed">"Delivery not confirmed": it may already have arrived.</param>
 /// <param name="NotSent">"Not sent": the server refused it.</param>
+/// <param name="DraftUnconfirmed">What a draft nobody knows was saved is called.</param>
 /// <param name="WaitingGlyph">The Segoe Fluent glyph for <paramref name="Waiting"/>.</param>
 /// <param name="SendingGlyph">The glyph for <paramref name="Sending"/>.</param>
-/// <param name="UnconfirmedGlyph">The glyph for <paramref name="Unconfirmed"/>: a warning, since
-/// it is the one state a person may need to check on another device.</param>
+/// <param name="UnconfirmedGlyph">The glyph for <paramref name="Unconfirmed"/> and
+/// <paramref name="DraftUnconfirmed"/>: a warning, since a person may need to check on another
+/// device.</param>
 /// <param name="NotSentGlyph">The glyph for <paramref name="NotSent"/>: an error, since the
 /// message is certainly still here and waits on the user.</param>
 /// <param name="NoSubject">What stands in for a subject the message does not have. The same words
@@ -35,6 +37,7 @@ public readonly record struct OutboxLabels(
     string Sending,
     string Unconfirmed,
     string NotSent,
+    string DraftUnconfirmed,
     string WaitingGlyph,
     string SendingGlyph,
     string UnconfirmedGlyph,
@@ -93,6 +96,7 @@ internal static class OutboxRows
         QueuedState.Sending => QueuedSendState.Sending,
         QueuedState.Unconfirmed => QueuedSendState.Unconfirmed,
         QueuedState.NotSent => QueuedSendState.NotSent,
+        QueuedState.DraftUnconfirmed => QueuedSendState.DraftUnconfirmed,
         _ => QueuedSendState.Waiting,
     };
 
@@ -103,7 +107,8 @@ internal static class OutboxRows
     /// <remarks>
     /// An unconfirmed message may already be in front of its recipients, so it offers only the two
     /// answers and never Send now, Edit or Cancel: sending it again without the user saying it did
-    /// not arrive is how it arrives twice. A message in flight lists Waiting's items, drawn
+    /// not arrive is how it arrives twice. A held draft was never a send: it is saved again or
+    /// given up. A message in flight lists Waiting's items, drawn
     /// disabled (<see cref="QueuedRowItem.IsActionable"/>), so its menu keeps the shape it had.
     /// </remarks>
     public static IReadOnlyList<QueuedAction> ActionsFor(QueuedSendState state, bool editable) => state switch
@@ -112,6 +117,7 @@ internal static class OutboxRows
         QueuedSendState.NotSent when editable =>
             [QueuedAction.SendAgain, QueuedAction.Edit, QueuedAction.Discard],
         QueuedSendState.NotSent => [QueuedAction.SendAgain, QueuedAction.Discard],
+        QueuedSendState.DraftUnconfirmed => [QueuedAction.SaveAgain, QueuedAction.Discard],
         _ when editable => [QueuedAction.SendNow, QueuedAction.Edit, QueuedAction.Cancel],
         _ => [QueuedAction.SendNow, QueuedAction.Cancel],
     };
@@ -146,7 +152,8 @@ internal static class OutboxRows
         QueuedAction.Edit => new OutboxIntent.Edit(account, op, stagingDirectory),
         QueuedAction.Cancel or QueuedAction.Discard => new OutboxIntent.Cancel(account, op),
         QueuedAction.MarkSent => new OutboxIntent.ConfirmSent(account, op),
-        QueuedAction.ConfirmNotSent => new OutboxIntent.ConfirmNotSent(account, op),
+        QueuedAction.ConfirmNotSent or QueuedAction.SaveAgain =>
+            new OutboxIntent.ConfirmNotSent(account, op),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
     };
 
@@ -155,13 +162,14 @@ internal static class OutboxRows
         QueuedSendState.Sending => labels.Sending,
         QueuedSendState.Unconfirmed => labels.Unconfirmed,
         QueuedSendState.NotSent => labels.NotSent,
+        QueuedSendState.DraftUnconfirmed => labels.DraftUnconfirmed,
         _ => labels.Waiting,
     };
 
     private static string GlyphFor(QueuedSendState state, OutboxLabels labels) => state switch
     {
         QueuedSendState.Sending => labels.SendingGlyph,
-        QueuedSendState.Unconfirmed => labels.UnconfirmedGlyph,
+        QueuedSendState.Unconfirmed or QueuedSendState.DraftUnconfirmed => labels.UnconfirmedGlyph,
         QueuedSendState.NotSent => labels.NotSentGlyph,
         _ => labels.WaitingGlyph,
     };

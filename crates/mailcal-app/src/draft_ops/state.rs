@@ -28,7 +28,8 @@ pub(super) struct Composition {
     /// write. Compared only within this process, which is all
     /// [`DefaultHasher`] promises.
     pub(super) saved: Option<u64>,
-    /// The queued save waiting for a network, if the last one did not get through.
+    /// The save waiting for a network, or held because the server never confirmed it, if the
+    /// last one did not get through.
     ///
     /// Held so the drain that eventually stores it can hand its key back here. Nothing else
     /// can: the op settles with nobody watching, and a settled op is not in the queue read.

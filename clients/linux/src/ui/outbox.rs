@@ -27,12 +27,14 @@ pub(crate) enum QueuedAction {
     Edit,
     /// Withdraw a waiting send.
     Cancel,
-    /// Take a refused send out of the Outbox.
+    /// Take a refused send or a held draft out of the Outbox.
     Discard,
     /// Answer an unconfirmed send: it arrived.
     MarkSent,
     /// Answer an unconfirmed send: it did not arrive, so send it again.
     ConfirmNotSent,
+    /// Save a held draft again.
+    SaveAgain,
 }
 
 impl QueuedAction {
@@ -46,6 +48,7 @@ impl QueuedAction {
             Self::Cancel => l10n::action_cancel_send(),
             Self::Discard => l10n::action_discard(),
             Self::MarkSent => l10n::action_mark_sent(),
+            Self::SaveAgain => l10n::action_save_again(),
         }
     }
 
@@ -74,7 +77,7 @@ impl QueuedAction {
             },
             Self::Cancel | Self::Discard => OutboxIntent::Cancel { account, op },
             Self::MarkSent => OutboxIntent::ConfirmSent { account, op },
-            Self::ConfirmNotSent => OutboxIntent::ConfirmNotSent { account, op },
+            Self::ConfirmNotSent | Self::SaveAgain => OutboxIntent::ConfirmNotSent { account, op },
         }
     }
 }
@@ -97,6 +100,7 @@ pub(crate) fn state_label(state: QueuedState) -> &'static str {
         QueuedState::Unconfirmed => l10n::outbox_unconfirmed(),
         QueuedState::Waiting => l10n::outbox_waiting(),
         QueuedState::NotSent => l10n::outbox_not_sent(),
+        QueuedState::DraftUnconfirmed => l10n::outbox_draft_unconfirmed(),
     }
 }
 
@@ -105,10 +109,12 @@ pub(crate) fn state_label(state: QueuedState) -> &'static str {
 /// A message in flight is on its way and cannot be called back, so it offers nothing. One whose
 /// delivery could not be confirmed may already be in front of its recipients: it offers only
 /// the two answers, never Send now, Edit or Cancel, because offering to send it again without
-/// the user saying it did not arrive is how it arrives twice. Edit is left out of a message a
-/// composer cannot hold (`editable`).
+/// the user saying it did not arrive is how it arrives twice. A held draft was never a send: it is
+/// saved again or given up. Edit is left out of a message a composer cannot hold (`editable`).
 pub(crate) fn actions(state: QueuedState, editable: bool) -> &'static [QueuedAction] {
-    use QueuedAction::{Cancel, ConfirmNotSent, Discard, Edit, MarkSent, SendAgain, SendNow};
+    use QueuedAction::{
+        Cancel, ConfirmNotSent, Discard, Edit, MarkSent, SaveAgain, SendAgain, SendNow,
+    };
     match (state, editable) {
         (QueuedState::Waiting, true) => &[SendNow, Edit, Cancel],
         (QueuedState::Waiting, false) => &[SendNow, Cancel],
@@ -116,6 +122,7 @@ pub(crate) fn actions(state: QueuedState, editable: bool) -> &'static [QueuedAct
         (QueuedState::Unconfirmed, _) => &[MarkSent, ConfirmNotSent],
         (QueuedState::NotSent, true) => &[SendAgain, Edit, Discard],
         (QueuedState::NotSent, false) => &[SendAgain, Discard],
+        (QueuedState::DraftUnconfirmed, _) => &[SaveAgain, Discard],
     }
 }
 
@@ -235,7 +242,7 @@ fn queued_row(row: &QueuedRow, account: &str, sender: &relm4::Sender<AppInput>) 
 fn state_icon(state: QueuedState) -> &'static str {
     match state {
         QueuedState::Sending => icons::SENDING,
-        QueuedState::Unconfirmed => icons::WARNING,
+        QueuedState::Unconfirmed | QueuedState::DraftUnconfirmed => icons::WARNING,
         QueuedState::Waiting => icons::WAITING,
         QueuedState::NotSent => icons::NOT_SENT,
     }

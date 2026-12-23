@@ -32,6 +32,9 @@ pub enum DraftStatus {
     /// The save has **not** reached the server yet and is waiting for a network. Show it as
     /// pending, never as a failure: the words are not lost, and the save goes out by itself.
     Queued,
+    /// The server may have the draft, and did not say so. Show it as a warning, never as a
+    /// failure: the words are held in the Outbox, and the next save takes their place.
+    Unconfirmed,
     /// The save did not reach the server and nothing will retry it.
     Failed,
 }
@@ -43,6 +46,7 @@ impl From<AppDraftStatus> for DraftStatus {
             AppDraftStatus::Saving => Self::Saving,
             AppDraftStatus::Saved => Self::Saved,
             AppDraftStatus::Queued => Self::Queued,
+            AppDraftStatus::Unconfirmed => Self::Unconfirmed,
             AppDraftStatus::Failed => Self::Failed,
         }
     }

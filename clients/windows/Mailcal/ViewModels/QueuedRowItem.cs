@@ -35,6 +35,12 @@ public enum QueuedSendState
     /// again, edits it or discards it.
     /// </summary>
     NotSent,
+
+    /// <summary>
+    /// Not a send: a draft that may or may not have been saved on the server. Nothing saves it
+    /// again by itself.
+    /// </summary>
+    DraftUnconfirmed,
 }
 
 /// <summary>One thing an Outbox row's menu can ask of its message.</summary>
@@ -52,7 +58,7 @@ public enum QueuedAction
     /// <summary>Withdraw a waiting message so it is never delivered.</summary>
     Cancel,
 
-    /// <summary>Take a refused message out of the Outbox.</summary>
+    /// <summary>Take a refused message or a held draft out of the Outbox.</summary>
     Discard,
 
     /// <summary>Answer an unconfirmed send: it arrived, so it leaves the Outbox.</summary>
@@ -61,6 +67,9 @@ public enum QueuedAction
     /// <summary>Answer an unconfirmed send: it did not arrive, so it is sent again now, once the
     /// user has confirmed it.</summary>
     ConfirmNotSent,
+
+    /// <summary>Save a held draft again.</summary>
+    SaveAgain,
 }
 
 /// <summary>One message in the Outbox: who it is for, what it says, and why it has not gone.</summary>

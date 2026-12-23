@@ -94,6 +94,7 @@ extension ContentView {
         case .markSent: L10n.action_mark_sent()
         case .confirmNotSent, .sendAgain: L10n.action_send_again()
         case .discard: L10n.action_discard()
+        case .saveAgain: L10n.action_save_again()
         }
     }
 
@@ -104,6 +105,7 @@ extension ContentView {
         case .sending: L10n.outbox_sending()
         case .unconfirmed: L10n.outbox_unconfirmed()
         case .notSent: L10n.outbox_not_sent()
+        case .draftUnconfirmed: L10n.outbox_draft_unconfirmed()
         }
     }
 
@@ -113,7 +115,7 @@ extension ContentView {
         switch state {
         case .waiting: "clock"
         case .sending: "arrow.up.circle"
-        case .unconfirmed: "exclamationmark.triangle"
+        case .unconfirmed, .draftUnconfirmed: "exclamationmark.triangle"
         case .notSent: "xmark.circle"
         }
     }

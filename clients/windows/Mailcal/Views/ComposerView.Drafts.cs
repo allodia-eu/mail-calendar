@@ -318,6 +318,7 @@ public sealed partial class ComposerView
             DraftStatus.Saving => L10n.ComposeDraftSaving(),
             DraftStatus.Saved => L10n.ComposeDraftSaved(),
             DraftStatus.Queued => L10n.ComposeDraftQueued(),
+            DraftStatus.Unconfirmed => L10n.ComposeDraftUnconfirmed(),
             DraftStatus.Failed => L10n.ComposeDraftFailed(),
             _ => null,
         };

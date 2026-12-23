@@ -14,7 +14,7 @@ import uniffi.mailcal_bindings.QueuedRow
 import uniffi.mailcal_bindings.QueuedState
 
 /** What a queued send can be asked to do. Each is exactly one [OutboxIntent]. */
-internal enum class QueuedAction { SEND_NOW, EDIT, CANCEL, CONFIRM_SENT, CONFIRM_NOT_SENT }
+internal enum class QueuedAction { SEND_NOW, EDIT, CANCEL, CONFIRM_SENT, CONFIRM_NOT_SENT, SAVE_AGAIN }
 
 /** One entry in a queued send's menu: the words it shows, and the action it asks for. */
 internal data class QueuedMenuItem(val label: String, val action: QueuedAction)
@@ -81,6 +81,7 @@ internal fun queuedStateText(state: QueuedState, ctx: Context): String = when (s
     QueuedState.UNCONFIRMED -> L10n.outbox_unconfirmed(ctx)
     QueuedState.WAITING -> L10n.outbox_waiting(ctx)
     QueuedState.NOT_SENT -> L10n.outbox_not_sent(ctx)
+    QueuedState.DRAFT_UNCONFIRMED -> L10n.outbox_draft_unconfirmed(ctx)
 }
 
 /**
@@ -90,7 +91,7 @@ internal fun queuedStateText(state: QueuedState, ctx: Context): String = when (s
  */
 internal fun queuedStateMark(state: QueuedState): QueuedStateMark = when (state) {
     QueuedState.WAITING, QueuedState.SENDING -> QueuedStateMark.NONE
-    QueuedState.UNCONFIRMED -> QueuedStateMark.WARNING
+    QueuedState.UNCONFIRMED, QueuedState.DRAFT_UNCONFIRMED -> QueuedStateMark.WARNING
     QueuedState.NOT_SENT -> QueuedStateMark.ERROR
 }
 
@@ -100,7 +101,8 @@ internal fun queuedStateMark(state: QueuedState): QueuedStateMark = when (state)
  * A message in flight cannot be called back, so it offers nothing. One whose delivery is
  * unconfirmed may already be in front of its recipients, so it offers only the two answers to that
  * question and never Send Now, Edit or Cancel: its Send Again is the user saying it did not
- * arrive, which is a different intent from a refused message's Send Again. Edit appears only where
+ * arrive, which is a different intent from a refused message's Send Again. A held draft was never
+ * a send: it is saved again or given up. Edit appears only where
  * the core says a composer can hold the message (`editable`); an invitation answer is not one.
  */
 internal fun queuedActions(
@@ -123,6 +125,10 @@ internal fun queuedActions(
         QueuedState.NOT_SENT -> listOfNotNull(
             QueuedMenuItem(L10n.action_send_again(ctx), QueuedAction.SEND_NOW),
             edit,
+            QueuedMenuItem(L10n.action_discard(ctx), QueuedAction.CANCEL),
+        )
+        QueuedState.DRAFT_UNCONFIRMED -> listOf(
+            QueuedMenuItem(L10n.action_save_again(ctx), QueuedAction.SAVE_AGAIN),
             QueuedMenuItem(L10n.action_discard(ctx), QueuedAction.CANCEL),
         )
     }
@@ -154,5 +160,5 @@ internal fun outboxIntent(
     QueuedAction.EDIT -> OutboxIntent.Edit(account, op, stagingDirectory)
     QueuedAction.CANCEL -> OutboxIntent.Cancel(account, op)
     QueuedAction.CONFIRM_SENT -> OutboxIntent.ConfirmSent(account, op)
-    QueuedAction.CONFIRM_NOT_SENT -> OutboxIntent.ConfirmNotSent(account, op)
+    QueuedAction.CONFIRM_NOT_SENT, QueuedAction.SAVE_AGAIN -> OutboxIntent.ConfirmNotSent(account, op)
 }

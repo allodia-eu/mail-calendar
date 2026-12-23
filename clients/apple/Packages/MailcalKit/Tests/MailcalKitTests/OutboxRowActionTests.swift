@@ -37,6 +37,7 @@ import Testing
         #expect(OutboxRowAction.offered(for: .sending, editable: true).isEmpty)
         #expect(OutboxRowAction.offered(for: .unconfirmed, editable: true) == [.markSent, .confirmNotSent])
         #expect(OutboxRowAction.offered(for: .notSent, editable: true) == [.sendAgain, .edit, .discard])
+        #expect(OutboxRowAction.offered(for: .draftUnconfirmed, editable: false) == [.saveAgain, .discard])
     }
 
     @Test func aSendNoComposerCanHoldIsNeverOfferedEdit() {
@@ -67,6 +68,7 @@ import Testing
         #expect(intent(.cancelSend) == .cancel(account: account, op: op))
         #expect(intent(.markSent) == .confirmSent(account: account, op: op))
         #expect(intent(.discard) == .cancel(account: account, op: op))
+        #expect(intent(.saveAgain) == .confirmNotSent(account: account, op: op))
     }
 
     @Test func sendAgainIsAnAnswerOnAnUnconfirmedRowAndASendOnARefusedOne() {
@@ -82,7 +84,7 @@ import Testing
         // It may deliver the message a second time. Send Again on a refused message is an
         // ordinary send of something that did not go, and asks nothing.
         #expect(OutboxRowAction.confirmNotSent.needsConfirmation)
-        for action in [OutboxRowAction.sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard] {
+        for action in [OutboxRowAction.sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard, .saveAgain] {
             #expect(!action.needsConfirmation)
         }
     }
@@ -90,7 +92,7 @@ import Testing
     @Test func onlyCancelAndDiscardAreDestructive() {
         #expect(OutboxRowAction.cancelSend.isDestructive)
         #expect(OutboxRowAction.discard.isDestructive)
-        for action in [OutboxRowAction.sendNow, .edit, .markSent, .confirmNotSent, .sendAgain] {
+        for action in [OutboxRowAction.sendNow, .edit, .markSent, .confirmNotSent, .sendAgain, .saveAgain] {
             #expect(!action.isDestructive)
         }
     }
