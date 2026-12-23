@@ -523,6 +523,8 @@ cannot be read. Without it a background pass still open, or a document the store
 account again. The host removes, tells, and removes once more: a pass can have stored one between the first two.
 A background pass that has read the accounts and has no core yet is not known to the core. The Apple client keeps count
 of the removals (`AccountRemovals`): such a pass stores nothing after one that worked, and stops once its core is open.
+Android needs no such count: an account is removed there only through the core, one at a time, and the core remembers
+that it was erased when the pass hands in what it read before.
 
 Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
 Allodia grant. A background core drops that grant when it opens
