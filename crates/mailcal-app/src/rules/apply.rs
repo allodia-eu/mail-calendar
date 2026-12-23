@@ -227,12 +227,12 @@ fn write(
 
 /// What a new row starts as on an account offering `offers`.
 pub(super) fn defaults(offers: Offers) -> Defaults {
-    let first = |list: &[(mailcal_viewmodel::rules::RuleConditionKind, Vec<_>)]| {
+    let first = |list: &[(mailcal_rules::mail_rules::RuleConditionKind, Vec<_>)]| {
         list.first().map(|(kind, ops)| {
             let op = ops
                 .first()
                 .copied()
-                .unwrap_or(mailcal_viewmodel::rules::RuleTextOperator::Contains);
+                .unwrap_or(mailcal_rules::mail_rules::RuleTextOperator::Contains);
             (*kind, op)
         })
     };
@@ -247,7 +247,7 @@ pub(super) fn defaults(offers: Offers) -> Defaults {
                 .into_iter()
                 .chain(Offers::operators(&offers.exceptions, kind))
                 .next()
-                .unwrap_or(mailcal_viewmodel::rules::RuleTextOperator::Contains)
+                .unwrap_or(mailcal_rules::mail_rules::RuleTextOperator::Contains)
         }),
     }
 }

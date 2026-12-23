@@ -1,6 +1,6 @@
 //! An account's labels as a client draws them (`docs/labels.md`): the engine's list, the name and
 //! colour this device keeps for the labels of accounts that keep neither, and the one resolver
-//! that turns them into looks (`mailcal_viewmodel::labels`).
+//! that turns them into looks (`mailcal_rules::labels`).
 //!
 //! Nothing is cached: a look is built from the store and the preferences on each call, which
 //! suits a page or a picker. A surface that draws a label on every row builds the looks of the
@@ -9,9 +9,7 @@
 use std::collections::BTreeMap;
 
 use engine_api::{AccountId, ApiError, Label, LabelAxis, LabelId, LabelSupport, Provider};
-use mailcal_viewmodel::labels::{
-    LabelLook, LabelPaletteEntry, LocalLabel, label_looks, label_palette,
-};
+use mailcal_rules::labels::{LabelLook, LabelPaletteEntry, LocalLabel, label_looks, label_palette};
 
 use crate::{App, Surface};
 

@@ -5,12 +5,11 @@
 //! was received. The table lives here, once, because two callers must agree on it: the row menu,
 //! which reads it off the snapshot to label and enable its items, and the batch write, which
 //! reads it off the store's thread index when the action lands. A message row reaches itself.
-//!
-//! Only reading a stored message needs the engine facade; the table itself builds without it.
 
-#[cfg(feature = "engine")]
-use engine_api::{Keyword, MailListRow, SystemKeyword};
-use engine_core::ids::MailboxId;
+use engine_core::{
+    ids::MailboxId,
+    mail::{Keyword, SystemKeyword},
+};
 
 /// What a message is to the account holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,14 +24,13 @@ pub enum MessageKind {
     Draft,
 }
 
-#[cfg(feature = "engine")]
 impl MessageKind {
-    /// The kind of a stored message: a draft by the engine's draft keyword, which every
-    /// transport's own tell is normalised onto; otherwise sent when `outgoing` (its `From` is
+    /// The kind of a message carrying `keywords`: a draft by the engine's draft keyword, which
+    /// every transport's own tell is normalised onto; otherwise sent when `outgoing` (its `From` is
     /// the owner's address, which only the app knows), else received.
     #[must_use]
-    pub fn of(row: &MailListRow, outgoing: bool) -> Self {
-        if is_draft(row) {
+    pub fn of(keywords: &[Keyword], outgoing: bool) -> Self {
+        if is_draft(keywords) {
             Self::Draft
         } else if outgoing {
             Self::Sent
@@ -42,11 +40,10 @@ impl MessageKind {
     }
 }
 
-/// Whether a stored message carries the engine's draft keyword.
-#[cfg(feature = "engine")]
-pub(crate) fn is_draft(row: &MailListRow) -> bool {
-    row.keywords
-        .contains(&Keyword::system(SystemKeyword::Draft))
+/// Whether `keywords` hold the engine's draft keyword.
+#[must_use]
+pub fn is_draft(keywords: &[Keyword]) -> bool {
+    keywords.contains(&Keyword::system(SystemKeyword::Draft))
 }
 
 /// One action a row menu offers, listed in the order every menu lists them.

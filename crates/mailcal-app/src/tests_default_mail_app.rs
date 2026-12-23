@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{FakeProvider, account, app, app_with_prefs};
-use mailcal_viewmodel::{DefaultMailAppOutcome, DefaultMailAppSupport};
+use mailcal_rules::{DefaultMailAppOutcome, DefaultMailAppSupport};
 
 use super::Surface;
 use crate::{preferences_file::ScratchPreferences, tests_fakes as fakes};

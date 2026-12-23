@@ -12,7 +12,7 @@
 
 use engine_api::Provider;
 use mailcal_account::Preferences;
-use mailcal_viewmodel::{FolderNotice, FolderRow};
+use mailcal_rules::{FolderNotice, FolderRow};
 
 use crate::{App, preferences_file::PreferencesFile, reference::FolderRef};
 

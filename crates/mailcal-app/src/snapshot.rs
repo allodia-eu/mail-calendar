@@ -18,9 +18,8 @@ use std::{
 use engine_api::{
     AccountId, CanonicalEmail, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword,
 };
-use mailcal_viewmodel::{
-    AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, search_scope_menu, view,
-};
+use mailcal_rules::search_scope_menu;
+use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, view};
 
 use crate::{
     App, Scope,

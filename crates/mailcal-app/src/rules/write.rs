@@ -6,7 +6,7 @@
 use engine_api::{
     AccountId, FailureClass, Kept, LossReason, MailRule, Provider, RulePart, RulesReceipt,
 };
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleElsewhere, RuleKept, RuleReceiptRow, RulesChangeKind, RulesFailure, RulesResult,
 };
 

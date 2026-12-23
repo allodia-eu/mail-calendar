@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::AccountId;
 use fakes::{FakeProvider, account, app, flat_previews, flat_subjects, message, msg};
-use mailcal_viewmodel::{SearchScope, ViewMode};
+use mailcal_rules::SearchScope;
+use mailcal_viewmodel::ViewMode;
 
 use super::{Intent, Surface, sync::STREAM_CHUNK_SIZE};
 use crate::tests_fakes as fakes;
@@ -421,7 +422,7 @@ async fn a_live_commit_keeps_the_senders_photos() {
     app.apply_live_mail_delta(&one, &[from_ada], &[], 0);
 
     let rows = app.mailbox_list().rows;
-    let Some(mailcal_viewmodel::view::SnapshotRow::Flat(row)) = rows.first() else {
+    let Some(mailcal_rules::SnapshotRow::Flat(row)) = rows.first() else {
         panic!("one flat row: {rows:?}");
     };
     assert_eq!(

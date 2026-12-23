@@ -5,7 +5,7 @@
 
 use mailcal_composer::DraftBlobHandle;
 /// Which folders an active search covers: the shared rule's own type.
-pub use mailcal_viewmodel::SearchScope;
+pub use mailcal_rules::SearchScope;
 
 // The two terminal-state enums a host renders: the send hint and the calendar write hint;
 // and the intent enum itself. Their own files so this one stays under the 500-line limit;

@@ -10,7 +10,7 @@ use mailcal_account::drafted_reply_keyword;
 use mailcal_ai::{
     DraftRequest, Exemplars, LanguageCode, StyleGuide, ThreadMessage, corpus, draft_reply,
 };
-use mailcal_viewmodel::{SignatureSlotKind, sent_ids};
+use mailcal_rules::{SignatureSlotKind, sent_ids};
 
 use super::{AiFailure, AiRun, reply_draft_flow::Made};
 use crate::{App, CompositionId, reference::MessageRef};

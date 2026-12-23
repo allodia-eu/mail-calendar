@@ -4,8 +4,6 @@
 //! Archive and Delete on a conversation row move the conversation, except what stays put: Sent
 //! copies, drafts, and anything already in the destination. The row menu, which enables a move
 //! from the snapshot, and the batch write, which makes it from the store, both ask `moves`.
-//! Pure over `engine-core` types, so a host without the engine facade decides it exactly as the
-//! native app does.
 
 use engine_core::ids::{MailboxId, ProviderKey};
 
@@ -22,19 +20,6 @@ pub struct ConversationMessage {
     /// Whether it carries the engine's draft keyword, which every transport's own tell is
     /// normalised onto. Never told by a folder's name.
     pub draft: bool,
-}
-
-#[cfg(feature = "engine")]
-impl ConversationMessage {
-    /// The facts of a stored message.
-    #[must_use]
-    pub fn of(row: &engine_api::MailListRow) -> Self {
-        Self {
-            key: row.mail.key.clone(),
-            mailboxes: row.mailboxes.clone(),
-            draft: crate::row_reach::is_draft(row),
-        }
-    }
 }
 
 /// The folders a conversation's move is made to: the roles a move has a meaning for.

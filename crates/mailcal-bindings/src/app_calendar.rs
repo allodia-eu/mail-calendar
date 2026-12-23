@@ -12,9 +12,9 @@
 //! which `Surface::Calendar` (now a cache-invalidation signal) tells the client to re-pull.
 
 use mailcal_app::{CalendarPage as AppCalendarPage, EventDetail as AppEventDetail, EventRef};
+use mailcal_rules::color::{CalendarColor as AppCalendarColor, Swatch as AppSwatch};
 use mailcal_viewmodel::calendar::{
     CalendarRow as AppCalendarRow,
-    color::{CalendarColor as AppCalendarColor, Swatch as AppSwatch},
     grid::{AllDayBand as AppAllDayBand, GridDay as AppGridDay, TimedSegment as AppTimedSegment},
 };
 

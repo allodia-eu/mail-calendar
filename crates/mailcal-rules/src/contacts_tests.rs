@@ -10,9 +10,11 @@
 
 use std::collections::BTreeSet;
 
-use engine_api::{
-    AccountId, CanonicalEmail, ContactCard, ContactId, ContactKind, ContactSourceClass, Person,
-    PersonId, PersonSource, PersonSourceId, SourcedValue,
+use engine_core::{
+    contact::{ContactCard, ContactKind, ContactSourceClass},
+    ids::{AccountId, AddressBookId, ContactId, PersonId},
+    membership::Memberships,
+    people::{CanonicalEmail, Person, PersonSource, PersonSourceId, SourcedValue},
 };
 
 use super::*;
@@ -34,7 +36,7 @@ fn stored(id: &PersonSourceId, writable: bool) -> PersonSource {
         id.account.clone(),
         ContactCard::new(
             id.contact.clone(),
-            engine_api::Memberships::of_one(engine_api::AddressBookId::try_from("book").unwrap()),
+            Memberships::of_one(AddressBookId::try_from("book").unwrap()),
         ),
         ContactSourceClass::Personal,
         writable,

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use engine_api::{
     AccountId, LabelAxis, LabelId, MailEdit, MailListRow, Provider, ProviderKey, keyword_for_label,
 };
-use mailcal_viewmodel::{LabelPicker, NewLabel, label_picker, labels_page::LabelsResult};
+use mailcal_rules::{LabelPicker, NewLabel, label_picker, labels_page::LabelsResult};
 
 use super::{
     WriteEnd, WriteRefresh,
@@ -240,7 +240,7 @@ impl<P: Provider> App<P> {
         &self,
         account: &AccountId,
         message: &engine_api::Message,
-    ) -> Vec<mailcal_viewmodel::labels::LabelLook> {
+    ) -> Vec<mailcal_rules::labels::LabelLook> {
         let Some(book) = self.label_book(account).await else {
             return Vec::new();
         };

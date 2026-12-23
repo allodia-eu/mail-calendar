@@ -3,7 +3,7 @@
 //! window read from elsewhere kept to the second until an end is changed.
 
 use engine_api::{UtcDateTime, VacationResponse};
-use mailcal_viewmodel::automatic_replies::{ReplyBound, ReplyRefusal};
+use mailcal_rules::automatic_replies::{ReplyBound, ReplyRefusal};
 
 use super::{C, I, act, at, change, fixture, form, reply, set_date, set_time, type_message};
 use crate::{

@@ -140,7 +140,7 @@ pub use jmap::{
     connect_jmap_watcher, jmap_base_url, load_jmap_str,
 };
 pub use log_handle::account_log_handle;
-pub use mailcal_viewmodel::{
+pub use mailcal_rules::{
     AccountSignatureAssignment, SignatureId, SignatureSlot, Signatures, StoredSignature,
 };
 pub use managesieve::managesieve_addr;

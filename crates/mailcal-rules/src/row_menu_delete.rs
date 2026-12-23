@@ -75,7 +75,3 @@ impl Found<'_> {
             .any(|m| m.filed_in(trash) && m.folders.iter().any(|key| key != trash.key().as_str()))
     }
 }
-
-#[cfg(all(test, feature = "engine"))]
-#[path = "row_menu_delete_tests.rs"]
-mod tests;

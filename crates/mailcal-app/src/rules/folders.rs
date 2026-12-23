@@ -4,8 +4,8 @@
 //! here.
 
 use engine_api::{Mailbox, RuleMailbox, RuleVocabulary};
-use mailcal_viewmodel::{
-    FolderRole, folder_paths, folder_role, mailbox_role_to_folder_role, rules::RuleFolder,
+use mailcal_rules::{
+    FolderRole, folder_paths, folder_role, mail_rules::RuleFolder, mailbox_role_to_folder_role,
     sorted_folder_rows,
 };
 

@@ -47,7 +47,8 @@ mailcal-autodetect = { workspace = true }
 # deciding for itself what an unanswered organiser means. With `serde`, because the signature
 # library and the display preferences' values it defines are stored here. It depends on no
 # `mailcal-*` crate, so depending on it here adds no cycle.
-mailcal-viewmodel = { workspace = true, features = ["serde"] }
+mailcal-rules = { workspace = true, features = ["serde"] }
+mailcal-viewmodel = { workspace = true }
 # The link policy a clicked link in a message passes (`is_openable_link`), applied to a meeting's
 # Join and dial-in links when the detail is built, so no client decides it again.
 engine-html = { workspace = true }

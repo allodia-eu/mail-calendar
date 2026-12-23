@@ -1,43 +1,24 @@
 [package]
 name = "mailcal-viewmodel"
-description = "Pure view-models for Allodia Mail & Calendar: immutable mailbox-list and calendar-agenda snapshots projected from engine-api types, shared by every host renderer."
+description = "Pure view-models for Allodia Mail & Calendar over the engine's store: the mailbox list, the calendar, the outbox and the reading snapshot, projected from engine-api types for every native renderer."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
-[features]
-default = ["engine"]
-# Everything that projects from `engine-api` items (messages, events, queued writes, the
-# calendar, the mailbox list and the queued folder changes). Without it the crate is the folder
-# projection, what a folder row allows and the name check, the move rules,
-# the row menu, the reading pane's next stop, what a search covers and the settings rules, over
-# `engine-core` types and the pure `engine-html`, which builds for `wasm32-unknown-unknown`.
-engine = ["dep:engine-api", "dep:serde_json"]
-# `Serialize` and `Deserialize` on the folder rows, the move rules' types, the row menu, the
-# search scope, the signature library and the display values, so a host can send or store them.
-serde = ["dep:serde"]
-
 [dependencies]
-# Deliberate exception to "engine-api only": the I/O-free model, without the facade's runtime, so
-# the folder projection, the move rules, the row menu, the reading pane's next stop, the search
-# scope and the settings rules build for wasm32-unknown-unknown (Mailbox, MailboxRole, MailboxId,
-# ProviderKey, AccountId, Importance, UtcDateTime).
-engine-core = { workspace = true }
-# The engine facade the snapshots project from (Message/Event/queued writes).
-engine-api = { workspace = true, optional = true }
-# `image_media_type`, the restricted-name check the media type of a signature's `data:` picture
-# passes. Pure, over `engine-core`, so it builds for wasm32 too.
-engine-html = { workspace = true }
-# Decodes a `data:` picture, to judge it by its bytes.
-base64 = { workspace = true }
-serde = { workspace = true, optional = true }
+# What the projections apply: every rule that needs no store.
+mailcal-rules = { workspace = true }
+# The engine facade the snapshots project from (stored rows, queued writes, busy answers).
+engine-api = { workspace = true }
 # Reads the draft out of a held draft save, which the facade has no reader for.
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
+# Names a message and its thread when a test builds the stored row a snapshot is projected from:
+# the facade does not re-export `MessageId`.
+engine-core = { workspace = true }
 
 [lints]
 workspace = true

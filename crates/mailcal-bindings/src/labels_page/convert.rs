@@ -2,7 +2,7 @@
 //! `docs/waiting.md`): while a change is written or a read runs, every control is held; a change
 //! to one label holds that label's controls.
 
-use mailcal_viewmodel::{labels::LabelPaletteEntry, labels_page as vm};
+use mailcal_rules::{labels::LabelPaletteEntry, labels_page as vm};
 
 use super::records::{
     LabelChangeKind, LabelDeleteNote, LabelNameCheck, LabelNameProblem, LabelPaletteColour,

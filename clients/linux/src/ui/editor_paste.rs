@@ -48,7 +48,7 @@ use super::composer_attach::AcceptFiles;
 use crate::l10n;
 
 /// The formats the core will sniff a picture out of, asked for in this order. The list mirrors
-/// `mailcal_viewmodel::raster_media_type`; a type missing here is one the core would
+/// `mailcal_rules::raster_media_type`; a type missing here is one the core would
 /// refuse anyway, and one missing there cannot reach the message however it is asked for.
 const PICTURE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 

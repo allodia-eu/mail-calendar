@@ -17,7 +17,7 @@ contract follows from that one line.
 | **The pause** | An account whose **server asked to be left alone** for a while: a rate limit, not a fault | ❌ never: the same status line, in the hint's place | "Sync paused", with the wait behind a hover |
 
 They do not overlap. The core reports an awaited download in
-[`SyncProgressSnapshot::active`](../crates/mailcal-viewmodel/src/sync_progress.rs) and its counts;
+[`SyncProgressSnapshot::active`](../crates/mailcal-rules/src/sync_progress.rs) and its counts;
 a background pass appears only in `accounts`, a refused one only in `throttled`, and an account is
 never in two at once. A client that rendered two of them for one account would be saying the same
 thing twice, in two places.

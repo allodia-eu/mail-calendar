@@ -2,10 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, EmailAddress, Keyword, SystemKeyword};
 use engine_core::{mail::Message, time::UtcDateTime};
-use mailcal_viewmodel::{
-    EmptyReason, ListFilter, ListSort, ListSortDirection, ListSortKey, ListView, SnapshotRow,
-    ViewMode,
-};
+use mailcal_rules::{ListFilter, ListSort, ListSortDirection, ListSortKey, ListView, SnapshotRow};
+use mailcal_viewmodel::{EmptyReason, ViewMode};
 
 use crate::{
     App, Intent, MIN_LOAD_WINDOW, ReaderId,

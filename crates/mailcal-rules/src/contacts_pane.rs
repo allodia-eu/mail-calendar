@@ -7,7 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use engine_api::{AddressBook, AddressBookId, ContactSourceClass};
+use engine_core::{
+    contact::{AddressBook, ContactSourceClass},
+    ids::AddressBookId,
+};
 
 use crate::contacts::sort_key;
 

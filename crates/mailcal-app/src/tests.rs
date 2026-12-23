@@ -11,7 +11,8 @@ use std::{
 
 use engine_api::AccountId;
 use fakes::{FakeProvider, account, app, flat_subjects, message};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow, ViewMode};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 
 use super::{Intent, Surface};
 use crate::tests_fakes as fakes;

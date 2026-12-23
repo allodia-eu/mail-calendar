@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, EmailAddress};
-use mailcal_viewmodel::rules::{RulesListState, RulesOffer};
+use mailcal_rules::mail_rules::{RulesListState, RulesOffer};
 
 use super::{RulesIntent, act, fixture, id, rule};
 use crate::{
@@ -183,8 +183,8 @@ async fn cancel_while_a_save_runs_closes_the_editor_when_it_ends_and_the_page_sa
     app.run_rules().await;
 
     assert_eq!(app.rule_editor(), None);
-    let refused = mailcal_viewmodel::rules::RulesResult::Refused {
-        failure: mailcal_viewmodel::rules::RulesFailure::Unreachable,
+    let refused = mailcal_rules::mail_rules::RulesResult::Refused {
+        failure: mailcal_rules::mail_rules::RulesFailure::Unreachable,
     };
     assert_eq!(app.rules_page().outcome.unwrap().result, refused);
 }

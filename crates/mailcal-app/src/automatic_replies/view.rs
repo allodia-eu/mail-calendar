@@ -2,7 +2,7 @@
 //! (`docs/waiting.md` rule 4).
 
 use engine_api::{AccountId, Provider, TimeZoneId, WindowSupport};
-use mailcal_viewmodel::automatic_replies::{
+use mailcal_rules::automatic_replies::{
     AutomaticRepliesView, ReplyAccountRow, ReplyBound, ReplyFormView, ReplyListState,
     ReplyMessageView, ReplyOffer, ReplyWindow, ReplyWork,
 };

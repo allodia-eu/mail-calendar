@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mailcal_viewmodel::AccountSignatureAssignment;
+use mailcal_rules::AccountSignatureAssignment;
 use serde::{Deserialize, Serialize};
 
 // Which writing style each account drafts in, the own endpoint, the jurisdiction mode.
@@ -44,7 +44,7 @@ pub use display::{CalendarPrefs, DefaultCalendar};
 pub(crate) use file::replace_file;
 pub use file::{load_preferences, preferences_path, save_preferences};
 pub use label_attrs::LabelAttrs;
-pub use mailcal_viewmodel::{
+pub use mailcal_rules::{
     Appearance, CalendarLayout, DEFAULT_VISIBLE_HOURS, MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS,
     TimeFormat, WeekStart, clamp_visible_hours, visible_hours_choices,
 };

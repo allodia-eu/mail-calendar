@@ -27,7 +27,8 @@
 //! shown the same mailbox in two different orders.
 
 use engine_api::{AccountId, Provider, SystemKeyword, UtcDateTime};
-use mailcal_viewmodel::{AccountRow, FlatRow, FolderRow, SearchHorizon, sorted_folder_rows};
+use mailcal_rules::{FlatRow, FolderRow, sorted_folder_rows};
+use mailcal_viewmodel::{AccountRow, SearchHorizon};
 
 use crate::{App, reference::MessageRef};
 
@@ -124,7 +125,7 @@ impl<P: Provider> App<P> {
     }
 
     /// One account's folders, in the **same canonical order the sidebar shows**; special
-    /// folders first in a fixed order, then the rest by name (`mailcal_viewmodel::folders`). An
+    /// folders first in a fixed order, then the rest by name (`mailcal_rules::folders`). An
     /// agent and a person therefore name the same folder the same way.
     pub async fn query_folders(&self, account: &AccountId) -> Vec<FolderRow> {
         sorted_folder_rows(&self.engine.mailboxes(account).await.unwrap_or_default())

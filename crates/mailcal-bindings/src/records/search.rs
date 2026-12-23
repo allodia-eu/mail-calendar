@@ -1,8 +1,8 @@
 //! Searching mail around the field (`docs/search.md`): the scopes beside it, the recent searches
-//! under it, and the form whose fields become the query. Mirrors `mailcal_viewmodel::search` and
+//! under it, and the form whose fields become the query. Mirrors `mailcal_rules::search` and
 //! `search_form`; the value derives are for Linux, which compares and copies these directly.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     SearchDate as AppDate, SearchForm as AppForm, SearchScope as AppScope,
     SearchScopeMenu as AppMenu,
 };

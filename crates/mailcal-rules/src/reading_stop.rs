@@ -6,8 +6,6 @@
 //! message, and a draft says it is one, so it resumes in a composer rather than opening for
 //! reading.
 
-#[cfg(feature = "engine")]
-use crate::view::MailboxListSnapshot;
 use crate::{
     list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow},
     row_menu::MenuMessage,
@@ -22,19 +20,6 @@ pub fn conversation_opens(thread: &ThreadRow, showing_drafts: bool) -> Option<&T
         .then(|| thread.messages.iter().find(|m| m.key == thread.latest_key))
         .flatten();
     summarised.or_else(|| thread.messages.first())
-}
-
-/// The message the reading pane opens once `account`'s `key` has left `snapshot`'s list:
-/// [`stop_after_removing_from`] its rows.
-#[cfg(feature = "engine")]
-#[must_use]
-pub fn stop_after_removing(
-    snapshot: &MailboxListSnapshot,
-    account: &str,
-    key: &str,
-    expanded: impl Fn(&ThreadRow) -> bool,
-) -> Option<MenuMessage> {
-    stop_after_removing_from(snapshot.listed(), account, key, expanded)
 }
 
 /// The message the reading pane opens once `account`'s `key` has left `list`: the next one
@@ -93,7 +78,3 @@ fn of_member(message: &ThreadMessage) -> MenuMessage {
         kind: message.kind,
     }
 }
-
-#[cfg(all(test, feature = "engine"))]
-#[path = "reading_stop_tests.rs"]
-mod tests;

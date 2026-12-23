@@ -20,11 +20,11 @@ impl MailcalApp {
     }
 }
 
-impl From<mailcal_viewmodel::ResetOutcome> for ResetOutcome {
-    fn from(outcome: mailcal_viewmodel::ResetOutcome) -> Self {
+impl From<mailcal_rules::ResetOutcome> for ResetOutcome {
+    fn from(outcome: mailcal_rules::ResetOutcome) -> Self {
         match outcome {
-            mailcal_viewmodel::ResetOutcome::Done => Self::Done,
-            mailcal_viewmodel::ResetOutcome::Failed => Self::Failed,
+            mailcal_rules::ResetOutcome::Done => Self::Done,
+            mailcal_rules::ResetOutcome::Failed => Self::Failed,
         }
     }
 }

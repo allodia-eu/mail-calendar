@@ -9,9 +9,9 @@ use engine_api::{
     MailRule, MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature, RuleLimit,
     RuleMailbox, RulePart, RuleVocabulary, SizeBound, Support, SystemKeyword, TextTest, plan_rules,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     labels::LabelLook,
-    rules::{
+    mail_rules::{
         RuleActionKind as ActionKind, RuleConditionKind as Kind, RuleLoss, RuleLossReason,
         RulePartView, RuleTextOperator as Operator,
     },

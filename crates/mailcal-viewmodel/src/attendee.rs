@@ -19,8 +19,9 @@ use std::collections::HashMap;
 use engine_api::{
     Event, Participant, ParticipantKind, ParticipantRole, ParticipationStatus, normalize_address,
 };
+use mailcal_rules::text::plain_text;
 
-use crate::{ResponseStatus, text::plain_text};
+use crate::ResponseStatus;
 
 /// The longest name or address we hand a client. Matches the invitation card's own limit; the
 /// same values, off the same wire.

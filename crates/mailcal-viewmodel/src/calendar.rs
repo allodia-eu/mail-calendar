@@ -15,10 +15,6 @@
 //! screens.
 
 pub mod agenda;
-/// The shared colour palette, re-exported here because a calendar colour is the surface it
-/// was written for and `CalendarColor`'s name hangs off this path across the FFI. It lives
-/// at [`crate::color`] now that avatars draw from the same palette.
-pub use crate::color;
 pub mod days;
 pub mod focus;
 pub mod grid;
@@ -30,6 +26,7 @@ pub mod pane;
 // The agenda is what this module started as; keep its types reachable at the original
 // path so every existing caller (and the FFI) still resolves.
 pub use agenda::{AccountEvent, CalendarSnapshot, EventRow, build};
+use mailcal_rules::color::CalendarColor;
 
 /// One calendar a user can see, colour, and toggle: the row a calendar manager lists and
 /// the grid colours its blocks from.
@@ -49,7 +46,7 @@ pub struct CalendarRow {
     /// The display name.
     pub name: String,
     /// The resolved colour, for both themes.
-    pub color: color::CalendarColor,
+    pub color: CalendarColor,
     /// Whether its events are currently drawn.
     pub visible: bool,
     /// Whether this account's calendar provider supports writes. The host uses this to

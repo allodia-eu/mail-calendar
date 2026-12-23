@@ -19,7 +19,8 @@ use std::{
 };
 
 use engine_api::{AccountId, Engine};
-use mailcal_viewmodel::{CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ViewMode};
+use mailcal_rules::ContactsSnapshot;
+use mailcal_viewmodel::{CalendarSnapshot, MailboxListSnapshot, ViewMode};
 use tokio::sync::watch;
 
 pub mod account_links;
@@ -175,9 +176,7 @@ use row_cache::CachedRows;
 use scope::Scope;
 use send_settings::SendSettingsState;
 use signatures::SignatureState;
-pub use signatures::{
-    SIGNATURE_IMAGE_LIMIT_BYTES, SignatureBody, SignatureChange, signature_image, signature_name,
-};
+pub use signatures::{SignatureBody, SignatureChange};
 pub use signin_expired::SignInsSeen;
 use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
@@ -371,7 +370,7 @@ pub struct App<P> {
     /// Each account's labels as rows draw them, dated by a generation ([`label_books`](crate::label_books)).
     label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
     /// Each account's listed labels, `None` where it offers none; kept past a dropped book.
-    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_viewmodel::labels::LabelLook>>>>,
+    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_rules::labels::LabelLook>>>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the

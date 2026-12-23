@@ -16,7 +16,7 @@
 
 use mailcal_account::ContactEdit as AppContactEdit;
 use mailcal_app::{ContactTarget as AppContactTarget, RecipientMatch as AppRecipientMatch};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AddressBookGroup as AppAddressBookGroup, AddressBookRef as AppAddressBookRef,
     AddressBookRow as AppAddressBookRow, ContactCardRef as AppContactCardRef,
     ContactDetail as AppContactDetail, ContactRow as AppContactRow,

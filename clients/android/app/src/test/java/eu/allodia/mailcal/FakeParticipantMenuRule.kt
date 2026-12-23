@@ -1,6 +1,6 @@
 // A JVM test cannot load the native core, so the menu on a person in the reading header is
 // replaced by one that answers as the core does for an ordinary address (the core's own tests pin
-// the rule: crates/mailcal-viewmodel/src/participant.rs).
+// the rule: crates/mailcal-composer/src/participant.rs).
 package eu.allodia.mailcal
 
 import org.junit.rules.TestWatcher

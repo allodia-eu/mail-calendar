@@ -3,7 +3,7 @@
 //! message is in the Inbox, a Move to folder action on the folder it is in.
 
 use engine_api::{AccountId, Mailbox, MailboxRole, Message, Provider, ProviderKey};
-use mailcal_viewmodel::rules::{RuleActionKind, RuleConditionKind, RulesOffer};
+use mailcal_rules::mail_rules::{RuleActionKind, RuleConditionKind, RulesOffer};
 
 use super::{
     Editor, Listing, RulesState,

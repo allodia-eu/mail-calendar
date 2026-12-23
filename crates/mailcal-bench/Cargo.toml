@@ -18,6 +18,7 @@ count-allocations = ["dep:stats_alloc"]
 [dependencies]
 # Only the public surface a host drives, so one source can time any version of the core.
 mailcal-app = { workspace = true }
+mailcal-rules = { workspace = true }
 mailcal-viewmodel = { workspace = true }
 engine-api = { workspace = true }
 # The provider port and the domain types it speaks: the bench is the server behind it.

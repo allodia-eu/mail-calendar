@@ -3,7 +3,7 @@
 //! so which value needs quotes is decided there and nowhere else.
 
 use engine_api::{CalendarDate, MailQuery, Provider, ScopedTerm, TextField, to_local};
-use mailcal_viewmodel::{SearchDate, SearchForm};
+use mailcal_rules::{SearchDate, SearchForm};
 
 use crate::{App, helpers::now_utc};
 

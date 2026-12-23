@@ -2,7 +2,7 @@
 //! and shows a size read from the server in the largest unit that holds it whole.
 
 use engine_api::{Condition, SizeBound};
-use mailcal_viewmodel::rules::{RuleConditionKind, RuleSizeUnit, RuleValueRefusal};
+use mailcal_rules::mail_rules::{RuleConditionKind, RuleSizeUnit, RuleValueRefusal};
 
 use super::{
     super::{RuleConditionList, RuleEditorChange},
@@ -89,7 +89,7 @@ async fn a_size_in_mb_is_written_as_bytes_and_reads_back_as_mb() {
         &app,
         change(RuleEditorChange::SetActionKind {
             row: 0,
-            kind: mailcal_viewmodel::rules::RuleActionKind::MarkRead,
+            kind: mailcal_rules::mail_rules::RuleActionKind::MarkRead,
         }),
     )
     .await;

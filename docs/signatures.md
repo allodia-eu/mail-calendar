@@ -65,7 +65,7 @@ Two files, in the app data directory, for one reason:
 
 ## What a signature may hold
 
-Each rule is one function in the core (`mailcal-viewmodel`, which a web host shares), which an
+Each rule is one function in the core (`mailcal-rules`, which a web host shares), which an
 editor asks before the person presses and the save itself acts on, so the two cannot disagree. A
 client words the answer.
 
@@ -324,7 +324,7 @@ touched, so a reopened draft is the document it was saved from.
   slot rule, the resolution precedence, the seed payload, (Android) the order of the
   page-finished script batch, which is what puts the signature above the quote, and (Windows) the
   same three rules (`Mailcal.Tests`). The name and picture rules, the save's queue and its
-  outcome are the core's (`tests_signature_work.rs`, `mailcal-viewmodel`'s `signature_rules_tests.rs`
+  outcome are the core's (`tests_signature_work.rs`, `mailcal-rules`' `signature_rules_tests.rs`
   and `signature_library_tests.rs`, `app_signatures_tests.rs`, `signatures_page_tests.rs`).
 - **GTK's AT-SPI toplevel race remains upstream; Linux no longer enters it.** The old signature
   editor was a modal toplevel. While assistive technology enumerated visible toplevels, GTK could

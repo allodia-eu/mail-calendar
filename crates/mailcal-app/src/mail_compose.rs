@@ -338,7 +338,7 @@ fn engine_attachment(
     // being attached, and it is the one the narrow image check passed.
     let (media_type, bytes) = match blob {
         Some(blob) => (media_type, blobs.remove(&blob)?),
-        None => mailcal_viewmodel::decode_data_image(data_urls.get(&id).copied()?)?,
+        None => mailcal_rules::decode_data_image(data_urls.get(&id).copied()?)?,
     };
     if let Some(expected) = size
         && expected != bytes.len() as u64

@@ -1,7 +1,7 @@
 //! Settings → Signatures as it is put together: free while nothing runs, and while a change runs
 //! or waits every control held and the one that started it running.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AccountSignatureRow, SignatureChangeKind as AppKind, SignatureOutcome as AppOutcome,
     SignatureRefusal as AppRefusal, SignatureResult as AppResult, SignatureRow, SignatureWork,
     SignaturesView,

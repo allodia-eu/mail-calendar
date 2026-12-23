@@ -1,8 +1,8 @@
 //! The contacts view-model: an alphabetical snapshot of **unified people**, and the detail
 //! one of them expands to.
 //!
-//! A pure projection over the engine's [`Person`], mirroring [`crate::calendar::agenda`] for
-//! events; state lives in the engine, grouping and ordering live here, the host renders.
+//! A pure projection over the engine's [`Person`]; state lives in the engine, grouping and ordering
+//! live here, the host renders.
 //!
 //! # The one thing this module does not decide
 //!
@@ -18,7 +18,10 @@
 
 use std::collections::BTreeSet;
 
-use engine_api::{ContactKind, Person, PersonSource, PersonSourceId};
+use engine_core::{
+    contact::ContactKind,
+    people::{Person, PersonSource, PersonSourceId},
+};
 
 use crate::contacts_pane::AddressBookGroup;
 

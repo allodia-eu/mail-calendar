@@ -11,9 +11,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use engine_api::{AccountId, LabelMailboxes, Provider};
-use mailcal_viewmodel::{
-    AccountLabels, AccountMessage, AccountRow, MailboxListSnapshot, labels::LabelLook,
-};
+use mailcal_rules::{AccountLabels, labels::LabelLook};
+use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot};
 
 use crate::App;
 

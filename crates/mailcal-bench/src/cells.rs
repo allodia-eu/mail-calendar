@@ -12,7 +12,8 @@ use std::{
 
 use engine_api::{EmailAddress, TimeZoneId};
 use mailcal_app::{Account, App, AppObserver, FolderRef, Intent, Surface, Telemetry, TimeZoneInit};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::MailboxListSnapshot;
 use serde::Serialize;
 
 use crate::{

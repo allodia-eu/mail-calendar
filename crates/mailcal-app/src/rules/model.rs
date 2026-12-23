@@ -11,9 +11,9 @@ use engine_api::{
     RuleFeature, RuleMailbox, RuleName, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp,
     TextTest,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     labels::LabelLook,
-    rules::{
+    mail_rules::{
         RuleActionKind as ActionKind, RuleActionSummary, RuleConditionKind as Kind,
         RuleConditionSummary, RuleSizeUnit, RuleSummary, RuleTextOperator as Operator,
     },

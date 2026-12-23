@@ -54,7 +54,7 @@ impl Cal {
     }
 
     /// The palette hue this calendar paints in: Work blue, Personal green, Family magenta — three
-    /// well-separated hues from the shared palette (`mailcal-viewmodel::calendar::color`).
+    /// well-separated hues from the shared palette (`mailcal_rules::color`).
     fn color(self) -> &'static str {
         match self {
             Cal::Work => "#2f6fa8",     // palette: blue

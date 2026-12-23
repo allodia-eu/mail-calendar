@@ -17,7 +17,8 @@ use engine_core::{
     mail::{Keyword, SystemKeyword},
 };
 use fakes::{FakeProvider, account, app, unthreaded};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::MailboxListSnapshot;
 
 use super::Intent;
 use crate::tests_fakes as fakes;

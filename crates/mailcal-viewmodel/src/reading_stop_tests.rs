@@ -1,9 +1,10 @@
 //! Where the reading pane lands when the message in it leaves the list.
 
-use super::*;
-use crate::{
-    row_menu::tests::{mail, threaded_in},
-    row_reach::MessageKind,
+use mailcal_rules::MessageKind;
+
+use super::{
+    tests::{mail, threaded_in},
+    *,
 };
 
 fn landed(stop: Option<MenuMessage>) -> Option<(String, MessageKind)> {

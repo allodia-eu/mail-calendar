@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use mailcal_viewmodel::SignatureId;
+use mailcal_rules::SignatureId;
 
 use super::*;
 

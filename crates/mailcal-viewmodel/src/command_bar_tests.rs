@@ -1,12 +1,10 @@
 //! The command bar, and the one menu decision it was built beside: what Delete does in Trash.
 
-use super::*;
-use crate::{
-    row_menu::{
-        RowMenuItem, row_menu,
-        tests::{mail, threaded_in},
-    },
-    row_reach::MessageKind,
+use mailcal_rules::{Command, CommandItem, MessageKind, RowAction, RowMenuItem};
+
+use super::{
+    tests::{mail, threaded_in},
+    *,
 };
 
 fn thread(id: &str) -> MenuRow {

@@ -1,8 +1,9 @@
 //! The calendar pane: which month the mini month shows, which days it marks, the week numbers
 //! down its side, and how the calendars group under their accounts.
 
+use mailcal_rules::color::resolve;
+
 use super::*;
-use crate::calendar::color::resolve;
 
 fn date(raw: &str) -> CalendarDate {
     raw.parse().expect("a valid date")

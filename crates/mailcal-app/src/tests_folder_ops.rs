@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use engine_api::{MailEdit, Mailbox, MailboxId};
 use fakes::{FakeProvider, account, app, message, msg, open_folder};
-use mailcal_viewmodel::{FolderAction, FolderProblem, FolderRow};
+use mailcal_rules::{FolderAction, FolderProblem, FolderRow};
 
 use crate::{
     FolderIntent, Intent,

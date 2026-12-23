@@ -1,7 +1,7 @@
 //! Which library signature each account uses for new messages and for replies or forwards, and
 //! the accessors that read and record it. The library itself is `crate::signatures`.
 
-use mailcal_viewmodel::{AccountSignatureAssignment, SignatureId, SignatureSlot};
+use mailcal_rules::{AccountSignatureAssignment, SignatureId, SignatureSlot};
 
 use super::Preferences;
 

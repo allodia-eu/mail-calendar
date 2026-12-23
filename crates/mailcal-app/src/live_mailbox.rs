@@ -20,9 +20,8 @@ use std::{
 };
 
 use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit, ThreadId};
-use mailcal_viewmodel::{
-    AccountMessage, AccountRow, ListView, attach_labels, search_scope_menu, view,
-};
+use mailcal_rules::{ListView, search_scope_menu};
+use mailcal_viewmodel::{AccountMessage, AccountRow, attach_labels, view};
 
 use crate::{
     App, CachedRows,

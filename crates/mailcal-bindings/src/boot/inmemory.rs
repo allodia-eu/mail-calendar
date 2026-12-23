@@ -11,7 +11,7 @@ use std::{
 use engine_api::{AccountId, EmailAddress, Engine, Provider, TimeZoneId};
 use mailcal_account::{AccountShape, Capability, JmapAccountConfig};
 use mailcal_app::{Account, App, Intent as AppIntent, Telemetry, TimeZoneInit};
-use mailcal_viewmodel::SignatureSlotKind;
+use mailcal_rules::SignatureSlotKind;
 
 use crate::{
     LogLevel, Logger, MailcalApp, Observer,

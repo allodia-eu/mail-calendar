@@ -12,15 +12,15 @@
 use std::sync::Arc;
 
 use engine_api::{MailListRow, Mailbox};
-
-pub use crate::list_rows::{FlatRow, SnapshotRow, ThreadMessage, ThreadRow};
-use crate::{
-    folders::{AccountFolderRow, FolderRole, FolderRow, sorted_folder_rows},
-    list_rows::ListedRows,
+use mailcal_rules::{
+    AccountFolderRow, AccountPlaces, FolderRole, FolderRow, ListedRows, SnapshotRow,
     list_view::{ListFilter, ListSort, ListView, ListViewMenu},
-    outbox::QueuedRow,
-    row_reach::AccountPlaces,
     search::SearchScope,
+    sorted_folder_rows,
+};
+
+use crate::{
+    outbox::QueuedRow,
     view_rows::{build_flat, build_search, build_threaded},
 };
 
@@ -242,16 +242,16 @@ pub struct MailboxListSnapshot {
     /// client needs to hold that one folder further back. `None` for every list that is not one
     /// folder's, and for a folder that is held in full. Drawn at the end of the rows, or in place
     /// of them when there are none.
-    pub more_on_server: Option<crate::MoreOnServer>,
+    pub more_on_server: Option<mailcal_rules::MoreOnServer>,
     /// A folder change the server refused, until the user dismisses it or changes a folder
     /// again. In every view mode, beside the pane it concerns.
-    pub folder_notice: Option<crate::FolderNotice>,
+    pub folder_notice: Option<mailcal_rules::FolderNotice>,
     /// How the list is sorted and narrowed. The default for a list that cannot be (a search, the
     /// Outbox), whose [`list_menu`](Self::list_menu) is `None`.
     pub list_view: ListView,
     /// The search scopes a client offers beside the search field, and the one in force
     /// (`docs/search.md`, rule 4). On every list, since a scope can be chosen before a search.
-    pub search_scopes: crate::SearchScopeMenu,
+    pub search_scopes: mailcal_rules::SearchScopeMenu,
     /// The sort and filter menu, or `None` for a list that offers none: search results, which
     /// keep their own order (`docs/search.md`), and the Outbox (`docs/list-view.md`).
     pub list_menu: Option<ListViewMenu>,
@@ -377,7 +377,7 @@ pub fn build_sorted(
 #[must_use]
 pub fn unified_unread(account_folders: &[AccountFolderRow]) -> u32 {
     account_folders.iter().fold(0u32, |total, account| {
-        total.saturating_add(crate::folders::inbox_unread(&account.folders))
+        total.saturating_add(mailcal_rules::inbox_unread(&account.folders))
     })
 }
 

@@ -14,7 +14,7 @@ use std::{
 };
 
 use engine_api::{AccountId, LabelChange, LabelSupport, Provider};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     labels::{LabelLook, LabelPaletteEntry},
     labels_page::{LabelChangeKind, LabelsOffer, LabelsOutcome, LabelsResult},
 };

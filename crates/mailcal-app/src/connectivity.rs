@@ -12,7 +12,7 @@ use std::{error::Error as StdError, time::Duration};
 use engine_api::{AccountId, ApiError, Provider};
 use engine_core::error::FailureClass;
 use engine_provider::{ConnectionInfo, ProviderError};
-use mailcal_viewmodel::ConnectivitySnapshot;
+use mailcal_rules::ConnectivitySnapshot;
 use tokio::sync::watch;
 
 use crate::{

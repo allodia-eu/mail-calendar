@@ -7,7 +7,8 @@
 use std::{collections::HashSet, sync::atomic::Ordering};
 
 use engine_api::Provider;
-use mailcal_viewmodel::{CalendarSnapshot, MailboxListSnapshot, ReadingSnapshot, TimeZoneSnapshot};
+use mailcal_rules::TimeZoneSnapshot;
+use mailcal_viewmodel::{CalendarSnapshot, MailboxListSnapshot, ReadingSnapshot};
 
 use crate::{App, ReaderId, SendStatus};
 

@@ -4,7 +4,7 @@
 //! and loaded into the editor again only when the core changed it.
 
 use engine_api::{AutoReply, VacationResponse};
-use mailcal_viewmodel::automatic_replies::{ReplyBody, ReplyRefusal};
+use mailcal_rules::automatic_replies::{ReplyBody, ReplyRefusal};
 
 use super::{
     C, I, act, at, change, fixture, form, gmail_vacation, holiday, html, reply, type_message,

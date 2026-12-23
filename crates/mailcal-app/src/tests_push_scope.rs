@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use mailcal_viewmodel::{AccountSyncRow, PushScope, SyncStrategyKind};
+use mailcal_rules::{AccountSyncRow, PushScope, SyncStrategyKind};
 
 use crate::{
     Intent,

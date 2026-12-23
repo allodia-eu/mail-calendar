@@ -8,6 +8,7 @@ use engine_core::{
     ids::{AccountId, MailboxId, MessageId, ThreadId},
     membership::Memberships,
 };
+use mailcal_rules::{AccountPlaces, MessageKind, RowAction, RowMenuItem, SnapshotRow};
 
 use super::*;
 use crate::view::{AccountMessage, ViewMode, build};
@@ -413,7 +414,10 @@ fn a_row_the_list_no_longer_shows_has_no_menu() {
 #[test]
 fn a_draft_reads_as_a_draft_even_from_the_owners_address() {
     let draft = mail("d1", "drafts", 0, "t", MessageKind::Draft);
-    assert_eq!(MessageKind::of(&draft.row, true), MessageKind::Draft);
+    assert_eq!(
+        MessageKind::of(&draft.row.keywords, true),
+        MessageKind::Draft
+    );
 }
 
 #[test]

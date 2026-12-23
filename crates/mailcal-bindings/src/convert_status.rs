@@ -9,7 +9,7 @@
 use engine_provider::{
     ConnectionInfo as AppConnectionInfo, HttpVersion as AppHttpVersion, TlsVersion as AppTlsVersion,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AccountSyncProgress as AppAccountSyncProgress, ConnectivitySnapshot as AppConnectivity,
     RequestedRefresh as AppRequestedRefresh, SyncProgressSnapshot as AppSyncProgress,
     ThrottledAccount as AppThrottledAccount,

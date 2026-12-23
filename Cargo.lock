@@ -2332,6 +2332,7 @@ dependencies = [
  "mailcal-autodetect",
  "mailcal-jurisdiction",
  "mailcal-oauth",
+ "mailcal-rules",
  "mailcal-user-agent",
  "mailcal-viewmodel",
  "provider-caldav",
@@ -2384,6 +2385,7 @@ dependencies = [
  "mailcal-ai",
  "mailcal-composer",
  "mailcal-jurisdiction",
+ "mailcal-rules",
  "mailcal-viewmodel",
  "ring",
  "rusqlite",
@@ -2423,6 +2425,7 @@ dependencies = [
  "engine-provider",
  "futures",
  "mailcal-app",
+ "mailcal-rules",
  "mailcal-viewmodel",
  "serde",
  "serde_json",
@@ -2472,6 +2475,7 @@ dependencies = [
  "mailcal-mcp",
  "mailcal-nextcloud",
  "mailcal-oauth",
+ "mailcal-rules",
  "mailcal-telemetry",
  "mailcal-viewmodel",
  "provider-imap",
@@ -2568,6 +2572,7 @@ dependencies = [
  "log",
  "mailcal-app",
  "mailcal-l10n",
+ "mailcal-rules",
  "mailcal-viewmodel",
  "schemars",
  "serde",
@@ -2621,6 +2626,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mailcal-rules"
+version = "0.24.0"
+dependencies = [
+ "base64 0.23.1",
+ "engine-core",
+ "engine-html",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mailcal-runtime"
 version = "0.24.0"
 dependencies = [
@@ -2654,11 +2670,9 @@ dependencies = [
 name = "mailcal-viewmodel"
 version = "0.24.0"
 dependencies = [
- "base64 0.23.1",
  "engine-api",
  "engine-core",
- "engine-html",
- "serde",
+ "mailcal-rules",
  "serde_json",
 ]
 

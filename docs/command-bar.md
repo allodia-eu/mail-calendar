@@ -148,7 +148,7 @@ reports its width, with each item in a `GtkRevealer` so it is still measured whi
 
 ## Enforcement
 
-- [`command_bar.rs`](../crates/mailcal-viewmodel/src/command_bar.rs) is the bar, and
+- [`command_bar.rs`](../crates/mailcal-rules/src/command_bar.rs) is the bar, and
   `command_bar_over` is it over rows a host built itself, without the engine facade, as
   `row_menu_over` is the menu ([`row-actions.md`](row-actions.md));
   [`command_bar_tests.rs`](../crates/mailcal-viewmodel/src/command_bar_tests.rs) asserts its order,

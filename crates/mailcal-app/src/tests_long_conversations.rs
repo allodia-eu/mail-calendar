@@ -7,7 +7,8 @@ use std::{
 };
 
 use engine_core::{mail::Message, time::UtcDateTime};
-use mailcal_viewmodel::{ListFilter, MailboxListSnapshot, SnapshotRow, ViewMode};
+use mailcal_rules::{ListFilter, SnapshotRow};
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 
 use crate::{
     App, Intent, MIN_LOAD_WINDOW,

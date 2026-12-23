@@ -11,9 +11,8 @@
 //! are exactly the content `docs/logging.md` forbids in the diagnostic log.
 
 use engine_api::{Event, ParticipationStatus, ScheduleMethod, UtcDateTime, addresses_match};
-use mailcal_viewmodel::{
-    AttendeeTally, InvitationKind, ResponseStatus, effective_response, plain_text,
-};
+use mailcal_rules::plain_text;
+use mailcal_viewmodel::{AttendeeTally, InvitationKind, ResponseStatus, effective_response};
 
 /// The longest `SUMMARY` / `LOCATION` we pass to a client.
 ///

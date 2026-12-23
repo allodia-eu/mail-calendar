@@ -3,7 +3,7 @@
 
 use engine_api::{ProviderError, RuleFeature, RuleLimit, TextOp};
 use engine_provider::TargetRefusal;
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleActionKind, RuleConditionKind, RuleLossReason, RulePartView, RuleTextOperator,
     RuleValueRefusal, RulesChangeKind, RulesFailure, RulesResult,
 };

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{Category, Label, LabelAxis, Message};
-use mailcal_viewmodel::{RowLabels, SnapshotRow};
+use mailcal_rules::{RowLabels, SnapshotRow};
 
 use crate::{
     App, Intent, MessageRef, RowRef, ViewMode,
@@ -128,13 +128,13 @@ async fn the_row_menu_offers_labels_only_on_an_account_that_has_them() {
         .sections
         .iter()
         .flatten()
-        .any(|item| item.action == mailcal_viewmodel::RowAction::Labels);
+        .any(|item| item.action == mailcal_rules::RowAction::Labels);
     assert!(offered);
 }
 
 #[tokio::test]
 async fn a_conversations_labels_submenu_lists_the_account_and_marks_every_message() {
-    use mailcal_viewmodel::{LabelState, RowAction, SubmenuItem};
+    use mailcal_rules::{LabelState, RowAction, SubmenuItem};
 
     use crate::ThreadRef;
 

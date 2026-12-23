@@ -1,5 +1,5 @@
 use engine_api::{AccountId, Mailbox, MailboxCounts, MailboxId};
-use mailcal_viewmodel::ListFilter;
+use mailcal_rules::ListFilter;
 
 use super::{FilteredList, FolderCount, FolderCountStore, Known};
 

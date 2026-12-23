@@ -36,7 +36,7 @@ address book (the engine offers none); dragging a contact between books.
 
 | Rule | Core | Test |
 |---|---|---|
-| 2, 5 (marking) | `groups`, `lists` (`mailcal-viewmodel/src/contacts_pane.rs`) | `contacts_pane_tests.rs` |
+| 2, 5 (marking) | `groups`, `lists` (`mailcal-rules/src/contacts_pane.rs`) | `contacts_pane_tests.rs` |
 | 3 | `App::set_address_book_group_expanded` (`mailcal-app/src/contacts_pane.rs`); `Preferences::contact_group_expanded` | `tests_contacts_pane.rs`, `preferences/contacts_pane.rs` |
 | 5, 6, 7 | `App::rebuild_contacts`, `narrowed` (`mailcal-app/src/contacts.rs`); `App::address_book_groups`, `App::select_address_book` (`contacts_pane.rs`); the engine's `Engine::people` | `tests_contacts_pane.rs` |
 | 8 | `App::contact_targets` (`mailcal-app/src/contacts_write.rs`) | `tests_contacts_pane.rs` |

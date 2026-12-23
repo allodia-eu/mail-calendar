@@ -10,7 +10,8 @@
 //! to be a count, though: [`Total::exact`] is what lets a client show the number.
 
 use engine_api::{AccountId, MailboxId, Provider, SyncScope};
-use mailcal_viewmodel::{ListFilter, MailboxListSnapshot, ViewMode};
+use mailcal_rules::ListFilter;
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 
 use crate::{App, folder_counts::FilteredList, sync_unbound::scope_folder};
 

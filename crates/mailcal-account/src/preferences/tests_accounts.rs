@@ -5,7 +5,7 @@
 //! Split from `tests.rs`, which covers the file itself (round trip, defaults, and what an older
 //! file loads as), to keep both under the 500-line limit.
 
-use mailcal_viewmodel::{SignatureId, SignatureSlot};
+use mailcal_rules::{SignatureId, SignatureSlot};
 
 use super::*;
 

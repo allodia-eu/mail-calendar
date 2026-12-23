@@ -3,7 +3,7 @@
 //! An IMAP or JMAP account keeps no name or colour for a label: the label on a message is a
 //! keyword, which cannot hold either. What the person chose is kept here, by account and label id
 //! text, and read by the one resolver that decides how a label looks
-//! (`mailcal_viewmodel::labels`). An account that keeps them itself never has an entry.
+//! (`mailcal_rules::labels`). An account that keeps them itself never has an entry.
 
 use serde::{Deserialize, Serialize};
 

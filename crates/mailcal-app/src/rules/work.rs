@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use engine_api::{AccountId, FailureClass, Provider, ProviderError};
 use engine_provider::TargetRefusal;
-use mailcal_viewmodel::rules::{RulesFailure, RulesOffer};
+use mailcal_rules::mail_rules::{RulesFailure, RulesOffer};
 
 use super::{Job, Listed, Listing, RulesState, folders, offer};
 use crate::{Account, App, Surface, settings_accounts::Unreached};

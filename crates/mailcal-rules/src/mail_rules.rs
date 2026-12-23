@@ -379,11 +379,11 @@ pub struct RulesView {
     pub focus_pending: bool,
 }
 
-#[path = "rules_editor.rs"]
+#[path = "mail_rules_editor.rs"]
 mod editor;
-#[path = "rules_outcome.rs"]
+#[path = "mail_rules_outcome.rs"]
 mod outcome;
-#[path = "rules_size.rs"]
+#[path = "mail_rules_size.rs"]
 mod size;
 
 pub use editor::{

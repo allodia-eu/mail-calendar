@@ -8,10 +8,10 @@
 //! device this is.
 
 use engine_api::{AccountId, Mailbox, Provider};
-use mailcal_viewmodel::{
-    AccountOffers, AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu,
-    account_places,
+use mailcal_rules::{
+    AccountOffers, AccountPlaces, CommandBar, MenuMessage, MenuRow, RowMenu, account_places,
 };
+use mailcal_viewmodel::AccountRow;
 
 use crate::{
     App,

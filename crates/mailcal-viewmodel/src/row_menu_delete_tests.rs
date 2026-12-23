@@ -6,15 +6,16 @@ use engine_core::{
     ids::{AccountId, MailboxId},
     mail::{Mailbox, MailboxRole},
 };
+use mailcal_rules::{
+    AccountPlaces, MenuRow, MessageKind, RowAction, RowMenu, RowMenuItem, SearchScope,
+    account_places,
+};
 
-use super::super::{
-    RowMenu, RowMenuItem, row_menu,
+use super::{
+    row_menu,
     tests::{mail, threaded_in},
 };
-use crate::{
-    AccountPlaces, MailboxListSnapshot, MenuRow, MessageKind, RowAction, SearchHorizon,
-    SearchScope, account_places, view::AccountMessage,
-};
+use crate::{MailboxListSnapshot, SearchHorizon, view::AccountMessage};
 
 /// A received message filed in each of `folders`.
 fn filed(key: &str, folders: &[&str]) -> AccountMessage {

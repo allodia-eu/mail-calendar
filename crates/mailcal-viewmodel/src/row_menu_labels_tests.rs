@@ -1,11 +1,15 @@
 //! Labels on the row menu and the command bar: offered where the account offers labels, over
 //! rows of one account, acting on the rows (`docs/labels.md`, "Applying").
 
+use mailcal_rules::{
+    AccountOffers, Command, MenuRow, MessageKind, RowAction, RowMenu, RowMenuItem,
+};
+
 use super::{
-    AccountOffers, MenuRow, RowMenu, RowMenuItem, row_menu_with_rules_of,
+    row_menu_with_rules_of,
     tests::{mail, threaded_in},
 };
-use crate::{Command, MessageKind, RowAction, command_bar_offering_of, view::MailboxListSnapshot};
+use crate::{command_bar_offering_of, view::MailboxListSnapshot};
 
 fn thread(id: &str) -> MenuRow {
     MenuRow::Thread {
@@ -144,42 +148,42 @@ fn a_phones_selection_bar_ends_with_labels_where_offered() {
 
 #[test]
 fn a_conversations_labels_submenu_marks_each_label_over_all_its_messages() {
-    let work = crate::labels::LabelLook {
+    let work = mailcal_rules::labels::LabelLook {
         id: "category:Work".to_owned(),
         name: "Work".to_owned(),
         coloured: false,
         colour: None,
-        light: crate::color::neutral_swatches().0,
-        dark: crate::color::neutral_swatches().1,
+        light: mailcal_rules::color::neutral_swatches().0,
+        dark: mailcal_rules::color::neutral_swatches().1,
     };
     let mut snapshot = inbox();
     for row in &mut snapshot.rows {
-        if let crate::list_rows::SnapshotRow::Thread(thread) = row
+        if let mailcal_rules::SnapshotRow::Thread(thread) = row
             && thread.thread_id == "x"
         {
-            thread.messages[0].labels = crate::RowLabels::of(vec![work.clone()]);
+            thread.messages[0].labels = mailcal_rules::RowLabels::of(vec![work.clone()]);
         }
     }
     let offers = AccountOffers {
         rules: &|_| false,
         labels: &|_| {
-            Some(vec![crate::labels::LabelLook {
+            Some(vec![mailcal_rules::labels::LabelLook {
                 id: "category:Work".to_owned(),
                 name: "Work".to_owned(),
                 coloured: false,
                 colour: None,
-                light: crate::color::neutral_swatches().0,
-                dark: crate::color::neutral_swatches().1,
+                light: mailcal_rules::color::neutral_swatches().0,
+                dark: mailcal_rules::color::neutral_swatches().1,
             }])
         },
     };
     let menu = row_menu_with_rules_of(&snapshot, &[thread("x")], false, offers);
     let submenu = labels_item(&menu).unwrap().submenu.as_ref().unwrap();
-    let crate::SubmenuItem::Label(label) = &submenu.sections[0][0] else {
+    let mailcal_rules::SubmenuItem::Label(label) = &submenu.sections[0][0] else {
         panic!("the first item is a label");
     };
     assert_eq!(label.look, work);
-    assert_eq!(label.state, crate::LabelState::Mixed);
+    assert_eq!(label.state, mailcal_rules::LabelState::Mixed);
     let bar = command_bar_offering_of(&snapshot, &[thread("x")], true, offers);
     assert_eq!(bar.menu[0].submenu.as_ref(), Some(submenu));
 }

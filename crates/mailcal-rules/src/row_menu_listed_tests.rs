@@ -9,9 +9,9 @@ use crate::{
     stop_after_removing_from,
 };
 
-const ACCOUNT: &str = "a1";
+pub(super) const ACCOUNT: &str = "a1";
 
-fn message(key: &str, kind: MessageKind, unread: bool, folder: &str) -> ThreadMessage {
+pub(super) fn message(key: &str, kind: MessageKind, unread: bool, folder: &str) -> ThreadMessage {
     ThreadMessage {
         account: ACCOUNT.to_owned(),
         key: key.to_owned(),
@@ -31,7 +31,7 @@ fn message(key: &str, kind: MessageKind, unread: bool, folder: &str) -> ThreadMe
 }
 
 /// A conversation row, its messages newest first.
-fn conversation(thread_id: &str, messages: Vec<ThreadMessage>) -> SnapshotRow {
+pub(super) fn conversation(thread_id: &str, messages: Vec<ThreadMessage>) -> SnapshotRow {
     SnapshotRow::Thread(ThreadRow {
         account: ACCOUNT.to_owned(),
         thread_id: thread_id.to_owned(),
@@ -56,7 +56,7 @@ fn folder(key: &str) -> MailboxId {
     MailboxId::try_from(key).unwrap()
 }
 
-fn places() -> Vec<AccountPlaces> {
+pub(super) fn places() -> Vec<AccountPlaces> {
     vec![AccountPlaces {
         account: ACCOUNT.to_owned(),
         inbox: Some(folder("inbox")),

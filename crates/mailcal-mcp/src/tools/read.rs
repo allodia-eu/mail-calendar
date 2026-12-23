@@ -12,7 +12,8 @@
 //! `get_message` keeps the blast radius at one message the assistant had a reason to open.
 
 use mailcal_app::{MessageDetail, MessagePage};
-use mailcal_viewmodel::{FolderRole, FolderRow, SearchHorizon};
+use mailcal_rules::{FolderRole, FolderRow};
+use mailcal_viewmodel::SearchHorizon;
 use serde_json::Value;
 
 use super::{ToolContext, ToolFailure};

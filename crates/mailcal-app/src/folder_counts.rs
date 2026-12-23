@@ -11,7 +11,7 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use engine_api::{AccountId, Mailbox, MailboxCounts, MailboxId};
-use mailcal_viewmodel::{FolderCounts, HeldCount, ListFilter, server_holds_more};
+use mailcal_rules::{FolderCounts, HeldCount, ListFilter, server_holds_more};
 
 use crate::snapshot::count::CountQueue;
 

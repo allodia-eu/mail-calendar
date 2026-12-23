@@ -17,7 +17,8 @@ use mailcal_account::{
     Preferences, SYNC_DEPTHS, SyncDepth, SyncStrategy, cap_push_folders, effective,
     snap_poll_interval,
 };
-use mailcal_viewmodel::{EmptyReason, PushScope, SyncSettingsSnapshot, SyncStrategyKind};
+use mailcal_rules::{PushScope, SyncSettingsSnapshot, SyncStrategyKind};
+use mailcal_viewmodel::EmptyReason;
 
 use crate::{App, Surface, preferences_file::PreferencesFile, push_scope::push_scope};
 
@@ -241,7 +242,7 @@ impl<P: Provider> App<P> {
     /// [`PushScope::PerFolder`]; any other account has no folders to watch, and this does
     /// nothing. Subscribing past [`mailcal_account::MAX_PUSH_FOLDERS`] is ignored; the account's
     /// page holds an unwatched folder at the limit as well
-    /// ([`mailcal_viewmodel::AccountSyncRow::at_push_limit`]). Toggling implies push, so the
+    /// ([`mailcal_rules::AccountSyncRow::at_push_limit`]). Toggling implies push, so the
     /// account is set to push (a no-op if it already is). Persists and signals
     /// [`Surface::AccountPage`].
     pub async fn set_push_folder(&self, id: &str, folder: &str, subscribed: bool) {

@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use mailcal_viewmodel::SearchScopeMenu;
+use mailcal_rules::SearchScopeMenu;
 
 use super::{
     Intent, SearchScope, dated,

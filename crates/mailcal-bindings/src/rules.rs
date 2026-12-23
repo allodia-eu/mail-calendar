@@ -35,8 +35,8 @@ impl MailcalApp {
     /// What a failed read offers besides Try again: signing in again, for an account that signs
     /// in through its provider and whose grant lacks the permission its rules need. One door,
     /// the account page's own sign-in.
-    fn rules_remedy(&self, view: &mailcal_viewmodel::rules::RulesView) -> Option<RulesRemedy> {
-        use mailcal_viewmodel::rules::{RulesFailure, RulesListState};
+    fn rules_remedy(&self, view: &mailcal_rules::mail_rules::RulesView) -> Option<RulesRemedy> {
+        use mailcal_rules::mail_rules::{RulesFailure, RulesListState};
         if view.state != RulesListState::Failed(RulesFailure::NotPermitted) {
             return None;
         }

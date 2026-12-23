@@ -64,7 +64,7 @@ impl MailcalApp {
     /// `Surface::AutomaticReplies` and `Surface::Settings`). Read from memory, so a UI thread may
     /// ask it.
     pub fn automatic_replies_page(&self) -> AutomaticRepliesPage {
-        use mailcal_viewmodel::automatic_replies::{ReplyFailure, ReplyListState};
+        use mailcal_rules::automatic_replies::{ReplyFailure, ReplyListState};
         let view = self.app.automatic_replies_page();
         let not_permitted = view.state == ReplyListState::Failed(ReplyFailure::NotPermitted)
             || view.read_failed == Some(ReplyFailure::NotPermitted);

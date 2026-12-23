@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, Label, LabelAxis, LabelChange, LabelSupport};
-use mailcal_viewmodel::labels_page::{
+use mailcal_rules::labels_page::{
     LabelChangeKind, LabelDeleteNote, LabelNameProblem, LabelsKept, LabelsListState, LabelsOffer,
     LabelsResult, LabelsView,
 };

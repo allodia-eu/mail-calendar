@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use mailcal_viewmodel::rules as vm;
+use mailcal_rules::mail_rules as vm;
 
 use super::convert::{editor, page};
 use crate::{

@@ -175,8 +175,8 @@ fn read_head(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 }
 
 /// PNG, JPEG, GIF or WebP by magic number: the one table, shared with the composer's dropped
-/// pictures ([`mailcal_viewmodel::raster_media_type`]), so the two surfaces cannot come to
+/// pictures ([`mailcal_rules::raster_media_type`]), so the two surfaces cannot come to
 /// disagree about what a client may be handed.
 pub(super) fn is_raster(head: &[u8]) -> bool {
-    mailcal_viewmodel::raster_media_type(head).is_some()
+    mailcal_rules::raster_media_type(head).is_some()
 }

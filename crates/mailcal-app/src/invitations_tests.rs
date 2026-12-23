@@ -318,7 +318,7 @@ fn an_organizer_who_did_say_keeps_their_answer() {
 
 // --- untrusted text -------------------------------------------------------------------
 //
-// `plain_text` itself is tested where it lives, in `mailcal_viewmodel::text`: the calendar's
+// `plain_text` itself is tested where it lives, in `mailcal_rules::text`: the calendar's
 // attendee list sanitises through it too, so it is no longer an invitation-only rule. What stays
 // here is how *this* card applies it.
 

@@ -3,7 +3,7 @@
 //! final under reduced motion, and decides nothing about what is on which page.
 
 use mailcal_app::ai as core;
-use mailcal_viewmodel::writing_style as vm;
+use mailcal_rules::writing_style as vm;
 
 use super::records::control;
 use crate::ControlState;

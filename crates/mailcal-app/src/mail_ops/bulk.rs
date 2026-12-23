@@ -7,7 +7,7 @@
 //!
 //! Conversations are expanded here rather than in a client. A threaded row's members come from
 //! the store's thread index, which holds messages the windowed list never listed, and which of
-//! them an action reaches is the view-model's table (`docs/row-actions.md`), the one the row menu
+//! them an action reaches is the rules' table (`docs/row-actions.md`), the one the row menu
 //! labels its items from.
 
 use std::collections::HashSet;
@@ -15,10 +15,11 @@ use std::collections::HashSet;
 use engine_api::{
     AccountId, MailEdit, MailListRow, MailboxId, MailboxRole, PendingOpId, Provider, ProviderKey,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
     move_target,
 };
+use mailcal_viewmodel::conversation_message;
 
 use crate::{
     App, BulkAction,
@@ -162,7 +163,10 @@ impl<P: Provider> App<P> {
                     let facts: Vec<Member> = members
                         .iter()
                         .map(|member| Member {
-                            kind: MessageKind::of(member, is_sent(member, owner.as_deref())),
+                            kind: MessageKind::of(
+                                &member.keywords,
+                                is_sent(member, owner.as_deref()),
+                            ),
                             unread: member.mail.flags.is_unread(),
                             flagged: member.mail.flags.flagged(),
                         })
@@ -261,7 +265,7 @@ impl<P: Provider> App<P> {
                         .thread_members(thread)
                         .await
                         .iter()
-                        .map(ConversationMessage::of)
+                        .map(conversation_message)
                         .collect();
                     keys.extend(conversation_moves(&members, &places, destination.as_ref()));
                 }

@@ -6,8 +6,6 @@
 //! file decides only what the bar adds: which actions it carries, in which order, and what stands
 //! in the overflow menu whatever the width.
 
-#[cfg(feature = "engine")]
-use crate::view::MailboxListSnapshot;
 use crate::{
     list_rows::ListedRows,
     row_menu::{AccountOffers, MenuMessage, MenuRow, RowMenu, row_menu_with_rules},
@@ -66,25 +64,6 @@ pub struct CommandBar {
     pub sections: Vec<Vec<CommandItem>>,
     /// The items that always stand in the overflow menu.
     pub menu: Vec<CommandItem>,
-}
-
-/// The bar over `rows`, the selection, against `snapshot`: [`command_bar_over`] its rows.
-#[cfg(feature = "engine")]
-#[must_use]
-pub fn command_bar(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> CommandBar {
-    command_bar_over(snapshot.listed(), rows, desktop)
-}
-
-/// [`command_bar_offering`] over `snapshot`'s rows.
-#[cfg(feature = "engine")]
-#[must_use]
-pub fn command_bar_offering_of(
-    snapshot: &MailboxListSnapshot,
-    rows: &[MenuRow],
-    desktop: bool,
-    offers: AccountOffers<'_>,
-) -> CommandBar {
-    command_bar_offering(snapshot.listed(), rows, desktop, offers)
 }
 
 /// The bar over `rows`, the selection, against `list`. With no row selected every action is
@@ -180,7 +159,3 @@ fn pick(menu: &RowMenu, actions: &[RowAction]) -> CommandItem {
             },
         )
 }
-
-#[cfg(all(test, feature = "engine"))]
-#[path = "command_bar_tests.rs"]
-mod tests;

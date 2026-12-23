@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use engine_api::{AccountId, CalendarDate, MailboxId, MailboxWindows, Provider, SyncWindow};
-use mailcal_viewmodel::sent_mailboxes;
+use mailcal_rules::sent_mailboxes;
 use time::Date;
 
 use crate::{

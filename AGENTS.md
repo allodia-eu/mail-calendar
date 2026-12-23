@@ -111,8 +111,9 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
   Three exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in;
-  `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
-  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`; and
+  `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no store, no
+  runtime and no facade and builds for `wasm32-unknown-unknown`
+  (`cargo xtask check-rules-crate`); and
   `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
   whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,

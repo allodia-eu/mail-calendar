@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use engine_api::SyncObserver as _;
-use mailcal_viewmodel::{ListFilter, MailboxListSnapshot, ViewMode};
+use mailcal_rules::ListFilter;
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 
 use super::*;
 use crate::{

@@ -14,8 +14,6 @@ mod delete;
 
 use self::delete::{delete_item, delete_item_over};
 pub use crate::row_menu_offers::AccountOffers;
-#[cfg(feature = "engine")]
-use crate::view::MailboxListSnapshot;
 use crate::{
     conversation_move::moves,
     label_rows::RowLabels,
@@ -94,30 +92,11 @@ pub struct RowMenu {
     pub sections: Vec<Vec<RowMenuItem>>,
 }
 
-/// The menu for `rows` against `snapshot`: [`row_menu_over`] the snapshot's rows.
-#[cfg(feature = "engine")]
-#[must_use]
-pub fn row_menu(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> RowMenu {
-    row_menu_over(snapshot.listed(), rows, desktop)
-}
-
 /// [`row_menu_with_rules`] on accounts that offer nothing, so a menu without Create rule and
 /// Labels.
 #[must_use]
 pub fn row_menu_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -> RowMenu {
     row_menu_with_rules(list, rows, desktop, AccountOffers::NONE)
-}
-
-/// The menu for `rows` against `snapshot`, [`row_menu_with_rules`] over its rows.
-#[cfg(feature = "engine")]
-#[must_use]
-pub fn row_menu_with_rules_of(
-    snapshot: &MailboxListSnapshot,
-    rows: &[MenuRow],
-    desktop: bool,
-    offers: AccountOffers<'_>,
-) -> RowMenu {
-    row_menu_with_rules(snapshot.listed(), rows, desktop, offers)
 }
 
 /// The menu for `rows` against `list`: one row's own menu, or, for several, the menu that acts
@@ -460,18 +439,10 @@ fn many_rows(rows: &[Found<'_>], offers: AccountOffers<'_>) -> Vec<Vec<RowMenuIt
     vec![state, filing]
 }
 
-#[cfg(all(test, feature = "engine"))]
-#[path = "row_menu_tests.rs"]
-pub(crate) mod tests;
-
-#[cfg(all(test, feature = "engine"))]
+#[cfg(test)]
 #[path = "row_menu_move_tests.rs"]
 mod move_tests;
 
 #[cfg(test)]
 #[path = "row_menu_listed_tests.rs"]
 mod listed_tests;
-
-#[cfg(all(test, feature = "engine"))]
-#[path = "row_menu_labels_tests.rs"]
-mod label_tests;

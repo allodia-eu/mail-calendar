@@ -8,7 +8,7 @@ use engine_api::{
     AccountId, Action, Label, LabelAxis, LabelId, MailRule, MailboxRole, Match, PlanMode, RuleBody,
     RuleMailbox, plan_rules,
 };
-use mailcal_viewmodel::rules::{RuleActionKind, RuleLossReason, RulePartView};
+use mailcal_rules::mail_rules::{RuleActionKind, RuleLossReason, RulePartView};
 
 use super::{
     super::{RuleEditorChange, model::same_rule, offer::problems},

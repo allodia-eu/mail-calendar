@@ -1,0 +1,31 @@
+[package]
+name = "mailcal-rules"
+description = "The product rules of Allodia Mail & Calendar as pure functions over the engine's I/O-free model: folder order, what a row offers, moves, search scope, signatures, contacts and settings, for native hosts and the browser."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# `Serialize` and `Deserialize` on the types a host sends or stores: the folder rows, the row
+# menu, the search scope, the signature library, the display values.
+serde = ["dep:serde"]
+
+# No store, no async runtime and no engine facade, here or below: `cargo xtask check-rules-crate`
+# holds this to `Cargo.lock`, and the gate builds the crate for `wasm32-unknown-unknown`.
+[dependencies]
+# The engine's I/O-free model: ids, folders, messages, contacts, dates.
+engine-core = { workspace = true }
+# `image_media_type`, the restricted-name check the media type of a signature's `data:` picture
+# passes, and the sanitiser a signature's HTML goes through. Pure, over `engine-core`.
+engine-html = { workspace = true }
+# Decodes a `data:` picture, to judge it by its bytes.
+base64 = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

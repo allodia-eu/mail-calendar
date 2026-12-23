@@ -1,7 +1,7 @@
 //! The search form and the query it stands for, both ways.
 
 use engine_api::CalendarDate;
-use mailcal_viewmodel::{SearchDate, SearchForm};
+use mailcal_rules::{SearchDate, SearchForm};
 
 use super::{form_of, query_of};
 

@@ -18,18 +18,18 @@ use std::{
 };
 
 use engine_api::{Importance, MailRow, UtcDateTime};
-
-use crate::{
-    avatar::{self, Avatar},
-    label_rows::RowLabels,
+use mailcal_rules::{
+    FlatRow, MessageKind, RowLabels, SnapshotRow, ThreadMessage, ThreadRow,
+    avatar::{
+        Avatar, {self},
+    },
     list_view::ListSort,
-    row_reach::MessageKind,
     search::search_order,
     text::preview_line,
-    view::{
-        AccountMessage, FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage, ThreadRow,
-        ViewMode,
-    },
+};
+
+use crate::{
+    view::{AccountMessage, MailboxListSnapshot, ViewMode},
     view_order,
 };
 
@@ -55,7 +55,7 @@ fn instant(row: &MailRow) -> Option<UtcDateTime> {
 /// all. A mailbox list shows who a message is *from*: a person's name reads far better than
 /// their address, and the reading view still carries the full `Name <email>` for detail.
 fn sender(row: &MailRow) -> String {
-    crate::sender::address_label(
+    mailcal_rules::sender::address_label(
         row.from_name.as_deref(),
         row.from_addr.as_deref().unwrap_or_default(),
     )
@@ -123,7 +123,7 @@ pub(crate) fn flat_row(item: &AccountMessage) -> FlatRow {
 /// What `item` is to its account; the draft keyword first, so an unsent message carrying the
 /// owner's address never reads as sent.
 fn kind(item: &AccountMessage) -> MessageKind {
-    MessageKind::of(&item.row, item.outgoing)
+    MessageKind::of(&item.row.keywords, item.outgoing)
 }
 
 /// The keys of the folders `item` is filed in.

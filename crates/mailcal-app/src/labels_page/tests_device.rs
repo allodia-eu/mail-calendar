@@ -2,7 +2,7 @@
 //! what this device keeps.
 
 use engine_api::LabelChange;
-use mailcal_viewmodel::labels_page::{LabelNameProblem, LabelsResult};
+use mailcal_rules::labels_page::{LabelNameProblem, LabelsResult};
 
 use super::{Fixture, LabelsIntent, fixture, id, names};
 

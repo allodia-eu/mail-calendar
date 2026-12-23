@@ -3,7 +3,7 @@
 
 use engine_api::Provider;
 use mailcal_account::sanitize_sender_name;
-use mailcal_viewmodel::{
+use mailcal_rules::{
     NewLabel, check_new_label,
     labels::LabelLook,
     labels_page::{LabelNameProblem, LabelNameQuery, check_label_name},

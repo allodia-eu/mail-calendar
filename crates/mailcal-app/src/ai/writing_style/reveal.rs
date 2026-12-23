@@ -1,11 +1,11 @@
 //! A style shown back (`docs/ai.md` rules 15 and 16): the reveal's six pages and the detail's
 //! sections, composed from what is stored so a client only lays them out. The rules each page
-//! follows are `mailcal_viewmodel::writing_style`'s.
+//! follows are `mailcal_rules::writing_style`'s.
 
 use engine_api::Provider;
 use mailcal_account::{StoredWritingStyle, WritingStyleId};
 use mailcal_ai::{LanguageStyle, StyleGuide};
-use mailcal_viewmodel::writing_style::{
+use mailcal_rules::writing_style::{
     RevealCard, RevealHabits, RevealLanguage, RevealLetter, RevealPage, RevealPhrases,
     RevealSection, RevealTopic, card_text, habit_rows, letter_lines, reveal_pages, reveal_runs,
     reveal_sections,

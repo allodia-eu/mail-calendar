@@ -40,6 +40,7 @@ default-members = [
   "crates/mailcal-account",
   "crates/mailcal-autodetect",
   "crates/mailcal-composer",
+  "crates/mailcal-rules",
   "crates/mailcal-viewmodel",
   "crates/mailcal-runtime",
   "crates/mailcal-oauth",
@@ -263,7 +264,10 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 mailcal-app = { path = "crates/mailcal-app" }
 # Rich-message compose document validation and HTML/plain-text rendering, shared by clients.
 mailcal-composer = { path = "crates/mailcal-composer" }
-# Pure view-models (mailbox-list + calendar-agenda snapshots) shared by every host.
+# The product rules as pure functions, for native hosts and the browser: no store, no runtime, no
+# engine facade (`cargo xtask check-rules-crate`).
+mailcal-rules = { path = "crates/mailcal-rules" }
+# Pure view-models projected from the engine's stored rows, shared by every native renderer.
 mailcal-viewmodel = { path = "crates/mailcal-viewmodel" }
 # Loads an account's connection config and builds the concrete providers it drives.
 mailcal-account = { path = "crates/mailcal-account" }

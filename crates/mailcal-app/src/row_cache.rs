@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use engine_api::{AccountId, MailListRow, MailboxId};
-use mailcal_viewmodel::ListView;
+use mailcal_rules::ListView;
 
 /// One cached mailbox-list load: the accounts it spans, the mailboxes it was read for, the window
 /// depth it was read at, and the shared, individually-`Arc`-ed rows, as `App::row_cache` holds
