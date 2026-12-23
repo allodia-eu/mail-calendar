@@ -313,7 +313,7 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   fails on (`cannot find 'X' in scope`). Verify with
   `clients/apple/Scripts/build-and-run.sh --macos --no-run` (add `--iphone`).
 - **A build is not the screen.** `clients/apple/Scripts/test-ui.sh` (XCUITest, simulator only) is
-  the only Apple gate that drives a gesture. CI runs nine of its classes, in
+  the only Apple gate that drives a gesture. CI runs the classes named in
   [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on `main`, at a tag, and on a PR only
   when asked, by the `ios-simulator` label or a manual run. It is outside `CI OK` except at the tag,
   so read its result yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
@@ -362,8 +362,11 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   status); while the ruleset does not require it, GitHub merges a red PR, so read it first. Only
   `main` writes GitHub's caches. The `apple` job never links `aarch64-apple-ios`.
 - **CI jobs share compiled crates through a bucket** ([`.github/actions/kache`](.github/actions/kache/action.yml),
-  which says who writes what); a job that compiles Rust starts with that step. The job summary holds
-  its hits and misses, or says why it built without. A `v*` tag and a fork's PR always do.
+  which says who writes what). A job that compiles the workspace takes that step right after its
+  `Swatinem/rust-cache` step, so the bucket serves only what is not a dependency; `checks` and the
+  packaging jobs (`linux-snap`, `linux-native`) go without. The bucket's key is in no other step's
+  environment; keep it so. The job summary holds the hits and misses, or says why the job built
+  without. A `v*` tag and a fork's PR always do.
 - **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
   apt package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads

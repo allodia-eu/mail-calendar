@@ -4,7 +4,7 @@
 # A workflow of its own because booting and driving a simulator takes longer than every other job
 # and varies with the runner: a test run's median is near 20 minutes on this image. Apart, it has its
 # own queue on `main` and its own time limit, and `CI OK` does not wait for it. The price is a second
-# build of the app, and a verdict that someone has to look at.
+# build of the core and the app, and a verdict that someone has to look at.
 #
 # Where that verdict counts:
 #   - A pull request runs it on request, because each run holds a macOS runner for 15 to 30 minutes:
@@ -83,7 +83,9 @@ env:
 
 jobs:
   ios-simulator:
-    name: iOS simulator suite
+    # Any other label starts a run too, and GitHub reports its skipped job as a check. Under a name of
+    # its own that check does not stand in for the suite's result on the same commit.
+    name: ${{ (github.event_name != 'pull_request' || github.event.label.name == 'ios-simulator') && 'iOS simulator suite' || 'iOS simulator suite (another label)' }}
     if: github.event_name != 'pull_request' || github.event.label.name == 'ios-simulator'
     runs-on: xcode-27
     # Not yet measured on `main`, where it has to be. The slowest tenth of runs took 29 minutes, but
@@ -92,8 +94,7 @@ jobs:
     timeout-minutes: 45
     steps:
       # The steps down to the core build are `ci.yml`'s Apple job's, for its iOS leg. The reasons are
-      # beside them there; what differs is that nothing here saves a GitHub build
-      # cache.
+      # beside them there; what differs is that none of them saves a GitHub cache here.
       - name: Check out the product core
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

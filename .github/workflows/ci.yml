@@ -1412,6 +1412,13 @@ jobs:
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
+      # The workspace tests' entry, which holds every dependency this build needs; one of its own
+      # would be a second copy out of the repo's 10 GB cache budget.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: jmap-stalwart
+          save-if: false
+
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:

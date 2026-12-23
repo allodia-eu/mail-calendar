@@ -13,6 +13,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -22,6 +24,8 @@ from bashtools import bash_argv, bash_problem  # noqa: E402
 ROOT = Path(__file__).resolve().parents[3]
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 SIMULATOR = (ROOT / ".github/workflows/ios-simulator.yml").read_text(encoding="utf-8")
+KACHE = (ROOT / ".github/actions/kache/action.yml").read_text(encoding="utf-8")
+KEY_NAMES = ("KACHE_S3_ACCESS_KEY", "KACHE_S3_SECRET_KEY")
 
 
 def block(text: str, key: str) -> str:
@@ -31,6 +35,21 @@ def block(text: str, key: str) -> str:
     return "\n".join(
         line for line in body[1].splitlines() if line.strip() and not line.lstrip().startswith("#")
     )
+
+
+def jobs(text: str) -> dict[str, str]:
+    parts = re.split(r"^  (?=[\w-]+:$)", block(text, "jobs"), flags=re.MULTILINE)
+    return {part.split(":")[0]: part for part in parts if part.strip()}
+
+
+def steps(text: str, indent: int) -> list[str]:
+    """The steps of one job, or of an action: a list item each, at that indent."""
+    return re.split(rf"^ {{{indent}}}- ", text, flags=re.MULTILINE)[1:]
+
+
+def script(step: str) -> str:
+    """A step's `run: |` body, which ends the step."""
+    return textwrap.dedent(step.split("run: |\n", 1)[1])
 
 
 class Workflows(unittest.TestCase):
@@ -46,14 +65,73 @@ class Workflows(unittest.TestCase):
         self.assertEqual(block(CI, "env"), block(SIMULATOR, "env"))
 
     def test_kache_comes_after_the_cache_of_the_dependencies(self) -> None:
-        """Before it, `RUSTC_WRAPPER` would be in that cache's key, and every restore would miss."""
-        every = f"{block(CI, 'jobs')}\n{block(SIMULATOR, 'jobs')}"
-        jobs = re.split(r"^  (?=[\w-]+:$)", every, flags=re.MULTILINE)
-        both = [job for job in jobs if "Swatinem/rust-cache@" in job and "actions/kache" in job]
-        self.assertGreater(len(both), 5)
-        for job in both:
-            with self.subTest(job=job.split(":")[0]):
+        """Without that cache every dependency comes from the bucket, which limits requests. After
+        kache, `RUSTC_WRAPPER` would be in its key, and every restore would miss."""
+        shared = {
+            name: job
+            for name, job in (jobs(CI) | jobs(SIMULATOR)).items()
+            if "actions/kache" in job
+        }
+        self.assertGreater(len(shared), 5)
+        for name, job in shared.items():
+            with self.subTest(job=name):
+                self.assertIn("Swatinem/rust-cache@", job)
                 self.assertLess(job.index("Swatinem/rust-cache@"), job.index("actions/kache"))
+
+    def test_only_the_kache_step_is_given_the_bucket_key(self) -> None:
+        """What another step runs can end up in a public artifact with its environment in it."""
+        for path in sorted((ROOT / ".github").rglob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if path.parent.name == "kache" or "KACHE" not in text:
+                continue
+            found = block(text, "jobs") + block(text, "env")
+            for step in steps(block(text, "jobs"), 6):
+                if "uses: ./.github/actions/kache\n" in step:
+                    for line in ("access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}",
+                                 "secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}"):
+                        self.assertIn(line, step)
+                        found = found.replace(line, "", 1)
+            with self.subTest(workflow=path.name):
+                self.assertNotRegex(found, r"KACHE\w*_(ACCESS|SECRET)_KEY|secrets\.KACHE|toJSON\(secrets")
+
+    def test_the_kache_action_takes_the_key_back(self) -> None:
+        """kache-action exports the key to the job, so blanking it has to come last and always."""
+        parts = steps(block(KACHE, "runs"), 4)
+        last = parts[-1]
+        self.assertIn("if: always()", last)
+        self.assertEqual(
+            script(last).split(),
+            ["{", *(word for name in KEY_NAMES for word in ("echo", f"'{name}='")), "}", '>>"$GITHUB_ENV"'],
+        )
+        uses = [step for step in parts if "uses:" in step]
+        self.assertEqual(len(uses), 1, "another action may export the key under other names")
+
+    @unittest.skipIf(bash_problem() != "", bash_problem())
+    def test_the_kache_action_writes_the_key_nowhere(self) -> None:
+        first = steps(block(KACHE, "runs"), 4)[0]
+        with tempfile.TemporaryDirectory() as folder:
+            files = {name: Path(folder) / name for name in ("GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY")}
+            run = Path(folder) / "step.sh"
+            run.write_text(script(first), encoding="utf-8", newline="\n")
+            result = subprocess.run(
+                bash_argv(str(run)),
+                check=True,
+                capture_output=True,
+                text=True,
+                env={
+                    **os.environ,
+                    **{name: str(path) for name, path in files.items()},
+                    "GITHUB_REF": "refs/pull/1/merge",
+                    "GITHUB_RUN_ID": "1",
+                    "ACCESS_KEY": "the-access-key",
+                    "SECRET_KEY": "the-secret-key",
+                    "KACHE_S3_BUCKET": "bucket",
+                    "KACHE_S3_ENDPOINT": "https://bucket.invalid",
+                },
+            )
+            written = "".join(path.read_text(encoding="utf-8") for path in files.values() if path.exists())
+        self.assertIn("use=true", written)
+        self.assertNotRegex(result.stdout + result.stderr + written, "the-(access|secret)-key")
 
     @unittest.skipIf(bash_problem() != "", bash_problem())
     def test_the_simulator_ignores_only_what_cannot_reach_the_ios_app(self) -> None:
