@@ -377,14 +377,7 @@ impl<P: Provider> App<P> {
 /// simply quotes the meeting's own subject back. The answer itself is in the iTIP part, which
 /// is what the organiser's client reads.
 fn reply_subject(original: &Message) -> String {
-    let subject = original.envelope.subject.as_deref().unwrap_or_default();
-    if subject.is_empty() {
-        "Re:".to_owned()
-    } else if subject.len() >= 3 && subject[..3].eq_ignore_ascii_case("re:") {
-        subject.to_owned()
-    } else {
-        format!("Re: {subject}")
-    }
+    mailcal_rules::reply_subject(original.envelope.subject.as_deref())
 }
 
 /// The display name the invitation gave this attendee, if it gave one.

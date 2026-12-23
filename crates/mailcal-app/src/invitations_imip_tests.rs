@@ -50,3 +50,12 @@ fn a_subjectless_invitation_still_gets_a_subject() {
     assert_eq!(reply_subject(&message_titled(None)), "Re:");
     assert_eq!(reply_subject(&message_titled(Some(""))), "Re:");
 }
+
+#[test]
+fn a_subject_whose_third_byte_is_inside_a_character_is_prefixed() {
+    // The invitation's sender chooses the subject, so no byte offset into it is a safe cut.
+    assert_eq!(
+        reply_subject(&message_titled(Some("Thé dansant"))),
+        "Re: Thé dansant"
+    );
+}
