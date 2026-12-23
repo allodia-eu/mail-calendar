@@ -332,7 +332,11 @@ fn the_question_names_what_goes_and_what_stays_in_another_folder() {
         ),
     ] {
         assert_eq!(purge_sentence(&target, false), expected);
-        let both = format!("{expected} {}", l10n::delete_permanently_also_elsewhere());
+        let both = if expected == l10n::delete_permanently_message() {
+            l10n::delete_permanently_message_elsewhere().to_owned()
+        } else {
+            format!("{expected} {}", l10n::delete_permanently_also_elsewhere())
+        };
         assert_eq!(purge_sentence(&target, true), both);
     }
 }

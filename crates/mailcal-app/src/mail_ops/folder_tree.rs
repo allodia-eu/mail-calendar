@@ -108,7 +108,8 @@ impl<P: Provider> App<P> {
         // A label's removal takes the label, and the labels inside it, off every message and keeps
         // the mail: a message filed nowhere else is then in the account's Archive, never in Trash
         // (`docs/labels.md`, rule 2).
-        let is_label = target.role.is_none() && self.folders_are_labels(&folder.account).await;
+        let is_label =
+            target.role.is_none() && self.folders_are_labels(&folder.account).await == Some(true);
         let change = if is_label || in_trash(&stored, &target) {
             MailboxChange::Delete {
                 target: target.id.clone(),

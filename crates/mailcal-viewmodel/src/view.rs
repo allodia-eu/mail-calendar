@@ -20,6 +20,7 @@ use crate::{
     list_view::{ListFilter, ListSort, ListView, ListViewMenu},
     outbox::QueuedRow,
     row_reach::AccountPlaces,
+    search::SearchScope,
     view_rows::{build_flat, build_search, build_threaded},
 };
 
@@ -260,7 +261,16 @@ impl MailboxListSnapshot {
         }
     }
 
+    /// A search launched from Trash looks through the other folders instead, unless its scope is
+    /// narrowed to Trash (`docs/search.md`, rules 2 to 4).
     fn showing_trash(&self) -> bool {
+        let narrowed = matches!(
+            self.search_scopes.chosen,
+            SearchScope::CurrentFolder | SearchScope::Subfolders
+        );
+        if self.search_horizon.is_some() && !narrowed {
+            return false;
+        }
         self.places.iter().any(|places| {
             Some(&places.account) == self.selected_account.as_ref()
                 && places

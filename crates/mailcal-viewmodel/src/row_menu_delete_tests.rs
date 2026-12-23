@@ -2,13 +2,19 @@
 
 use std::sync::Arc;
 
-use engine_core::ids::MailboxId;
+use engine_core::{
+    ids::{AccountId, MailboxId},
+    mail::{Mailbox, MailboxRole},
+};
 
 use super::super::{
     RowMenu, RowMenuItem, row_menu,
-    tests::{mail, places, threaded_in},
+    tests::{mail, threaded_in},
 };
-use crate::{MailboxListSnapshot, MenuRow, MessageKind, RowAction, view::AccountMessage};
+use crate::{
+    AccountPlaces, MailboxListSnapshot, MenuRow, MessageKind, RowAction, SearchHorizon,
+    SearchScope, account_places, view::AccountMessage,
+};
 
 /// A received message filed in each of `folders`.
 fn filed(key: &str, folders: &[&str]) -> AccountMessage {
@@ -76,14 +82,82 @@ fn in_trash_the_delete_for_good_says_when_a_message_stays_in_another_folder() {
     }
 }
 
-#[test]
-fn a_label_on_a_message_in_trash_is_no_other_folder() {
-    let messages = [filed("m1", &["trash", "work"])];
-    let mut snapshot = threaded_in("trash", &messages);
-    let mut labels_only = places();
-    labels_only.beside_trash = Vec::new();
-    snapshot.places = vec![labels_only];
+/// The account `a` with an Inbox, `work`, an Important view and a folder named Trash, which the
+/// server gives `trash_role`.
+fn resolved(trash_role: Option<MailboxRole>, folders_are_labels: Option<bool>) -> AccountPlaces {
+    let folder = |key: &str, name: &str, role| {
+        let mut mailbox = Mailbox::new(MailboxId::try_from(key).unwrap(), name);
+        mailbox.role = role;
+        mailbox
+    };
+    let mailboxes = [
+        folder("inbox", "Inbox", Some(MailboxRole::Inbox)),
+        folder("work", "Work", None),
+        folder("important", "Important", Some(MailboxRole::Important)),
+        folder("trash", "Trash", trash_role),
+    ];
+    account_places(
+        &AccountId::try_from("a").unwrap(),
+        &mailboxes,
+        folders_are_labels,
+    )
+}
+
+/// Whether the delete for good offered in Trash on a message filed in `folders` says it stays
+/// elsewhere.
+fn stays_elsewhere(folders: &[&str], places: AccountPlaces) -> bool {
+    let mut snapshot = threaded_in("trash", &[filed("m1", folders)]);
+    snapshot.places = vec![places];
     let menu = menu(&snapshot, &["m1"]);
     assert_eq!(delete(&menu).action, RowAction::PermanentlyDelete);
-    assert!(!delete(&menu).stays_elsewhere);
+    delete(&menu).stays_elsewhere
+}
+
+/// A server that names no Trash of its own has nothing to take the message out of alone, so the
+/// delete takes it from every folder, whatever the folder it is shown in is called.
+#[test]
+fn a_folder_only_named_trash_promises_nothing_stays() {
+    let trash = Some(MailboxRole::Trash);
+    let both = ["trash", "work"];
+    assert!(stays_elsewhere(&both, resolved(trash, Some(false))));
+    assert!(!stays_elsewhere(&both, resolved(None, Some(false))));
+}
+
+/// The server leaves the message in every mailbox but Trash, a view over other mail included.
+#[test]
+fn any_other_mailbox_keeps_a_message_deleted_from_trash() {
+    let places = resolved(Some(MailboxRole::Trash), Some(false));
+    assert!(stays_elsewhere(&["trash", "important"], places));
+}
+
+/// Labels do not keep a message deleted from Trash, and an account that is not connected does not
+/// say whether its folders are labels.
+#[test]
+fn labels_or_an_account_not_connected_promise_nothing_stays() {
+    for labels in [Some(true), None] {
+        let places = resolved(Some(MailboxRole::Trash), labels);
+        assert!(!stays_elsewhere(&["trash", "work"], places), "{labels:?}");
+    }
+}
+
+/// A search from Trash looks through the other folders unless it is narrowed to Trash, so there
+/// Delete takes a message out of the folder it was found in.
+#[test]
+fn a_search_from_trash_is_the_list_of_trash_only_when_narrowed_to_it() {
+    let messages = [filed("m1", &["trash", "work"])];
+    let mut snapshot = threaded_in("trash", &messages);
+    snapshot.search_horizon = Some(SearchHorizon::AllTime);
+    for (scope, expected) in [
+        (SearchScope::CurrentFolder, RowAction::PermanentlyDelete),
+        (SearchScope::Subfolders, RowAction::PermanentlyDelete),
+        (SearchScope::CurrentMailbox, RowAction::Delete),
+        (SearchScope::AllMailboxes, RowAction::Delete),
+    ] {
+        snapshot.search_scopes.chosen = scope;
+        assert_eq!(
+            delete(&menu(&snapshot, &["m1"])).action,
+            expected,
+            "{scope:?}"
+        );
+    }
 }

@@ -101,10 +101,13 @@ extension CommandItem {
 }
 
 /// What a question before deleting for good says about `rows`: one message, one conversation,
-/// or how many of either, and that a message in another folder too stays there
-/// (`docs/command-bar.md`, rule 6).
+/// or how many of either, and that a message in another folder too stays there. One such message
+/// is not deleted at all, so nothing says it is (`docs/command-bar.md`, rule 6).
 enum PurgeWording {
     static func message(for rows: [SelectedRow], staysElsewhere: Bool) -> String {
+        if staysElsewhere, rows.count == 1, case .message = rows[0] {
+            return L10n.delete_permanently_message_elsewhere()
+        }
         let goes = whatGoes(rows)
         return staysElsewhere ? "\(goes) \(L10n.delete_permanently_also_elsewhere())" : goes
     }

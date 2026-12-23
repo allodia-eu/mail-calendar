@@ -86,7 +86,9 @@ import Testing
         #expect(PurgeWording.message(for: [thread, message], staysElsewhere: false)
             == L10n.delete_permanently_conversations(count: 2))
         #expect(PurgeWording.message(for: [message], staysElsewhere: true)
-            == "\(L10n.delete_permanently_message()) \(L10n.delete_permanently_also_elsewhere())")
+            == L10n.delete_permanently_message_elsewhere())
+        #expect(PurgeWording.message(for: [thread], staysElsewhere: true)
+            == "\(L10n.delete_permanently_conversation()) \(L10n.delete_permanently_also_elsewhere())")
     }
 
     @Test func onlyAnItemWithoutAMessageRunsTheBatch() {

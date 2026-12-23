@@ -257,6 +257,7 @@
 	"delete_permanently_conversation": "This conversation will be permanently deleted, apart from your sent messages and drafts in it. This can't be undone.",
 	"delete_permanently_conversations": "{count} conversations will be permanently deleted, apart from your sent messages and drafts in them. This can't be undone.",
 	"delete_permanently_also_elsewhere": "Messages that are also in another folder are only removed from Trash.",
+	"delete_permanently_message_elsewhere": "This message is also in another folder, so it is only removed from Trash.",
 
 	"compose_title_new": "New Message",
 	"compose_to": "To",

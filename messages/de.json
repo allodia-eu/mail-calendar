@@ -257,6 +257,7 @@
 	"delete_permanently_conversation": "Diese Unterhaltung wird endgültig gelöscht, ausgenommen Ihre gesendeten Nachrichten und Entwürfe darin. Das lässt sich nicht widerrufen.",
 	"delete_permanently_conversations": "{count} Unterhaltungen werden endgültig gelöscht, ausgenommen Ihre gesendeten Nachrichten und Entwürfe darin. Das lässt sich nicht widerrufen.",
 	"delete_permanently_also_elsewhere": "Nachrichten, die auch in einem anderen Ordner liegen, werden nur aus dem Papierkorb entfernt.",
+	"delete_permanently_message_elsewhere": "Diese Nachricht liegt auch in einem anderen Ordner und wird daher nur aus dem Papierkorb entfernt.",
 
 	"compose_title_new": "Neue Nachricht",
 	"compose_to": "An",

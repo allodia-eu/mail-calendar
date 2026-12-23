@@ -137,10 +137,12 @@ internal fun CommandBar.deleteItem(): CommandItem? = sections.flatMap { it.items
 
 /**
  * What the question before deleting for good says about [rows]: one, or how many, of which, and
- * with [staysElsewhere] that a message in another folder too stays there.
+ * with [staysElsewhere] that a message in another folder too stays there. One such message is not
+ * deleted at all, so nothing says it is.
  */
 internal fun purgeMessage(ctx: Context, rows: List<SelectedRow>, staysElsewhere: Boolean): String {
     val threads = rows.count { it is SelectedRow.Thread }
+    if (staysElsewhere && rows.size == 1 && threads == 0) return L10n.delete_permanently_message_elsewhere(ctx)
     val goes = when {
         rows.size == 1 && threads == 1 -> L10n.delete_permanently_conversation(ctx)
         rows.size == 1 -> L10n.delete_permanently_message(ctx)

@@ -257,6 +257,7 @@
 	"delete_permanently_conversation": "Esta conversa será eliminada definitivamente, exceto as mensagens enviadas e os rascunhos que contém. Não é possível anular.",
 	"delete_permanently_conversations": "{count} conversas serão eliminadas definitivamente, exceto as mensagens enviadas e os rascunhos que contêm. Não é possível anular.",
 	"delete_permanently_also_elsewhere": "As mensagens que também estão noutra pasta são apenas retiradas da reciclagem.",
+	"delete_permanently_message_elsewhere": "Esta mensagem também está noutra pasta, por isso é apenas retirada da reciclagem.",
 
 	"compose_title_new": "Nova mensagem",
 	"compose_to": "Para",

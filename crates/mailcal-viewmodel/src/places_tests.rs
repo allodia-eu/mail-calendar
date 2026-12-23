@@ -138,7 +138,11 @@ fn an_account_s_places_are_what_each_move_resolves() {
         roled("bin", "Trash", MailboxRole::Trash),
         roled("sent", "Sent", MailboxRole::Sent),
     ];
-    let places = account_places(&AccountId::try_from("acct-1").unwrap(), &mailboxes, false);
+    let places = account_places(
+        &AccountId::try_from("acct-1").unwrap(),
+        &mailboxes,
+        Some(false),
+    );
     assert_eq!(places.account, "acct-1");
     assert_eq!(places.inbox, Some(id("in")));
     assert_eq!(places.archive, Some(id("arc")));
@@ -246,9 +250,9 @@ fn nothing_is_beside_trash_but_a_folder_that_holds_mail_of_its_own() {
         label("Label_1"),
     ];
     let account = AccountId::try_from("acct-1").unwrap();
-    let places = account_places(&account, &mailboxes, false);
+    let places = account_places(&account, &mailboxes, Some(false));
     assert_eq!(places.beside_trash, [id("inbox")]);
-    let labelled = account_places(&account, &mailboxes, true);
+    let labelled = account_places(&account, &mailboxes, Some(true));
     assert_eq!(
         labelled.beside_trash,
         [],

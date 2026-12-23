@@ -75,7 +75,7 @@ impl<P: Provider> App<P> {
         let manages_folders = self.manages_folders(account).await;
         let mut folders = mailcal_viewmodel::sorted_folder_rows(&mailboxes);
         stamp_folder_actions(&mut folders, manages_folders, &pending);
-        if self.folders_are_labels(account).await {
+        if self.folders_are_labels(account).await == Some(true) {
             mark_label_folders(&mut folders, &mailboxes);
         }
         AccountFolderRow {
@@ -86,11 +86,13 @@ impl<P: Provider> App<P> {
     }
 
     /// Whether `account`'s folders are its labels (Gmail's), which deleting removes from the mail
-    /// and leaves the mail itself (`docs/folder-pane.md`, rule 26).
-    pub(crate) async fn folders_are_labels(&self, account: &AccountId) -> bool {
-        self.label_support(account)
-            .await
-            .is_some_and(|support| support.axis == engine_api::LabelAxis::Mailbox)
+    /// and leaves the mail itself (`docs/folder-pane.md`, rule 26). `None` while the account is
+    /// not connected: the store does not say.
+    pub(crate) async fn folders_are_labels(&self, account: &AccountId) -> Option<bool> {
+        let handle = self.account_handle(account).await?;
+        let provider = crate::settings_accounts::connection(Some(&handle)).ok()?;
+        let support = self.engine.label_support(provider, account);
+        Some(support.is_some_and(|support| support.axis == engine_api::LabelAxis::Mailbox))
     }
 
     /// Whether `account`'s provider can change its folder tree.

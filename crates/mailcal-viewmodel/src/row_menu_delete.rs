@@ -65,14 +65,14 @@ impl Found<'_> {
         }
     }
 
-    /// Whether something a delete for good takes is in a folder beside Trash too.
+    /// Whether something a delete for good takes is only taken out of Trash.
     fn stays_elsewhere(&self) -> bool {
-        let Some((places, trash)) = self.places.and_then(|p| Some((p, p.trash.as_ref()?))) else {
+        let Some(trash) = self.places.and_then(|places| places.purge_leaves.as_ref()) else {
             return false;
         };
-        self.moving(None).iter().any(|m| {
-            m.filed_in(trash) && places.any_beside_trash(&mut m.folders.iter().map(String::as_str))
-        })
+        self.moving(None)
+            .iter()
+            .any(|m| m.filed_in(trash) && m.folders.iter().any(|key| key != trash.key().as_str()))
     }
 }
 

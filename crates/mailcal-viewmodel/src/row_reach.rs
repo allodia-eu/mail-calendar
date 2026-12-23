@@ -163,6 +163,11 @@ pub struct AccountPlaces {
     /// The folders other than Trash a message can be filed in beside it. Empty where the account's
     /// folders are its labels, which a message in Trash keeps until it is destroyed.
     pub beside_trash: Vec<MailboxId>,
+    /// The Trash that a delete for good only takes a message out of while any other mailbox holds
+    /// it too: the one the server itself calls Trash. `None` where such a delete takes the message
+    /// from everywhere, on an account whose folders are its labels or whose server names no Trash,
+    /// and where that is not known.
+    pub purge_leaves: Option<MailboxId>,
 }
 
 impl AccountPlaces {
@@ -178,15 +183,11 @@ impl AccountPlaces {
         let there = filed
             .clone()
             .any(|folder| folder == destination.key().as_str());
-        there && !(self.trash.as_ref() == Some(destination) && self.any_beside_trash(&mut filed))
-    }
-
-    /// Whether one of the folders keyed `filed` is a folder beside Trash.
-    pub(crate) fn any_beside_trash<'a>(&self, filed: &mut impl Iterator<Item = &'a str>) -> bool {
-        filed.any(|folder| {
+        let beside_trash = |folder: &str| {
             self.beside_trash
                 .iter()
                 .any(|place| place.key().as_str() == folder)
-        })
+        };
+        there && !(self.trash.as_ref() == Some(destination) && filed.any(beside_trash))
     }
 }

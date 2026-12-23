@@ -94,8 +94,18 @@ know.
    **In Trash's own list such a message is offered Delete permanently, which takes it out of Trash
    and leaves it in the other folder.** The engine decides that as the delete runs, by where the
    server has the message then, so the question does not promise it gone: the item's
-   `stays_elsewhere` is set when anything it takes is in another folder too, and every platform adds
-   `delete_permanently_also_elsewhere` to the question.
+   `stays_elsewhere` is set when anything it takes is in another folder too. Every platform then asks
+   `delete_permanently_message_elsewhere` about one message, which says it only leaves Trash, and adds
+   `delete_permanently_also_elsewhere` to the question about a conversation or several rows.
+
+   `stays_elsewhere` follows the server's rule (`AccountPlaces::purge_leaves`). Any mailbox beside
+   Trash keeps the message, a view such as Important included. It is never set where the delete takes
+   the message from everywhere, or where that is not known: when the server gives no folder the role
+   of Trash, whatever a folder is called, on an account whose folders are its labels, and on one that
+   is not connected.
+
+   **A search launched from Trash is not Trash's list** unless its scope is narrowed to Trash
+   ([`search.md`](search.md), rules 2 to 4): it looks through the other folders.
 
    **A server may be unable to delete one message for good** (IMAP without `UIDPLUS`). It is told
    nothing and the message stays in Trash ([`sending.md`](sending.md), "Queued, refused and never

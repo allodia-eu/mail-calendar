@@ -65,6 +65,7 @@ fn places() -> Vec<AccountPlaces> {
         junk: Some(folder("junk")),
         kept: vec![folder("sent")],
         beside_trash: ["inbox", "archive", "junk", "sent"].map(folder).to_vec(),
+        purge_leaves: Some(folder("trash")),
     }]
 }
 

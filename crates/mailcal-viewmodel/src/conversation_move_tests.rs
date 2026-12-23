@@ -57,7 +57,7 @@ fn account() -> Vec<Mailbox> {
 
 /// Where the moves of the account with `mailboxes` land.
 fn places(mailboxes: &[Mailbox]) -> AccountPlaces {
-    account_places(&AccountId::try_from("a").unwrap(), mailboxes, false)
+    account_places(&AccountId::try_from("a").unwrap(), mailboxes, Some(false))
 }
 
 /// The archive of `messages` on `mailboxes`, as `(target, keys)`.

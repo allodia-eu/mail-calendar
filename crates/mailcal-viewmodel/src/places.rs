@@ -123,17 +123,23 @@ pub fn sent_ids(mailboxes: &[Mailbox]) -> Vec<MailboxId> {
 
 /// Where `account`'s moves land, resolved by [`move_target`] as the writes resolve them, for the
 /// row menu to ask whether a move would take anything. `folders_are_labels` is whether the
-/// account's folders are its labels (Gmail's), which a message in Trash keeps.
+/// account's folders are its labels (Gmail's), which a message in Trash keeps; `None` when it is
+/// not known, as for an account that is not connected.
 #[must_use]
 pub fn account_places(
     account: &AccountId,
     mailboxes: &[Mailbox],
-    folders_are_labels: bool,
+    folders_are_labels: Option<bool>,
 ) -> AccountPlaces {
     let key = |role: MailboxRole| move_target(mailboxes, &role).map(|mailbox| mailbox.id.clone());
     let trash = key(MailboxRole::Trash);
+    let purge_leaves = mailboxes
+        .iter()
+        .find(|mailbox| mailbox.role == Some(MailboxRole::Trash))
+        .filter(|_| folders_are_labels == Some(false))
+        .map(|mailbox| mailbox.id.clone());
     let beside_trash = places(mailboxes)
-        .filter(|mailbox| !folders_are_labels && Some(&mailbox.id) != trash.as_ref())
+        .filter(|mailbox| folders_are_labels != Some(true) && Some(&mailbox.id) != trash.as_ref())
         .map(|mailbox| mailbox.id.clone())
         .collect();
     AccountPlaces {
@@ -144,6 +150,7 @@ pub fn account_places(
         junk: key(MailboxRole::Junk),
         kept: sent_ids(mailboxes),
         beside_trash,
+        purge_leaves,
     }
 }
 

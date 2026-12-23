@@ -25,10 +25,12 @@ class PurgeQuestionTest {
         )
         for ((rows, goes) in cases) {
             assertEquals(goes, purgeMessage(ctx, rows, staysElsewhere = false))
-            assertEquals(
-                "$goes ${L10n.delete_permanently_also_elsewhere(ctx)}",
-                purgeMessage(ctx, rows, staysElsewhere = true),
-            )
+            val stays = if (rows == listOf(message)) {
+                L10n.delete_permanently_message_elsewhere(ctx)
+            } else {
+                "$goes ${L10n.delete_permanently_also_elsewhere(ctx)}"
+            }
+            assertEquals(stays, purgeMessage(ctx, rows, staysElsewhere = true))
         }
     }
 }

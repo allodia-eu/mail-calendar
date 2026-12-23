@@ -78,6 +78,7 @@ pub(crate) fn places() -> AccountPlaces {
         beside_trash: ["inbox", "archive", "junk", "sent", "work"]
             .map(|key| MailboxId::try_from(key).unwrap())
             .to_vec(),
+        purge_leaves: Some(MailboxId::try_from("trash").unwrap()),
     }
 }
 

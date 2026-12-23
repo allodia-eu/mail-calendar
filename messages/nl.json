@@ -257,6 +257,7 @@
 	"delete_permanently_conversation": "Dit gesprek wordt definitief verwijderd, behalve je verzonden berichten en concepten erin. Dit kan niet ongedaan worden gemaakt.",
 	"delete_permanently_conversations": "{count} gesprekken worden definitief verwijderd, behalve je verzonden berichten en concepten erin. Dit kan niet ongedaan worden gemaakt.",
 	"delete_permanently_also_elsewhere": "Berichten die ook in een andere map staan, worden alleen uit de prullenbak gehaald.",
+	"delete_permanently_message_elsewhere": "Dit bericht staat ook in een andere map en wordt daarom alleen uit de prullenbak gehaald.",
 
 	"compose_title_new": "Nieuw bericht",
 	"compose_to": "Aan",

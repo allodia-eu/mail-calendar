@@ -23,7 +23,12 @@ internal static class PurgeQuestion
             PermanentDeleteWording.Conversations => L10n.DeletePermanentlyConversations(count),
             _ => L10n.DeletePermanentlyMessage(),
         };
-        if (staysElsewhere)
+        if (staysElsewhere && wording == PermanentDeleteWording.Message)
+        {
+            // One message that stays in another folder is not deleted, so nothing says it is.
+            message = L10n.DeletePermanentlyMessageElsewhere();
+        }
+        else if (staysElsewhere)
         {
             message = $"{message} {L10n.DeletePermanentlyAlsoElsewhere()}";
         }

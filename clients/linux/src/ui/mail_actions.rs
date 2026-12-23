@@ -199,6 +199,9 @@ pub(super) fn purge_sentence(target: &DeleteTarget, stays_elsewhere: bool) -> St
         .any(|row| matches!(row, SelectedRow::Thread { .. }));
     let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
     let sentence = match (count, conversations) {
+        (..=1, false) if stays_elsewhere => {
+            return l10n::delete_permanently_message_elsewhere().to_owned();
+        }
         (..=1, false) => l10n::delete_permanently_message().to_owned(),
         (..=1, true) => l10n::delete_permanently_conversation().to_owned(),
         (_, false) => l10n::delete_permanently_message_many(count),
