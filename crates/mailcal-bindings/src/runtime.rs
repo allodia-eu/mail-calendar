@@ -23,6 +23,8 @@ use std::{future::Future, time::Instant};
 
 use tokio::runtime::{Builder, Handle, Runtime, RuntimeFlavor};
 
+use crate::credential_store::LONGEST_WAIT;
+
 /// The stack of the thread a blocking FFI call is polled on. An account connect is the deepest
 /// path (dial, provider connect, HTTP client, TLS), and a debug build's futures are several times
 /// the size of a release build's. The memory is reserved, not committed: a thread touches only
@@ -81,6 +83,13 @@ impl FfiRuntime {
 
     pub(crate) fn enter(&self) -> tokio::runtime::EnterGuard<'_> {
         self.runtime().enter()
+    }
+}
+
+impl Drop for FfiRuntime {
+    /// For a runtime whose core did not come to be; a core's own is shut down by then.
+    fn drop(&mut self) {
+        self.shut_down_by(Instant::now() + LONGEST_WAIT);
     }
 }
 
