@@ -4,10 +4,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "clients/linux", "allodia_license/crates/allodia-license", "xtask"]
-# Five members are deliberately absent from `default-members` below, which is what keeps them out
+# Six members are deliberately absent from `default-members` below, which is what keeps them out
 # of a bare `cargo build`/`cargo test`. That list is explicit rather than a subtraction, so a crate
 # added to `members` never joins the default build by accident. `cargo test --workspace` — what
-# `cargo xtask gate` runs — covers all five regardless.
+# `cargo xtask gate` runs — covers all six regardless.
 #
 # The two binding generators (crates/mailcal-bindgen-uniffi for Swift and Kotlin,
 # crates/mailcal-bindgen-cs for C#) are members so they share the lockfile and target dir, which is
@@ -25,6 +25,9 @@ members = ["crates/*", "clients/linux", "allodia_license/crates/allodia-license"
 # values, so it is built whenever either of them is and needs no place here. Membership is what puts
 # its tests — the parser deciding whether a shipped binary carries its credentials — in
 # `cargo test --workspace`, which a build script's own `#[cfg(test)]` would never reach.
+#
+# `crates/mailcal-bench` times the mail list for `scripts/dev/list-baseline.py`. Its absence keeps a
+# development tool, and the allocation counter its feature brings, out of every default build.
 #
 # `allodia_license/crates/allodia-license` is the one crate not under the GPL. Membership is what
 # lets it share this lockfile, these dependency versions and these lints — it reuses

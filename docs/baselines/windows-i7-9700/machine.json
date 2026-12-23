@@ -1,0 +1,8 @@
+{
+ "name": "windows-i7-9700",
+ "processor": "Intel(R) Core(TM) i7-9700 CPU @ 3.00GHz",
+ "threads": 8,
+ "memory_gib": 32,
+ "system": "Windows 10.0.26300",
+ "architecture": "amd64"
+}

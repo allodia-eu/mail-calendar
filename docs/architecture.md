@@ -152,6 +152,10 @@ Reading the map:
   writes with overlays, keyed tasks and timers, driven by events and answered by a host. It has no
   async runtime, no clock and no I/O, and builds for `wasm32-unknown-unknown` as natively; its
   guarantees are in its crate documentation. No crate depends on it yet.
+- **`mailcal-bench`** times the mail list over seeded mailboxes with no client in front of it, driving
+  `mailcal-app` through its public surface. It is the server too, so it implements the engine's
+  provider port itself. Development tooling, outside the default build
+  ([`README.md`](../crates/mailcal-bench/README.md)).
 - **`mailcal-bindings`** may be called from any thread a client has. A blocking method builds
   and polls its work on a thread of its own with a large stack and only makes the caller wait,
   so a host thread's small stack (512 KiB for a Swift concurrency thread) never decides whether
