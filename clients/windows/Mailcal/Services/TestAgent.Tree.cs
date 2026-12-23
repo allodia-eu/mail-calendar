@@ -229,7 +229,7 @@ internal static partial class TestAgent
                 || (role is not null && peer.GetAutomationControlType().ToString() != role)
                 // Nothing here draws a named icon, so a filter that asks for one matches nothing.
                 || icon is not null
-                || (enabled is { } wanted && peer.IsEnabled() != wanted)
+                || (enabled is { } wanted && CanBeActedOn(peer) != wanted)
                 || (signal is not null && SignalOf(peer) != signal)
                 || (has is not null && !Contains(peer, has)))
             {
