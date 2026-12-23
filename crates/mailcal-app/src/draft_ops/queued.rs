@@ -63,8 +63,9 @@ impl<P: Provider> App<P> {
             }
             if status == DraftStatus::Unconfirmed {
                 open.saved = None;
-                open.unanswered = true;
             }
+            // Behind a save that is still on its way, whose copy this one could not name.
+            open.unanswered |= status == DraftStatus::Unconfirmed || err.is_queued();
         });
         self.set_draft_status(composition, status);
         // A held save is a row in the Outbox, and one a newer save took the place of leaves it.

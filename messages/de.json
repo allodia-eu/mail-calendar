@@ -358,7 +358,7 @@
 	"outbox_waiting": "Wartet auf Versand",
 	"outbox_sending": "Wird gesendet…",
 	"outbox_unconfirmed": "Zustellung nicht bestätigt",
-	"outbox_draft_unconfirmed": "Entwurf möglicherweise nicht gespeichert",
+	"outbox_draft_unconfirmed": "Entwurf möglicherweise nicht gespeichert; erneutes Speichern kann einen zweiten Entwurf hinterlassen",
 	"outbox_not_sent": "Nicht gesendet",
 	"outbox_empty": "Es wartet nichts auf den Versand.",
 	"action_send_now": "Jetzt senden",

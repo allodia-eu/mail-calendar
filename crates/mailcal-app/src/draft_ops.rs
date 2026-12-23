@@ -201,7 +201,7 @@ impl<P: Provider> App<P> {
     /// Also what an accepted send calls, because a sent message's draft is exactly a stored
     /// copy nobody wants any more ([`send_draft`](Self::send_draft)).
     ///
-    /// Answers with the copy an unanswered save may have left, which only a sync can find
+    /// Answers with the copy a save may have left under an unknown key, which only a sync can find
     /// ([`delete_unanswered_copy`](Self::delete_unanswered_copy)).
     pub(crate) async fn discard_draft(
         &self,

@@ -358,7 +358,7 @@
 	"outbox_waiting": "Waiting to send",
 	"outbox_sending": "Sending…",
 	"outbox_unconfirmed": "Delivery not confirmed",
-	"outbox_draft_unconfirmed": "Draft may not be saved",
+	"outbox_draft_unconfirmed": "Draft may not be saved; Save Again can leave a second draft",
 	"outbox_not_sent": "Not sent",
 	"outbox_empty": "Nothing is waiting to be sent.",
 	"action_send_now": "Send Now",

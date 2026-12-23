@@ -146,7 +146,7 @@ async fn an_edited_save_takes_the_place_of_a_held_one() {
     app.dispatch(save(COMPOSER, "other words", false)).await;
 
     assert_eq!(puts.lock().unwrap().len(), 1);
-    assert!(outbox(&app).is_empty());
+    assert_eq!(outbox(&app), []);
     assert_eq!(status(&app), DraftStatus::Saved);
 }
 

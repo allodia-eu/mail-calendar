@@ -262,6 +262,10 @@ fn state_label_widget(state: QueuedState, account: &str) -> gtk::Box {
     state_label_text.add_css_class("dim-label");
     state_label_text.add_css_class("caption");
     state_label_text.set_halign(gtk::Align::End);
+    // A state can be a sentence: it wraps rather than taking the subject's width.
+    state_label_text.set_wrap(true);
+    state_label_text.set_max_width_chars(32);
+    state_label_text.set_justify(gtk::Justification::Right);
     let account_label = gtk::Label::new(Some(account));
     account_label.add_css_class("dim-label");
     account_label.add_css_class("caption");

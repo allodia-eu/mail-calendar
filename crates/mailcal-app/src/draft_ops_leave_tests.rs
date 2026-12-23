@@ -10,6 +10,8 @@ use mailcal_composer::{Block, ComposerDocument, InlineContent, Paragraph, TextRu
 use super::{SubmitProvider, app_over};
 use crate::{CompositionId, DraftStatus, DraftsIntent, Intent};
 
+#[path = "draft_ops_behind_tests.rs"]
+mod behind;
 #[path = "draft_ops_held_tests.rs"]
 mod held;
 

@@ -358,7 +358,7 @@
 	"outbox_waiting": "In attesa di invio",
 	"outbox_sending": "Invio in corso…",
 	"outbox_unconfirmed": "Consegna non confermata",
-	"outbox_draft_unconfirmed": "Bozza forse non salvata",
+	"outbox_draft_unconfirmed": "Bozza forse non salvata; salvarla di nuovo può lasciare una seconda bozza",
 	"outbox_not_sent": "Non inviato",
 	"outbox_empty": "Non c'è nulla in attesa di invio.",
 	"action_send_now": "Invia ora",

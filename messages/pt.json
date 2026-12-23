@@ -358,7 +358,7 @@
 	"outbox_waiting": "A aguardar envio",
 	"outbox_sending": "A enviar…",
 	"outbox_unconfirmed": "Entrega não confirmada",
-	"outbox_draft_unconfirmed": "O rascunho pode não ter sido guardado",
+	"outbox_draft_unconfirmed": "O rascunho pode não ter sido guardado; guardá-lo novamente pode deixar um segundo rascunho",
 	"outbox_not_sent": "Não enviada",
 	"outbox_empty": "Não há nada à espera de ser enviado.",
 	"action_send_now": "Enviar agora",

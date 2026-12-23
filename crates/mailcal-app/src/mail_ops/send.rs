@@ -102,9 +102,7 @@ impl<P: Provider> App<P> {
             }
         }
         self.refresh_after_write(account).await;
-        // Only once the message is in Sent: until then a draft with its `Message-ID` may be the
-        // copy the server sends from, or the only one the sender has.
-        if let Some(copy) = unanswered.filter(|_| outcome == SendOutcome::Sent) {
+        if let Some(copy) = unanswered {
             self.delete_unanswered_copy(&copy).await;
         }
         self.clear_send_status_after_delay(generation).await;

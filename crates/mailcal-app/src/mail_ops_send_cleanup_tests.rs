@@ -272,7 +272,7 @@ fn send() -> Intent {
 }
 
 /// The key of a copy the server never confirmed was in the answer that was lost, so the
-/// `Message-ID` the draft and the message share is what finds it once a sync has listed it.
+/// `Message-ID` every save of the composition has is what finds it once a sync has listed it.
 #[tokio::test(start_paused = true)]
 async fn a_delivered_send_takes_away_a_draft_the_server_never_confirmed() {
     let (app, logs) = landed_unanswered(ThreadProvider::with(vec![stored_draft("other")])).await;
@@ -289,18 +289,21 @@ async fn a_delivered_send_takes_away_a_draft_the_server_never_confirmed() {
     );
 }
 
-/// While the message is still on its way, a draft with its `Message-ID` may be the copy the
-/// server is sending from.
+/// The Outbox holds the message, so its draft goes as one with a known key does.
 #[tokio::test(start_paused = true)]
-async fn a_send_that_waits_leaves_an_unconfirmed_draft_in_place() {
-    let (app, logs) = landed_unanswered(ThreadProvider::with(Vec::new()).queueing_send()).await;
+async fn a_send_that_waits_takes_away_a_draft_the_server_never_confirmed() {
+    let (app, logs) =
+        landed_unanswered(ThreadProvider::with(vec![stored_draft("other")]).queueing_send()).await;
 
     dispatch_until(&app, send(), SendStatus::Queued)
         .await
         .await
         .expect("the send finishes");
 
-    assert!(logs.draft_deletes.lock().unwrap().is_empty());
+    assert_eq!(
+        logs.draft_deletes.lock().unwrap().as_slice(),
+        &[ProviderKey::new("draft-1").unwrap()]
+    );
 }
 
 #[tokio::test]

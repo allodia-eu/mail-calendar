@@ -35,10 +35,8 @@ pub(super) struct ThreadProvider {
     caps: Capabilities,
     mailboxes: Vec<Mailbox>,
     messages: Vec<Message>,
-    /// When set, every draft save lands and its answer is lost: the copy is in [`Self::landed`].
-    loses_save_answers: bool,
-    /// What reached the mailbox since it was first read, for the next sync to find.
-    landed: Mutex<Vec<Message>>,
+    /// When set, every draft save lands here for the next sync to find, and its answer is lost.
+    landed: Option<Mutex<Vec<Message>>>,
     submissions: Arc<Mutex<Vec<Draft>>>,
     /// Serves an error instead of the raw source, so a test can drive the path where a
     /// forward cannot read the files it is meant to carry.
@@ -87,8 +85,7 @@ impl ThreadProvider {
                 .with_message_source(),
             mailboxes: vec![inbox, drafts],
             messages,
-            loses_save_answers: false,
-            landed: Mutex::default(),
+            landed: None,
             submissions: Arc::new(Mutex::new(Vec::new())),
             source_fails: false,
             draft_puts: Arc::new(Mutex::new(Vec::new())),
@@ -135,7 +132,7 @@ impl ThreadProvider {
 
     /// A provider that stores every draft it is asked to and never gets to say so.
     pub(super) fn losing_save_answers(mut self) -> Self {
-        self.loses_save_answers = true;
+        self.landed = Some(Mutex::default());
         self
     }
 
@@ -205,8 +202,14 @@ impl Provider for ThreadProvider {
         _chunk_size: usize,
     ) -> EmailStream<'a> {
         let chunk = if cursor.is_some() {
-            let landed = std::mem::take(&mut *self.landed.lock().unwrap());
-            EmailChunk::additive(landed, Vec::new(), None, SyncState::new("email-2"))
+            let landed = self.landed.as_ref();
+            let landed = landed.map(|landed| std::mem::take(&mut *landed.lock().unwrap()));
+            EmailChunk::additive(
+                landed.unwrap_or_default(),
+                Vec::new(),
+                None,
+                SyncState::new("email-2"),
+            )
         } else {
             let present = self.messages.iter().map(|m| m.id.key().clone()).collect();
             EmailChunk::reconcile_last(
@@ -254,10 +257,10 @@ impl Provider for ThreadProvider {
         puts.push((draft.clone(), replacing.cloned()));
         self.draft_metadata.lock().unwrap().push(metadata.clone());
         let key = ProviderKey::new(format!("draft-{}", puts.len())).unwrap();
-        if self.loses_save_answers {
+        if let Some(landed) = &self.landed {
             let mut message = stored_draft(key.as_str());
             message.envelope.message_id = vec![draft.message_id.clone()];
-            self.landed.lock().unwrap().push(message);
+            landed.lock().unwrap().push(message);
             return Err(ProviderError::needs_confirmation("no answer"));
         }
         Ok(DraftReceipt::stored(key).with_kept((self.kept_draft_metadata)(metadata)))

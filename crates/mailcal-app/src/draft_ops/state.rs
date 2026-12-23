@@ -38,8 +38,8 @@ pub(super) struct Composition {
     pub(super) queued: Option<PendingOpId>,
     /// A digest of what `queued` holds, compared as `saved` is.
     pub(super) queued_digest: Option<u64>,
-    /// Whether the server left any save of it unanswered, so that a copy may be stored under a key
-    /// nobody was told.
+    /// Whether a copy may be stored under a key this composition was not told: the server left a
+    /// save unanswered, or a newer save was queued while one was on its way.
     pub(super) unanswered: bool,
     /// The conversation the message belongs to, joined when the composer opened: a reply's or a
     /// forward's from its original, a reopened message's from its own headers. Every save and the
