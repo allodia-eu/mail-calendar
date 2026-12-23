@@ -234,14 +234,14 @@ Rule 26's label confirmation (`FolderRow::delete` is `Label`), per platform:
 Until a client words it, its dialog asks the folder question for a Gmail label, which is false: the
 label goes and the mail stays.
 
-Rule 39's number, per platform. In the Outbox, which lists no stored mail, Linux, the Mac and the
-iPad say how many messages wait there instead, and Windows says nothing:
+Rule 39's number, per platform. In the Outbox, which lists no stored mail, Linux and the Mac say how
+many messages wait there instead, and Windows says nothing:
 
 | Platform | The list's number (39) |
 |---|---|
 | Windows | ✅ the status line under the list (`MailboxModel.MailCountText`) |
-| macOS, iPadOS | ✅ the status line under the list (`footer`, `Mailcal.Detail.swift`) |
-| iOS (iPhone) | n/a: shows no number |
+| macOS | ✅ the status line under the list (`footer`, `Mailcal.Detail.swift`) |
+| iOS, iPadOS | n/a: shows no number |
 | Android | n/a: shows no number |
 | Linux | ✅ the list header's subtitle (`list_count`, `ui/model.rs`) |
 
