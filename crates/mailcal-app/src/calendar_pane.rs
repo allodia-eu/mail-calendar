@@ -8,7 +8,7 @@
 use engine_api::{CalendarDate, Provider};
 use mailcal_account::CalendarLayout;
 use mailcal_rules::calendar::{
-    focus::{self, Stride},
+    focus::{self, CalendarSeat, Stride},
     pane::{self, CalendarGroup, MiniMonth, NewEventCalendars, PaneView},
 };
 
@@ -36,15 +36,6 @@ pub struct CalendarPane {
     pub month: MiniMonth,
     /// Every calendar, under its account.
     pub groups: Vec<CalendarGroup>,
-}
-
-/// Where the grid goes when a day of the mini month is pressed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CalendarSeat {
-    /// The layout to draw.
-    pub layout: CalendarLayout,
-    /// The grid's first day, or a day within the month for the month layout.
-    pub anchor: CalendarDate,
 }
 
 impl<P: Provider> App<P> {
@@ -81,27 +72,11 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Where pressing `date` in the mini month puts the grid drawing `layout`: a week-shaped layout
-    /// keeps its shape and aligns to the week holding the date, a day-shaped one and the month
-    /// start at the date, and the agenda, which shows no particular day, opens that day.
+    /// Where pressing `date` in the mini month puts the grid drawing `layout` ([`focus::seat`]).
     #[must_use]
     pub fn calendar_seat(&self, date: CalendarDate, layout: CalendarLayout) -> CalendarSeat {
-        match layout {
-            CalendarLayout::Week | CalendarLayout::WorkWeek => CalendarSeat {
-                layout,
-                anchor: self.week_start_date(date),
-            },
-            CalendarLayout::Day | CalendarLayout::ThreeDay | CalendarLayout::Month => {
-                CalendarSeat {
-                    layout,
-                    anchor: date,
-                }
-            }
-            CalendarLayout::Agenda => CalendarSeat {
-                layout: CalendarLayout::Day,
-                anchor: date,
-            },
-        }
+        let starts_monday = self.display_settings().week_start.starts_monday();
+        focus::seat(date, layout, starts_monday)
     }
 
     /// Every calendar grouped under its account, in the account order; what the pane lists and
@@ -168,12 +143,8 @@ impl<P: Provider> App<P> {
         steps: i32,
         today: CalendarDate,
     ) -> CalendarDate {
-        let stride = match layout {
-            CalendarLayout::Day => Stride::Day,
-            CalendarLayout::ThreeDay => Stride::ThreeDays,
-            CalendarLayout::WorkWeek | CalendarLayout::Week => Stride::Week,
-            CalendarLayout::Month => Stride::Month,
-            CalendarLayout::Agenda => return self.calendar_focus(today),
+        let Some(stride) = Stride::of(layout) else {
+            return self.calendar_focus(today);
         };
         let starts_monday = self.display_settings().week_start.starts_monday();
         let mut cache = self.calendar_cache.lock().expect("calendar cache poisoned");

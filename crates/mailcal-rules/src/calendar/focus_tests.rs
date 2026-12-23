@@ -1,6 +1,7 @@
 use engine_core::time::CalendarDate;
 
-use super::{Stride, step};
+use super::{CalendarSeat, Stride, seat, step};
+use crate::CalendarLayout;
 
 fn date(raw: &str) -> CalendarDate {
     raw.parse().unwrap()
@@ -71,4 +72,57 @@ fn a_day_or_three_days_never_jump_to_today() {
 fn no_step_leaves_the_focus_where_it_is() {
     assert_eq!(moved("2026-11-02", Stride::Week, 0), "2026-11-02");
     assert_eq!(moved("2026-11-02", Stride::Month, 0), "2026-11-02");
+}
+
+#[test]
+fn a_pressed_day_seats_each_layout_and_each_layout_strides_by_its_period() {
+    let pressed = date("2027-09-15"); // a Wednesday
+    for (layout, drawn, anchor, stride) in [
+        (
+            CalendarLayout::Day,
+            CalendarLayout::Day,
+            "2027-09-15",
+            Some(Stride::Day),
+        ),
+        (
+            CalendarLayout::ThreeDay,
+            CalendarLayout::ThreeDay,
+            "2027-09-15",
+            Some(Stride::ThreeDays),
+        ),
+        (
+            CalendarLayout::WorkWeek,
+            CalendarLayout::WorkWeek,
+            "2027-09-13",
+            Some(Stride::Week),
+        ),
+        (
+            CalendarLayout::Week,
+            CalendarLayout::Week,
+            "2027-09-13",
+            Some(Stride::Week),
+        ),
+        (
+            CalendarLayout::Month,
+            CalendarLayout::Month,
+            "2027-09-15",
+            Some(Stride::Month),
+        ),
+        // The agenda shows no particular day, so the pressed one opens as a day.
+        (
+            CalendarLayout::Agenda,
+            CalendarLayout::Day,
+            "2027-09-15",
+            None,
+        ),
+    ] {
+        let expected = CalendarSeat {
+            layout: drawn,
+            anchor: date(anchor),
+        };
+        assert_eq!(seat(pressed, layout, true), expected);
+        assert_eq!(Stride::of(layout), stride);
+    }
+    let sunday = seat(pressed, CalendarLayout::Week, false);
+    assert_eq!(sunday.anchor, date("2027-09-12"));
 }

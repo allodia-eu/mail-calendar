@@ -15,6 +15,7 @@
 use engine_core::time::CalendarDate;
 
 use super::days::{date_at, day_number, from_civil, week_start};
+use crate::CalendarLayout;
 
 /// What one step of the calendar's previous and next moves the focus by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,51 @@ pub enum Stride {
     Week,
     /// A calendar month.
     Month,
+}
+
+impl Stride {
+    /// What previous and next move the focus by under `layout`, or `None` for the agenda, which
+    /// shows no period.
+    #[must_use]
+    pub const fn of(layout: CalendarLayout) -> Option<Self> {
+        match layout {
+            CalendarLayout::Day => Some(Self::Day),
+            CalendarLayout::ThreeDay => Some(Self::ThreeDays),
+            CalendarLayout::WorkWeek | CalendarLayout::Week => Some(Self::Week),
+            CalendarLayout::Month => Some(Self::Month),
+            CalendarLayout::Agenda => None,
+        }
+    }
+}
+
+/// Where the grid goes when a day of the mini month is pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarSeat {
+    /// The layout to draw.
+    pub layout: CalendarLayout,
+    /// The grid's first day, or a day within the month for the month layout.
+    pub anchor: CalendarDate,
+}
+
+/// Where pressing `date` in the mini month puts the grid drawing `layout`: a week-shaped layout
+/// keeps its shape and aligns to the week holding the date, a day-shaped one and the month
+/// start at the date, and the agenda, which shows no particular day, opens that day.
+#[must_use]
+pub fn seat(date: CalendarDate, layout: CalendarLayout, week_starts_monday: bool) -> CalendarSeat {
+    match layout {
+        CalendarLayout::Week | CalendarLayout::WorkWeek => CalendarSeat {
+            layout,
+            anchor: week_start(date, week_starts_monday),
+        },
+        CalendarLayout::Day | CalendarLayout::ThreeDay | CalendarLayout::Month => CalendarSeat {
+            layout,
+            anchor: date,
+        },
+        CalendarLayout::Agenda => CalendarSeat {
+            layout: CalendarLayout::Day,
+            anchor: date,
+        },
+    }
 }
 
 /// Where `steps` strides from `focus` land (negative steps go back), with `today` taking the place
