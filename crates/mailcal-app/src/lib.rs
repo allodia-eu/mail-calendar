@@ -49,6 +49,7 @@ mod default_mail_app;
 mod dispatch;
 mod display_settings;
 mod draft_ops;
+mod fingerprint;
 mod folder_counts;
 mod folder_pane;
 mod folder_pane_snapshot;
@@ -138,7 +139,6 @@ mod window;
 mod zones;
 
 pub use accounts::{Account, SharedStoreLookup, SharedStoreOffer, Unanswered, UsesReplaced};
-use background_sync::NotifyMarksState;
 pub use background_sync::{AccountNewMail, BackgroundNewMail, NewMailPreview};
 pub use calendar_cache::{CalendarPage, MonthPage};
 use calendar_prefs::CalendarPrefsState;
@@ -299,8 +299,8 @@ pub struct App<P> {
     mcp_settings: Mutex<McpSettingsState>,
     /// The persisted per-account new-mail high-water-marks driving background-sync
     /// notifications ([`background_sync`](crate::background_sync)): the newest inbound-Inbox
-    /// instant already reported per account, so a background pass notifies only newer mail.
-    notify_marks: Mutex<NotifyMarksState>,
+    /// instant already seen per account, so a background pass notifies only what came after.
+    notify_marks: Mutex<background_sync::NotifyMarksState>,
     /// Consented product analytics ([`telemetry`](crate::telemetry)): the persisted consent
     /// decision, the install id that consent licenses, the host's device facts, and the sink
     /// events go to. [`Telemetry::off`] in the demo/showcase/tests, nothing is ever sent then.

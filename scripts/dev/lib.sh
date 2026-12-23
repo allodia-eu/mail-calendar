@@ -752,11 +752,12 @@ device_pull() { # <udid> <remote-rel> <local>
     --source "$2" --destination "$3" >/dev/null 2>&1
 }
 
-# The [notify_marks] body of a preferences.toml, flattened to one line (empty if none/absent).
-# The background-sync high-water marks; the deterministic signal a pass ran and detected mail.
+# The [notify_marks] and [notify_seen] bodies of a preferences.toml, flattened to one line (empty if
+# none/absent). The background-sync high-water marks, and the messages seen in each one's second: one
+# of the two moves whenever a pass found new mail.
 notify_marks_of() { # <preferences.toml path>
   [[ -f "$1" ]] || return 0
-  awk '/^\[notify_marks\]/{f=1;next} /^\[/{f=0} f && NF{print}' "$1" | tr '\n' ' '
+  awk '/^\[notify_(marks|seen)\]/{f=1;next} /^\[/{f=0} f && NF{print}' "$1" | tr '\n' ' '
 }
 
 # The toolkit settings a headless widget-test session needs, one NAME=VALUE per line, so the

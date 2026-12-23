@@ -116,7 +116,7 @@ cmd_marks() {
 
 # One background-sync pass via the MAILCAL_RUN_BGSYNC launch hook, reporting the per-account mark
 # before/after so the outcome is unambiguous: SEEDED (first pass, no notification) vs DETECTED (a
-# mark advanced -> new mail found -> a notification was posted; watch the device).
+# mark moved -> new mail found -> a notification was posted; watch the device).
 cmd_bgsync() {
   require_dev_mode "$DEVICE"
   local tmp before after; tmp="$(mktemp -d)"
@@ -135,7 +135,7 @@ cmd_bgsync() {
     info "RESULT: SEEDED: first pass set the high-water mark and reported nothing (by design)."
     info "        Send a new email to the account, then run 'bgsync' again to detect it."
   elif [[ -n "$after" && "$before" != "$after" ]]; then
-    info "RESULT: DETECTED: a mark advanced, so new mail was found and a notification was posted."
+    info "RESULT: DETECTED: a mark moved, so new mail was found and a notification was posted."
     info "        Watch the device: the banner shows even in-foreground via the DEBUG presenter."
   else
     warn "RESULT: no mark change: no new mail since the last pass, or the pass didn't run."

@@ -5,40 +5,26 @@
 
 use std::time::Duration;
 
-use engine_api::{AccountId, AutoReply, Provider, ReplyAudience, UtcDateTime, VacationResponse};
+use engine_api::{AccountId, Provider, ReplyAudience, UtcDateTime, VacationResponse};
 use mailcal_viewmodel::automatic_replies::ReplySending;
 
 use super::{RepliesState, Timer, dates};
-use crate::{App, Surface};
+use crate::{App, Surface, fingerprint::Fingerprint};
 
-/// Names a reply as it stands, by when it runs, what it says and whom it answers: an FNV-1a hash,
-/// so the same reply has the same fingerprint on every launch and in every build, and the words
+/// Names a reply as it stands, by when it runs, what it says and whom it answers, so the words
 /// never reach the preferences file.
 pub(super) fn fingerprint(reply: &VacationResponse) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut feed = |part: Option<&str>| {
-        // A part absent and a part empty are told apart, and no part runs into the next.
-        let bytes = part.map_or(&[0xff][..], str::as_bytes);
-        for byte in bytes.iter().chain(&[0x00]) {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-    };
+    let mut print = Fingerprint::new();
     let at = |at: Option<UtcDateTime>| at.map(UtcDateTime::to_sortable_string);
-    feed(at(reply.window.start).as_deref());
-    feed(at(reply.window.end).as_deref());
-    feed(Some(audience_word(reply.audience)));
-    let words = |feed: &mut dyn FnMut(Option<&str>), part: &AutoReply| {
-        feed(part.subject.as_deref());
-        feed(part.text.as_deref());
-        feed(part.html.as_deref());
-    };
-    words(&mut feed, &reply.reply);
-    if let Some(outside) = &reply.outside_reply {
-        words(&mut feed, outside);
+    print.feed(at(reply.window.start).as_deref());
+    print.feed(at(reply.window.end).as_deref());
+    print.feed(Some(audience_word(reply.audience)));
+    for words in std::iter::once(&reply.reply).chain(&reply.outside_reply) {
+        print.feed(words.subject.as_deref());
+        print.feed(words.text.as_deref());
+        print.feed(words.html.as_deref());
     }
-    drop(feed);
-    format!("{hash:016x}")
+    print.finish()
 }
 
 /// A word of this app's own for `audience`, so a fingerprint stays the same whatever the engine

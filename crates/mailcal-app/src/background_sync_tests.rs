@@ -22,6 +22,11 @@ fn msg(id: &str, mailbox: &str, from: &str, subject: &str, received: Option<&str
 
 const OWNER: &str = "me@example.com";
 
+/// The mark of a pass that saw `seen`, all received at `at`.
+fn mark(at: &str, seen: &[MailListRow]) -> NotifyMark {
+    NotifyMark::new(at.parse().unwrap(), seen)
+}
+
 #[test]
 fn first_run_seeds_the_high_water_and_reports_nothing() {
     let messages = vec![
@@ -43,7 +48,7 @@ fn first_run_seeds_the_high_water_and_reports_nothing() {
     let scan = newly_arrived(&messages, "inbox", Some(OWNER), None, None);
     assert!(scan.previews.is_empty(), "a first run reports nothing");
     assert_eq!(
-        scan.high_water,
+        scan.high_water.map(|mark| mark.at),
         Some("2026-06-01T10:00:00Z".parse().unwrap()),
         "the seed is the newest inbound message",
     );
@@ -74,8 +79,8 @@ fn reports_only_messages_newer_than_the_mark_newest_first() {
             Some("2026-06-01T10:00:00Z"),
         ),
     ];
-    let mark = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, None);
+    let mark = mark("2026-06-01T09:00:00Z", &[]);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), None);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -87,7 +92,7 @@ fn reports_only_messages_newer_than_the_mark_newest_first() {
         "newest first, older excluded"
     );
     assert_eq!(
-        scan.high_water,
+        scan.high_water.map(|mark| mark.at),
         Some("2026-06-01T11:00:00Z".parse().unwrap())
     );
 }
@@ -110,8 +115,8 @@ fn the_owners_own_sent_mail_is_excluded() {
             Some("2026-06-01T11:00:00Z"),
         ),
     ];
-    let mark = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, None);
+    let mark = mark("2026-06-01T09:00:00Z", &[]);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), None);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -142,8 +147,8 @@ fn messages_outside_the_inbox_are_excluded() {
             Some("2026-06-01T11:00:00Z"),
         ),
     ];
-    let mark = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, None);
+    let mark = mark("2026-06-01T09:00:00Z", &[]);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), None);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -159,8 +164,8 @@ fn messages_outside_the_inbox_are_excluded() {
 #[test]
 fn undated_messages_are_never_reported() {
     let messages = vec![msg("nodate", "inbox", "a@x.com", "No date", None)];
-    let mark = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, None);
+    let mark = mark("2026-06-01T09:00:00Z", &[]);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), None);
     assert!(
         scan.previews.is_empty(),
         "an undated message can't be ordered; skip it"
@@ -259,9 +264,9 @@ fn the_launch_catch_up_is_marked_seen_rather_than_reported() {
             Some("2026-06-01T09:30:00Z"),
         ),
     ];
-    let mark = Some("2026-05-31T18:00:00Z".parse().unwrap());
+    let mark = mark("2026-05-31T18:00:00Z", &[]);
     let session_start = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, session_start);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), session_start);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -273,7 +278,7 @@ fn the_launch_catch_up_is_marked_seen_rather_than_reported() {
         "mail the launch sync brought in is already on screen; only what arrived since notifies"
     );
     assert_eq!(
-        scan.high_water,
+        scan.high_water.map(|mark| mark.at),
         Some("2026-06-01T09:30:00Z".parse().unwrap()),
         "the withheld message still advances the mark, so a later pass cannot announce it",
     );
@@ -291,9 +296,9 @@ fn mail_stamped_with_the_session_s_own_second_is_reported() {
         "Arrived as the app opened",
         Some("2026-06-01T09:00:00Z"),
     )];
-    let mark = Some("2026-05-31T18:00:00Z".parse().unwrap());
+    let mark = mark("2026-05-31T18:00:00Z", &[]);
     let session_start = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, session_start);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), session_start);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -304,7 +309,6 @@ fn mail_stamped_with_the_session_s_own_second_is_reported() {
 
 #[test]
 fn mail_stamped_with_the_mark_itself_is_not_reported_again() {
-    // The mark is the newest instant a pass already saw, so equal to it is seen.
     let messages = vec![msg(
         "seen",
         "inbox",
@@ -312,9 +316,9 @@ fn mail_stamped_with_the_mark_itself_is_not_reported_again() {
         "Seen",
         Some("2026-06-01T10:00:00Z"),
     )];
-    let mark = Some("2026-06-01T10:00:00Z".parse().unwrap());
+    let mark = mark("2026-06-01T10:00:00Z", &messages);
     let session_start = Some("2026-06-01T09:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, session_start);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), session_start);
     assert!(
         scan.previews.is_empty(),
         "a message the previous pass reported is not announced twice"
@@ -341,9 +345,9 @@ fn a_session_floor_below_the_mark_changes_nothing() {
             Some("2026-06-01T11:00:00Z"),
         ),
     ];
-    let mark = Some("2026-06-01T10:30:00Z".parse().unwrap());
+    let mark = mark("2026-06-01T10:30:00Z", &[]);
     let session_start = Some("2026-06-01T08:00:00Z".parse().unwrap());
-    let scan = newly_arrived(&messages, "inbox", Some(OWNER), mark, session_start);
+    let scan = newly_arrived(&messages, "inbox", Some(OWNER), Some(&mark), session_start);
     let subjects: Vec<&str> = scan
         .previews
         .iter()
@@ -368,7 +372,7 @@ fn a_first_run_reports_nothing_whatever_the_session_floor_says() {
         "seeding an account outranks the session floor; neither notifies"
     );
     assert_eq!(
-        scan.high_water,
+        scan.high_water.map(|mark| mark.at),
         Some("2026-06-01T12:00:00Z".parse().unwrap())
     );
 }

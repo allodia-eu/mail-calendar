@@ -60,8 +60,10 @@ scripts/dev/device.sh bgsync      # next time  → RESULT: DETECTED → banner o
 
 - **SEEDED**: an account's first pass sets the mark to its newest message and reports nothing, so
   enabling the feature never floods the inbox. No banner is expected.
-- **DETECTED**: a mark advanced; new inbound Inbox mail was found and `notifyNewMail` fired. Look at
-  the device: the DEBUG foreground presenter shows the banner even in the foreground.
+- **DETECTED**: a mark moved, or the messages kept beside it did: new inbound Inbox mail was found
+  and `notifyNewMail` fired. Look at the device: the DEBUG foreground presenter shows the banner
+  even in the foreground. ⚠️ The first pass over a store whose file has no `[notify_seen]` yet
+  writes that list, so it reads as DETECTED without new mail: run it once more.
 - **No mark change**: no new mail, or the pass did not run. A new `session start` line per run in
   `device.sh logs --grep 'session start|refresh_mail'` confirms the fresh launch, and so the trigger.
 
@@ -72,7 +74,7 @@ opened); the cold worker shares the same core path.
 
 ```
 scripts/dev/device.sh logs [--grep RE]   # pull and print the on-device mailcal.log
-scripts/dev/device.sh marks              # print notify_marks, the high-water marks
+scripts/dev/device.sh marks              # print the high-water marks and the messages beside them
 ```
 
 A physical device has no CLI screenshot: look at it for the banner. The log and the marks are the

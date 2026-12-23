@@ -67,9 +67,9 @@ pass exists precisely to report mail that arrived while nobody was looking.
   raises notifications and marks its OS task complete.
 - **New-mail detection is a persisted per-account high-water-mark.** After the pass, the core scans
   each account's **Inbox** (resolved by role) for **inbound** messages (anything from the owner's
-  own address excluded, told as the list's "Sent" badge tells it) received **strictly after** the
-  stored mark, and returns them as `NewMailPreview`s (sender, sender name, subject, body snippet,
-  received, stable message key).
+  own address excluded, told as the list's "Sent" badge tells it) received **after** the stored
+  mark, or **in its own second and not seen there yet**, and returns them as `NewMailPreview`s
+  (sender, sender name, subject, body snippet, received, stable message key).
   "Received" is the delivery date, falling back to the `Date` header when the provider gave none:
   the same instant the list row is ordered by and shows, so a notification and its row can never
   disagree about when a message arrived. It
@@ -79,6 +79,13 @@ pass exists precisely to report mail that arrived while nobody was looking.
   stored in the shared `preferences.toml` (`notify_marks`, RFC3339) through the one writer every
   setting goes through, and a pass waits for that write before it returns, because its process
   may end straight after.
+- **The messages of the mark's own second are kept beside it** (`notify_seen`). Servers stamp mail
+  in whole seconds, so a second message can arrive in one that a pass has already reached. Each is
+  kept as a fingerprint of its `Message-ID`, or of its key where it has none: a server may hand a
+  message another key when an archive is undone, and the file is plain text. A message that left the
+  Inbox stays in the list for that reason. An account with a mark and no list (a file from a release
+  that kept none) counts all of that second's mail as seen. Mail stamped **before** the mark is never
+  announced, whenever it turns up: a message moved into the Inbox by hand looks the same.
 - **Three things, in one order: who, what, and how it begins.** The sender is the notification's
   title; the subject and the **body snippet** follow it, in that order, in whatever text slots the
   platform gives. The snippet is the same one the list row shows, so a notification and its row
