@@ -6,7 +6,10 @@ use super::{
     held_store::{HeldStore, app, app_in},
     late_write_tests::{MAILBOX_ID, mailbox, replacing, rotate},
 };
-use crate::tests::{temp_data_dir, wait_until};
+use crate::{
+    account_registry::Offer,
+    tests::{temp_data_dir, wait_until},
+};
 
 /// The entry may be whole, or a newer release's: the host handed it on as an empty document.
 #[test]
@@ -69,7 +72,7 @@ fn a_refused_sign_in_of_an_account_that_was_removed_is_not_offered_again() {
     store.remove_everything();
     forget_stored_accounts(dir.to_string_lossy().into_owned());
     let app = app_in(&dir, &store, Vec::new());
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
 
     assert_eq!(store.stored(MAILBOX_ID), None);
 }

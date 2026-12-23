@@ -8,6 +8,7 @@ use mailcal_account::{Secret, SignInCredential, SignInNumber, TokenSink, ZoomCon
 
 use crate::{
     MailcalApp, NoticeKind,
+    account_registry::Offer,
     credential_store::held_store::{HeldStore, app},
 };
 
@@ -217,7 +218,7 @@ fn a_disconnected_account_is_offered_again_only_when_its_erase_was_refused() {
 
         Arc::clone(&app).disconnect_zoom(ID.to_owned());
         disconnected(&app);
-        app.credential_store.store_refused();
+        app.credential_store.store_refused(Offer::NotDeclined);
 
         let token = store.stored(ID).map(|_| stored(&store).refresh_token);
         let token = token.as_ref().map(Secret::expose);
@@ -237,7 +238,7 @@ fn a_token_the_store_refused_is_offered_again() {
     store.refuse_next(1);
     rotate(&app, sign_in, "z1");
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
 
     assert_eq!(stored(&store).refresh_token.expose(), "z1");
 }

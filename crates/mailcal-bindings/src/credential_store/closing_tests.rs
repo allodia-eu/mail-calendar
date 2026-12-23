@@ -1,12 +1,16 @@
 //! The last attempt to store a sign-in as the app closes, and what a person declined.
 
-use std::time::Duration;
+use std::{
+    sync::{Arc, mpsc},
+    time::{Duration, Instant},
+};
 
 use super::{
+    LONGEST_WAIT,
     held_store::{HeldStore, app},
     late_write_tests::{MAILBOX_ID, mailbox, replacing, rotate, stored_token},
 };
-use crate::tests::wait_until;
+use crate::{MailcalApp, account_registry::Offer, tests::wait_until};
 
 const SOON: Duration = Duration::from_secs(15);
 /// Long enough to be a wait and no more: each of these ends with the write still held.
@@ -36,6 +40,32 @@ fn closing_with_nothing_unsaved_asks_nothing_of_the_store() {
     assert_eq!(store.writes(), before);
 }
 
+/// The first save of a renewed sign-in has not come back: nothing has refused it yet.
+#[test]
+fn closing_waits_for_a_sign_in_that_is_being_stored() {
+    let store = HeldStore::new();
+    let app = app("closing-first-save", &store, vec![mailbox("t0")]);
+    store.arm(MAILBOX_ID);
+    std::thread::scope(|scope| {
+        let renewal = scope.spawn(|| rotate(&app, "t0", "t1"));
+        assert!(wait_until(SOON, || store.holds_a_write()));
+
+        let unsaved = !app
+            .credential_store
+            .store_refused_within(Offer::Everything, BRIEF);
+        assert!(store.holds_a_write(), "the write is still held");
+
+        // Refused in the end, while somebody waits: it is offered once more.
+        let closing = scope.spawn(|| app.store_unsaved_sign_ins());
+        std::thread::sleep(BRIEF);
+        store.release(true);
+        assert!(closing.join().unwrap(), "it was not offered again");
+        renewal.join().unwrap();
+        assert!(unsaved, "what is being stored counted as stored");
+    });
+    assert_eq!(stored_token(&store), "t1");
+}
+
 /// The store does not answer. The host is let go all the same, twice, and so is the core.
 #[test]
 fn a_store_that_does_not_answer_holds_up_neither_closing_nor_the_end_of_the_core() {
@@ -46,9 +76,15 @@ fn a_store_that_does_not_answer_holds_up_neither_closing_nor_the_end_of_the_core
     store.arm(MAILBOX_ID);
     let before = store.writes();
 
-    assert!(!app.credential_store.store_refused_within(BRIEF));
+    assert!(
+        !app.credential_store
+            .store_refused_within(Offer::Everything, BRIEF)
+    );
     assert!(wait_until(SOON, || store.holds_a_write()));
-    assert!(!app.credential_store.store_refused_within(BRIEF));
+    assert!(
+        !app.credential_store
+            .store_refused_within(Offer::Everything, BRIEF)
+    );
     assert_eq!(store.writes(), before + 1, "a second one was started");
     drop(app);
     assert!(store.holds_a_write(), "the end of the core waited for it");
@@ -75,28 +111,110 @@ fn an_attempt_of_the_core_itself_that_hangs_holds_up_no_end_of_it() {
     store.release(false);
 }
 
+/// A renewal whose save hangs, and another that waits for its turn, both on the core's runtime.
 #[test]
-fn what_a_person_declined_is_stored_with_the_next_change_and_not_before() {
+fn a_store_that_hangs_in_a_task_of_the_core_holds_up_its_end_no_longer_than_that() {
+    let store = HeldStore::new();
+    let app = app("closing-task-hangs", &store, vec![mailbox("t0")]);
+    store.arm(MAILBOX_ID);
+    renew_in_a_task(&app, "t1");
+    assert!(wait_until(SOON, || store.holds_a_write()));
+    renew_in_a_task(&app, "t2");
+    let accounts = app.registry.accounts();
+    assert!(wait_until(SOON, || accounts.waited(MAILBOX_ID) == 1));
+
+    let ended = time_to_end(app);
+
+    assert!(store.holds_a_write(), "the store answered in time");
+    store.release(false);
+    assert!(ended < LONGEST_WAIT + SLACK, "it took {ended:?}");
+}
+
+/// Closing the app waited as long as anybody does; releasing the core follows it on that thread.
+#[test]
+fn the_end_of_a_core_does_not_wait_again_for_a_store_that_was_given_up_on() {
+    let store = HeldStore::new();
+    let app = app("closing-given-up", &store, vec![mailbox("t0")]);
+    store.arm(MAILBOX_ID);
+    renew_in_a_task(&app, "t1");
+    assert!(wait_until(SOON, || store.holds_a_write()));
+    assert!(
+        !app.credential_store
+            .store_refused_within(Offer::Everything, BRIEF)
+    );
+
+    let ended = time_to_end(app);
+
+    assert!(store.holds_a_write(), "the store answered in time");
+    store.release(false);
+    assert!(ended < SLACK, "it took {ended:?}");
+}
+
+/// How much longer than its bound a wait may be measured on a busy machine.
+const SLACK: Duration = Duration::from_millis(1500);
+
+/// The server's answer to a refresh, as the core hears of it: in a task on its own runtime.
+fn renew_in_a_task(app: &MailcalApp, new: &'static str) {
+    let sink = crate::token_sink::token_sink(&app.credential_store);
+    let id = engine_api::AccountId::try_from(MAILBOX_ID).unwrap();
+    let sign_in = app.registry.sign_in(MAILBOX_ID);
+    app.runtime
+        .spawn(async move { sink.refresh_token_rotated(&id, sign_in, new).await });
+}
+
+fn time_to_end(app: Arc<MailcalApp>) -> Duration {
+    let started = Instant::now();
+    let app = Arc::into_inner(app).expect("nobody else has the core");
+    let (ended, end) = mpsc::channel();
+    std::thread::spawn(move || {
+        drop(app);
+        let _ = ended.send(());
+    });
+    let _ = end.recv_timeout(SOON);
+    started.elapsed()
+}
+
+#[test]
+fn what_a_person_declined_is_offered_once_more_as_the_app_closes_and_by_nothing_else_soon() {
     let store = HeldStore::new();
     let app = app("declined", &store, vec![mailbox("t0")]);
-    let owed = || app.registry.accounts().documents().every_refused();
-    store.decline_next(1);
+    let owed = || {
+        app.registry
+            .accounts()
+            .documents()
+            .every_refused(Offer::Everything)
+    };
+    store.decline_next(2);
     rotate(&app, "t0", "t1");
     let asked = store.writes();
     assert_eq!(owed(), [MAILBOX_ID]);
 
-    assert!(!app.store_unsaved_sign_ins(), "it is still unsaved");
-    app.credential_store.store_refused();
-    assert_eq!(store.writes(), asked, "the person was asked again");
+    app.credential_store.store_refused(Offer::NotDeclined);
+    assert_eq!(store.writes(), asked, "the person was asked again at once");
 
-    rotate(&app, "t1", "t2");
-    assert_eq!(stored_token(&store), "t2");
+    assert!(!app.store_unsaved_sign_ins(), "it was declined again");
+    assert_eq!(store.writes(), asked + 1);
+    assert!(app.store_unsaved_sign_ins(), "it was not offered");
+    assert_eq!(stored_token(&store), "t1");
     assert!(owed().is_empty());
+}
+
+#[test]
+fn the_end_of_a_core_asks_nobody_again() {
+    let store = HeldStore::new();
+    let app = app("declined-released", &store, vec![mailbox("t0")]);
+    store.decline_next(1);
+    rotate(&app, "t0", "t1");
+    let asked = store.writes();
+
+    drop(app);
+
+    assert_eq!(store.writes(), asked);
 }
 
 /// The store was locked at first, and asked a person the second time.
 #[test]
-fn an_attempt_a_person_declines_is_the_last_one() {
+fn what_a_person_declined_is_offered_again_after_the_longest_wait() {
     let store = HeldStore::new();
     let app = app("declined-later", &store, vec![mailbox("t0")]);
     let clock = &app.credential_store.clock;
@@ -104,16 +222,17 @@ fn an_attempt_a_person_declines_is_the_last_one() {
     rotate(&app, "t0", "t1");
     assert!(wait_until(SOON, || clock.asked().len() == 1));
     store.decline_next(1);
-    let asked = store.writes();
     clock.end_a_wait();
-    assert!(wait_until(SOON, || store.writes() == asked + 1));
-
-    // A refusal that is no person's starts the waits again, from the first one: had the timer
-    // gone on after the one before, there would be a longer wait in between.
-    store.refuse_next(1);
-    rotate(&app, "t1", "t2");
     assert!(wait_until(SOON, || clock.asked().len() == 2));
-    assert_eq!(clock.asked(), [Duration::from_secs(1); 2]);
+    assert_eq!(
+        clock.asked(),
+        [Duration::from_secs(1), Duration::from_mins(5)]
+    );
+
+    clock.end_a_wait();
+
+    assert!(wait_until(SOON, || store.stored(MAILBOX_ID).is_some()));
+    assert_eq!(stored_token(&store), "t1");
 }
 
 /// Putting back what there was would ask at once what the person just declined.

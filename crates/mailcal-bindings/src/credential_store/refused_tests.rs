@@ -8,7 +8,7 @@ use super::{
     held_store::{HeldStore, app},
     late_write_tests::{MAILBOX_ID, mailbox, replacing, rotate, stored_token},
 };
-use crate::tests::wait_until;
+use crate::{account_registry::Offer, tests::wait_until};
 
 const SOON: Duration = Duration::from_secs(15);
 
@@ -97,7 +97,7 @@ fn the_token_offered_again_is_the_last_one() {
     rotate(&app, "t0", "t1");
     rotate(&app, "t1", "t2");
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
 
     assert_eq!(stored_token(&store), "t2");
     assert_nothing_to_store(&app);
@@ -127,14 +127,14 @@ fn an_account_signed_in_again_is_not_stored_with_the_token_before() {
     app.keep_registered(&replacing(&app, &mailbox("new")))
         .expect("stored");
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
     assert_eq!(stored_token(&store), "new");
     assert_nothing_to_store(&app);
 }
 
 /// Whether or not the store erases it: writing it again would bring it back for certain.
 #[test]
-fn a_removed_account_is_not_offered_again() {
+fn a_removed_account_is_not_stored_again() {
     for refuses_the_erase in [false, true] {
         let store = HeldStore::new();
         let app = app("refused-removed", &store, vec![mailbox("t0")]);
@@ -145,10 +145,62 @@ fn a_removed_account_is_not_offered_again() {
         let removed = app.remove_account(MAILBOX_ID.to_owned());
 
         assert_eq!(removed.is_err(), refuses_the_erase);
-        app.credential_store.store_refused();
+        app.credential_store.store_refused(Offer::NotDeclined);
         assert_eq!(store.stored(MAILBOX_ID), None);
         assert_nothing_to_store(&app);
     }
+}
+
+/// Left there, the entry would be an account again at the next launch.
+#[test]
+fn an_erase_the_store_refused_is_made_again() {
+    let store = HeldStore::new();
+    let app = app("refused-erase", &store, vec![mailbox("t0")]);
+    app.store_account(MAILBOX_ID).expect("stored");
+    store.refuse_next(1);
+
+    app.remove_account(MAILBOX_ID.to_owned())
+        .expect_err("refused");
+    assert!(store.stored(MAILBOX_ID).is_some());
+
+    app.credential_store.clock.end_a_wait();
+    assert!(wait_until(SOON, || store.stored(MAILBOX_ID).is_none()));
+}
+
+#[test]
+fn an_account_added_again_is_not_erased_for_the_one_before() {
+    let store = HeldStore::new();
+    let app = app("refused-erase-added", &store, vec![mailbox("t0")]);
+    app.store_account(MAILBOX_ID).expect("stored");
+    store.refuse_next(1);
+    app.remove_account(MAILBOX_ID.to_owned())
+        .expect_err("refused");
+
+    app.keep_registered(&replacing(&app, &mailbox("new")))
+        .expect("stored");
+    app.credential_store.store_refused(Offer::NotDeclined);
+
+    assert_eq!(stored_token(&store), "new");
+    assert_nothing_to_store(&app);
+}
+
+/// What was said of the refusal before does not hold for one a person made.
+#[test]
+fn a_refusal_that_turns_into_a_persons_is_reported_once_more() {
+    let store = HeldStore::new();
+    let app = app("refused-then-declined", &store, vec![mailbox("t0")]);
+    let reported = || app.credential_store.refused_before(MAILBOX_ID);
+    store.refuse_next(2);
+    rotate(&app, "t0", "t1");
+    rotate(&app, "t1", "t2");
+    assert!(reported());
+
+    store.decline_next(1);
+    rotate(&app, "t2", "t3");
+    assert!(!reported());
+    store.decline_next(1);
+    rotate(&app, "t3", "t4");
+    assert!(reported());
 }
 
 /// What decides whether a refusal is logged.
@@ -161,11 +213,11 @@ fn a_store_that_goes_on_refusing_is_reported_once() {
     rotate(&app, "t0", "t1");
     assert!(!reported());
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
     rotate(&app, "t1", "t2");
     assert!(reported());
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
     store.refuse_next(1);
     rotate(&app, "t2", "t3");
     assert!(!reported(), "the store had taken it in between");
@@ -173,5 +225,8 @@ fn a_store_that_goes_on_refusing_is_reported_once() {
 
 fn assert_nothing_to_store(app: &crate::MailcalApp) {
     let documents = app.registry.accounts().documents();
-    assert_eq!(documents.every_refused(), Vec::<String>::new());
+    assert_eq!(
+        documents.every_refused(Offer::Everything),
+        Vec::<String>::new()
+    );
 }

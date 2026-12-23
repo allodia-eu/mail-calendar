@@ -124,9 +124,10 @@ pub struct MailcalApp {
 }
 
 impl Drop for MailcalApp {
-    /// What the host's store refused is offered once more: nothing does so after this.
+    /// What the host's store refused is offered once more: nothing does so after this. A store that
+    /// does not answer may hold a task of the runtime too, so one bound is that of both.
     fn drop(&mut self) {
-        self.credential_store
-            .store_refused_within(credential_store::LONGEST_WAIT);
+        let until = self.credential_store.store_refused_at_the_end();
+        self.runtime.shut_down_by(until);
     }
 }

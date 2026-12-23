@@ -54,7 +54,8 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
 
 /// Puts each of the core's own entries in `configs` as this process last stored it, and leaves out
 /// one it has erased since the host read them. A mail account's is looked at as it is opened.
-/// Beside another core of this process, that one's stays the last, whatever the host read.
+/// Beside another core of this process, that one's stays the last, whatever the host read. Each
+/// under its write lock, so what is being stored for it is stored first.
 pub(crate) fn bring_up_to_date(configs: &mut Vec<String>, stored: &Arc<StoredAccounts>) {
     let documents = stored.documents();
     let alone = Arc::strong_count(stored) == 1;
@@ -69,11 +70,13 @@ pub(crate) fn bring_up_to_date(configs: &mut Vec<String>, stored: &Arc<StoredAcc
         } else {
             return Some(config);
         };
-        let newest = documents.newest(&config);
-        if documents.read(&id, &config) && alone {
-            documents.overtaken(&id);
-        }
-        newest
+        stored.writing(&id, || {
+            let newest = documents.newest(&config);
+            if documents.read(&id, &config) && alone {
+                documents.overtaken(&id);
+            }
+            newest
+        })
     }));
 }
 
@@ -169,9 +172,10 @@ impl AiHost for BindingsAiHost {
                     .store_new(KEY_ID, stored, || ())
                     .map_err(|_| KeyNotStored)
             }),
+            // Refused, the key stays in use.
             None => self
                 .credential_store
-                .erase(KEY_ID, |_| ())
+                .erase_if(KEY_ID, || true, || ())
                 .map_err(|_| KeyNotStored),
         };
         if written.is_err() {
@@ -200,7 +204,10 @@ mod tests {
     use mailcal_app::ai::AiHost;
 
     use super::{BindingsAiHost, is_reserved_config, is_reserved_id, take_stored};
-    use crate::credential_store::{AccountCredentialStore, CredentialStoreError, CredentialWrites};
+    use crate::{
+        account_registry::StoredAccounts,
+        credential_store::{AccountCredentialStore, CredentialStoreError, CredentialWrites},
+    };
 
     const KEY: &str = "[ai_endpoint]\nkey = \"sk-local\"\n";
 
@@ -288,6 +295,29 @@ mod tests {
         let mut configs = vec![written[0].1.clone().unwrap()];
         assert_eq!(take_stored(&mut configs).as_deref(), Some("sk-new"));
         assert_eq!(written[1], ("ai-endpoint".to_owned(), None));
+    }
+
+    /// What is still being stored is what the next core has to open the entry from.
+    #[test]
+    fn an_entry_that_is_being_stored_is_looked_at_after_that() {
+        let stored = Arc::new(StoredAccounts::default());
+        let newer = KEY.replace("local", "newer");
+        stored.documents().read("ai-endpoint", KEY);
+        let (held, holding) = std::sync::mpsc::channel();
+        let configs = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                stored.writing("ai-endpoint", || {
+                    held.send(()).unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    stored.documents().stored("ai-endpoint", &newer);
+                });
+            });
+            holding.recv().unwrap();
+            let mut configs = vec![KEY.to_owned()];
+            super::bring_up_to_date(&mut configs, &stored);
+            configs
+        });
+        assert_eq!(configs, [newer]);
     }
 
     /// Only a build that can sign in to Allodia installs the relay. Without it a stored grant

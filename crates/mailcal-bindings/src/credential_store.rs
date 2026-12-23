@@ -54,6 +54,7 @@
 //! - **Removing an account**: the account is gone from the runtime either way, so the error is
 //!   returned for the host to surface rather than reverting a removal the user asked for. An
 //!   undeleted entry is a *zombie account*: it comes back at the next launch with no explanation.
+//!   So the store is asked again until it has erased it.
 
 mod record;
 
@@ -69,7 +70,7 @@ pub enum CredentialStoreError {
     #[error("credential store: {0}")]
     Store(String),
     /// A person was asked and said no, or dismissed the question. The core does not have them asked
-    /// again by itself: the next change to the account is what offers it to the store again.
+    /// again soon: with the next change to the account, after a few minutes, and as the app closes.
     #[error("credential store, declined: {0}")]
     Declined(String),
 }

@@ -382,9 +382,10 @@ impl MailcalApp {
         let erased = self.delete_stored_credential(id).inspect_err(|err| {
             log::error!(
                 "credentials: [{}] the account was removed from the app, but its stored \
-                 credential could NOT be erased ({err}); it will come back as an account at the \
-                 next launch",
+                 credential could NOT be erased ({err}). {}; if the app closes before that works, \
+                 it will come back as an account at the next launch",
                 mailcal_account::account_log_handle(id),
+                self.credential_store.tried_again(id),
             );
         });
         // Last and not awaited: compacting the store rewrites all of it, seconds on a large one.

@@ -3,12 +3,15 @@
 //! A renewed token is the only one its server still accepts, so an account whose last document was
 //! refused works until the app closes and asks to be signed in again after that. A store refuses
 //! for reasons that pass (a locked keychain, a full disk), so the document is offered again after
-//! a growing wait, and once more where the app closes or a core ends ([`super::closing`]). Not one
-//! a person declined: that waits for the next write of its account.
+//! a growing wait, and once more where the app closes or a core ends ([`super::closing`]). One a
+//! person declined is offered again after the longest wait and as the app closes, so nobody is
+//! asked twice in a row. An erase the store refused is made again in the same way: what is left
+//! there would be an account again at the next launch.
 
 use std::{sync::Arc, time::Duration};
 
 use super::CredentialWrites;
+use crate::account_registry::{Offer, Owed};
 
 /// The first wait, doubled after each refusal up to [`LONGEST_WAIT`].
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -21,7 +24,14 @@ impl CredentialWrites {
         let mut refusals = self.documents().refusals();
         loop {
             let mut wait = FIRST_WAIT;
-            while !self.documents().every_to_offer().is_empty() {
+            while !self.documents().every_refused(Offer::Everything).is_empty() {
+                if self
+                    .documents()
+                    .every_refused(Offer::NotDeclined)
+                    .is_empty()
+                {
+                    wait = LONGEST_WAIT;
+                }
                 tokio::select! {
                     // A refusal that came in time starts the waits again, however late it is seen.
                     biased;
@@ -33,7 +43,12 @@ impl CredentialWrites {
                         // Not here: a store that does not answer would hold up the end of the
                         // runtime, and with it whoever closes the app.
                         let (under_way, ended) = tokio::sync::oneshot::channel::<()>();
-                        self.store_refused_apart(under_way);
+                        let offer = if wait < LONGEST_WAIT {
+                            Offer::NotDeclined
+                        } else {
+                            Offer::Everything
+                        };
+                        self.store_refused_apart(offer, under_way);
                         let _ = ended.await;
                         wait = LONGEST_WAIT.min(wait * 2);
                     }
@@ -53,46 +68,62 @@ impl CredentialWrites {
         tokio::time::sleep(wait).await;
     }
 
-    /// Offers the store each refused document once. Under the account's lock, and it is the last
-    /// document there is by then, so it never goes over a newer one.
-    pub(crate) fn store_refused(&self) {
-        for id in self.documents().every_to_offer() {
-            let taken = self.writing(&id, || {
-                let document = self.documents().to_store_again(&id)?;
-                match self.write(&id, &document) {
-                    Ok(()) => Some(self.documents().settle(&id)),
-                    Err(err) => {
-                        self.documents().count_refusal(&id, err.is_declined());
-                        None
+    /// Offers the store each refused document and erase of `offer` once. Under the account's lock,
+    /// and it is the last one there is by then, so it never goes over a newer one.
+    pub(crate) fn store_refused(&self, offer: Offer) {
+        for id in self.documents().every_refused(offer) {
+            let news = self.changing(&id, || {
+                let owed = self.documents().owed(&id, offer)?;
+                let times = self.documents().refused(&id);
+                let answer = match &owed {
+                    Owed::Store(document) => self.write(&id, document),
+                    Owed::Erase => self.erase_stored(&id),
+                };
+                match answer {
+                    Ok(()) => {
+                        self.documents().settle(&id);
+                        Some(Ok(taken_line(&owed, times)))
                     }
+                    Err(err) => self
+                        .documents()
+                        .count_refusal(&id, err.is_declined())
+                        .then(|| Err(format!("{err}. {}", self.tried_again(&id)))),
                 }
             });
-            if let Some(times) = taken {
-                log::info!(
-                    "credentials: [{}] this device's secure store took this account's credential \
-                     after refusing it {times} time(s); it will still be here at the next launch",
-                    mailcal_account::account_log_handle(&id),
-                );
+            let handle = mailcal_account::account_log_handle(&id);
+            match news {
+                Some(Ok(taken)) => log::info!("credentials: [{handle}] {taken}"),
+                Some(Err(refused)) => log::warn!("credentials: [{handle}] {refused}"),
+                None => {}
             }
         }
     }
 
-    /// What becomes of `id`, which could not be stored just now, for the log.
+    /// What becomes of `id`, which could not be stored or erased just now, for the log.
     pub(crate) fn tried_again(&self, id: &str) -> &'static str {
-        if self
-            .documents()
-            .every_to_offer()
-            .iter()
-            .any(|one| one == id)
-        {
-            "Saving it is tried again by itself"
+        if self.documents().is_declined(id) {
+            "It was declined, so it is tried again only in a few minutes and as the app closes"
         } else {
-            "It is saved with the next change to this account"
+            "It is tried again by itself"
         }
     }
 
-    /// Whether the store had refused `id` before it did so last, which has been reported.
+    /// Whether what [`Self::tried_again`] says of `id` has been reported.
     pub(crate) fn refused_before(&self, id: &str) -> bool {
-        self.documents().refused(id) > 1
+        !self.documents().is_news(id)
+    }
+}
+
+/// That the store did what was `owed` after refusing it `times` time(s).
+fn taken_line(owed: &Owed, times: u32) -> String {
+    match owed {
+        Owed::Store(_) => format!(
+            "this device's secure store took this account's credential after refusing it {times} \
+             time(s); it will still be here at the next launch"
+        ),
+        Owed::Erase => format!(
+            "this device's secure store erased this removed account's credential after refusing \
+             to {times} time(s)"
+        ),
     }
 }

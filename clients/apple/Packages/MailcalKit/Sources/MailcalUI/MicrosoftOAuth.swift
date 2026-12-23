@@ -160,7 +160,8 @@ final class KeychainCredentialStore: AccountCredentialStore {
         }
     }
 
-    /// The core offers an account the Keychain refused again, and not one a person declined.
+    /// The core offers an account the Keychain refused again within seconds, and one a person
+    /// declined only after minutes and as the app closes.
     private static func refusal(_ error: any Error, of what: String) -> CredentialStoreError {
         let reason = "the Keychain refused to \(what) this account: \(error)"
         let declined = (error as? KeychainError)?.isDeclined ?? false

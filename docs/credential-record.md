@@ -443,10 +443,13 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   (`credential_store/refused.rs`). It ends when a write of the account succeeds, the account is erased (also when
   the store refuses that erase) or another sign-in is stored in its place. A Zoom account whose disconnect the store
   refuses stays connected, so its token is still offered. An error the host throws and the port does not declare
-  counts as a refusal. The refusal is logged once, and once more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
-  person was told.
+  counts as a refusal. The refusal is logged once, once more when a person is the one who refuses, and when the
+  store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the person was told.
+- **A refused erase is made again** at the same moments, for an account that is given up either way: a removed mail
+  account and an Allodia sign-out. What is left in the store would be an account again at the next launch. It ends when
+  the store has erased it, or the account was added again and stored.
 - **It is offered once more where a core ends**: when a background pass is over, and when the core is released. The
-  passes of Android, iOS and iPadOS reach both.
+  passes of Android, iOS and iPadOS reach both. Nobody is asked there what they declined.
 - **It is offered once more as the app closes or leaves the screen**, because the process may end there. The host asks
   for it with `store_unsaved_sign_ins()`, right after `finish_saving_settings()`:
 
@@ -458,16 +461,23 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | Linux | the component's `shutdown`, which follows the main window's close, SIGTERM, SIGINT and SIGHUP | the main thread, as on macOS |
   | Windows | the main window's `Closed` | the UI thread, as on macOS |
 
-  It returns at once, and does not ask the store, while nothing is unsaved. Otherwise it waits for two seconds at
-  most. It asks no server, may be called twice, also at the same time, and leaves the core fit to be dropped or to go
-  on being used. It answers whether every sign-in is stored, for the host's log alone.
-- **A store that does not answer holds nobody up.** A call of the host cannot be broken off, so every attempt of this
-  kind runs on a thread of its own. Closing the app, the end of a pass and the release of a core each wait for it for
-  two seconds at most, and what is left then goes with the process.
-- **What a person declined is not offered again by itself.** A host whose store can ask a person answers
+  It returns at once, and does not ask the store, while nothing is unsaved. A document the store has not answered yet
+  is unsaved too, as is one that waits for its turn: the call waits for those first and then offers what was refused,
+  all within two seconds. It asks no server, may be called twice, also at the same time, and leaves the core fit to be
+  dropped or to go on being used. It answers whether every sign-in is stored and every removed one erased, for the
+  host's log alone.
+- **A store that does not answer holds up no end of the app.** A call of the host cannot be broken off, so every
+  attempt of this kind runs on a thread of its own. The closing call, the attempt after a pass and the release of a core
+  each wait for two seconds at most, and what is left then goes with the process. The release waits for the runtime's
+  threads within the same two seconds, since a renewal that is being stored holds one. It does not wait at all for a
+  store that somebody has already given up on and that has still not answered, so closing the app and releasing its
+  core after that take two seconds together. A pass that renews a token itself does wait for the store.
+- **What a person declined is not offered again soon.** A host whose store can ask a person answers
   `CredentialStoreError::Declined` when they said no or dismissed the question, and `Store` for every other refusal.
-  The document stays unsaved, and the next write of the account offers it: a changed setting, a renewed token, a new
-  sign-in. So a store that asks can still ask once for each renewed token. A declined erase is a refused erase.
+  The document stays unsaved. It is offered with the next write of the account (a changed setting, a renewed token, a
+  new sign-in), after five minutes and every five minutes from then on, and once by the closing call. That call waits
+  two seconds, too short to answer a question in: it saves the sign-in where the store does not have to ask any more.
+  One that is still declined goes with the process, and no notice says so. A declined erase is a refused erase.
 
   | Host | Declined is |
   |---|---|
@@ -475,7 +485,8 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | Linux | a Secret Service prompt that was dismissed (`oo7`'s `Dismissed`). A keyring that is locked and did not ask is `Store`. The keyring file of a sandbox asks nobody once it is open |
   | iOS, iPadOS, Android, Windows | never: nobody is asked |
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
-  `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
+  `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone. A write
+  or an erase of it that is refused is reported to the person and not made again: the key there was stays in use.
 
 `replacement_secret_toml` and `account_registry/endpoints.rs` still build a document to connect with, which is never
 stored.
@@ -515,6 +526,7 @@ the document does not have: a new token, a setting, an erase. The process theref
 - a keyed **hash** of each document handed in or stored, for the life of the process. It recognises an older
   document; one that has never been seen here was stored by somebody else and is taken as it is. When a
   core opens the account from it, the text kept here is let go and offered to the store no more: it is the older one.
+  Documents are compared by what they say: a store that keeps records gives one back written out anew.
   Beside a core that still has the account, that core's stays the last.
 
 **A host that removes everything it stores tells the core so** (`forget_stored_accounts`). An iPhone or iPad does, for

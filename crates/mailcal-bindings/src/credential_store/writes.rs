@@ -11,21 +11,25 @@
 //! change to several accounts is made in memory first, and each is stored after it. No request is
 //! awaited under a lock, and nothing is signalled to the host.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicBool};
 
 use mailcal_account::SignInNumber;
 
-use super::{AccountCredentialStore, CredentialStoreError, closing::Attempt};
+use super::{AccountCredentialStore, CredentialStoreError};
 use crate::{
     MailcalError, SharedRegistry,
     account_registry::{Documents, Encoded, Gone, Registered},
+    under_way::Count,
 };
 
 /// See the module's own words.
 pub(crate) struct CredentialWrites {
     store: Arc<dyn AccountCredentialStore>,
     registry: SharedRegistry,
-    pub(super) attempt: Attempt,
+    /// The attempts somebody waits for, one at a time.
+    pub(super) attempt: Count,
+    /// Whether whoever waited for the store last had no answer from it in time.
+    pub(super) given_up: AtomicBool,
     #[cfg(test)]
     pub(crate) clock: super::held_store::Clock,
 }
@@ -38,7 +42,8 @@ impl CredentialWrites {
         Arc::new(Self {
             store,
             registry: Arc::clone(registry),
-            attempt: Attempt::default(),
+            attempt: Count::default(),
+            given_up: AtomicBool::new(false),
             #[cfg(test)]
             clock: super::held_store::Clock::default(),
         })
@@ -85,7 +90,7 @@ impl CredentialWrites {
         id: &str,
         document: impl FnOnce() -> Option<Encoded>,
     ) -> Result<bool, MailcalError> {
-        self.writing(id, || self.persist(id, document()))
+        self.changing(id, || self.persist(id, document()))
     }
 
     /// Stores `document`, a sign-in that replaces what `id` had, and then runs `adopt` to take it
@@ -100,7 +105,7 @@ impl CredentialWrites {
         document: String,
         adopt: impl FnOnce() -> T,
     ) -> Result<T, MailcalError> {
-        self.writing(id, || {
+        self.changing(id, || {
             self.write(id, &document).map_err(not_stored)?;
             self.documents().stored(id, &document);
             Ok(adopt())
@@ -115,7 +120,7 @@ impl CredentialWrites {
     /// [`KeepError`]: whether the store refused it, or there was nothing left to keep.
     pub(crate) fn keep(&self, registered: &Registered) -> Result<(), KeepError> {
         let id = registered.id();
-        self.writing(id, || {
+        self.changing(id, || {
             let document = self
                 .registry
                 .replacement_to_store(registered)
@@ -150,9 +155,9 @@ impl CredentialWrites {
         still: impl FnOnce() -> bool,
         after: impl FnOnce(),
     ) -> Result<(), MailcalError> {
-        self.writing(id, || {
+        self.changing(id, || {
             if still() {
-                self.delete_stored(id)?;
+                self.erase_stored(id).map_err(not_stored)?;
                 after();
             }
             Ok(())
@@ -161,12 +166,14 @@ impl CredentialWrites {
 
     /// Erases what is stored for `id`, then runs `after` with whether that worked, both under
     /// `id`'s lock: what `after` takes out of memory is gone before any later write looks for it.
+    /// An erase the store refused is made again ([`Self::keep_trying`]), so this is for an account
+    /// that is given up either way.
     ///
     /// # Errors
     ///
     /// Returns [`MailcalError::Connect`] when the host's store refused the delete.
     pub(crate) fn erase(&self, id: &str, after: impl FnOnce(bool)) -> Result<(), MailcalError> {
-        self.writing(id, || {
+        self.changing(id, || {
             let erased = self.delete(id);
             after(erased.is_ok());
             erased
@@ -181,7 +188,7 @@ impl CredentialWrites {
     ///
     /// As [`Self::erase`].
     pub(crate) fn erase_account(&self, id: &str) -> Result<(), MailcalError> {
-        self.writing(id, || {
+        self.changing(id, || {
             if self.registry.to_store(id).is_some() {
                 return Ok(());
             }
@@ -210,14 +217,18 @@ impl CredentialWrites {
         self.store.persist(id.to_owned(), document.to_owned())
     }
 
+    /// Erases `id`, which is gone whether or not the store erased it: a refused document would
+    /// bring it back, so none is offered any more, and a refused erase is made again.
     fn delete(&self, id: &str) -> Result<(), MailcalError> {
-        // Refused or not, the account is gone: what was to be stored of it would bring it back.
-        self.documents().settle(id);
-        self.delete_stored(id)
+        self.erase_stored(id).map_err(|err| {
+            self.documents().settle(id);
+            self.documents().refuse_erase(id, err.is_declined());
+            not_stored(err)
+        })
     }
 
-    fn delete_stored(&self, id: &str) -> Result<(), MailcalError> {
-        self.store.delete(id.to_owned()).map_err(not_stored)?;
+    pub(super) fn erase_stored(&self, id: &str) -> Result<(), CredentialStoreError> {
+        self.store.delete(id.to_owned())?;
         self.documents().erased(id);
         Ok(())
     }
@@ -226,8 +237,11 @@ impl CredentialWrites {
         self.registry.accounts().documents()
     }
 
-    pub(super) fn writing<T>(&self, id: &str, write: impl FnOnce() -> T) -> T {
-        self.registry.accounts().writing(id, write)
+    /// Runs `change`, a write or an erase of `id`, under its lock. It counts as under way from
+    /// before it has the lock, for whoever closes the app meanwhile.
+    pub(super) fn changing<T>(&self, id: &str, change: impl FnOnce() -> T) -> T {
+        let _under_way = self.documents().begin_change();
+        self.registry.accounts().writing(id, change)
     }
 }
 

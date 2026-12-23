@@ -5,6 +5,7 @@ use mailcal_oauth::{Secret, TokenSet};
 
 use crate::{
     AllodiaGrantHealth, MailcalApp,
+    account_registry::Offer,
     allodia::{ACCOUNT_ID, StoredAccount},
     credential_store::held_store::{HeldStore, app},
 };
@@ -191,7 +192,7 @@ fn a_token_the_store_refused_is_offered_again() {
     store.refuse_next(1);
     rotate(&app, "a0", "a1");
 
-    app.credential_store.store_refused();
+    app.credential_store.store_refused(Offer::NotDeclined);
 
     assert_eq!(stored(&store).refresh_token, "a1");
 }

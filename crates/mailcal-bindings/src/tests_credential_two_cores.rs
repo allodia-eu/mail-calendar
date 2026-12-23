@@ -14,7 +14,7 @@ use super::{imap::rotating_imap_account, rotating_token_endpoint};
 use crate::{
     AccountCapability, AccountCredentialStore, DeviceInfo, LogLevel, Logger, MailcalApp,
     MailcalError, Observer,
-    account_registry::Registered,
+    account_registry::{Offer, Registered},
     credential_store::held_store::HeldStore,
     tests::{ChannelObserver, NullLogger, temp_data_dir, wait_until},
 };
@@ -326,7 +326,11 @@ fn a_document_somebody_else_stored_stays_the_newest() {
     let theirs = with_token(&config, "elsewhere");
 
     let core = device.app(&theirs);
-    let owed = core.registry.accounts().documents().every_refused();
+    let owed = core
+        .registry
+        .accounts()
+        .documents()
+        .every_refused(Offer::Everything);
     assert_eq!(owed, Vec::<String>::new());
     gone(core);
     let core = device.app(&theirs);
