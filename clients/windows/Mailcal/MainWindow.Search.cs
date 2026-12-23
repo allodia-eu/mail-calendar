@@ -132,7 +132,7 @@ public sealed partial class MainWindow
             _searchDebounce.Tick += (_, _) =>
             {
                 _searchDebounce!.Stop();
-                AskCore(_searchField.Typed(_pendingSearch), _pendingSearch);
+                AskCore(_searchField.Settled(_pendingSearch, SearchBox.Text), _pendingSearch);
             };
         }
         _searchDebounce.Stop();

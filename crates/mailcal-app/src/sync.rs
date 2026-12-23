@@ -13,7 +13,9 @@ use futures::future::join_all;
 use mailcal_account::SyncDepth;
 
 use crate::{
-    App, signin_expired::SignInsSeen, sync_account::SyncAccountOutcome,
+    App,
+    signin_expired::{PassVerdict, SignInsSeen},
+    sync_account::SyncAccountOutcome,
     use_problems::refresh::PassClock,
 };
 
@@ -172,7 +174,10 @@ impl<P: Provider> App<P> {
         seen: SignInsSeen,
         elapsed_ms: Option<u64>,
     ) {
-        if let Some(reachable) = outcome.reachable {
+        let PassVerdict {
+            reachable, expired, ..
+        } = self.judge_pass(id, seen, outcome.verdict);
+        if let Some(reachable) = reachable {
             let counted = self.note_account_pass(id, acct, reachable, clock);
             if let Some(elapsed_ms) = elapsed_ms.filter(|_| counted) {
                 self.track_sync(id, reachable, elapsed_ms);
@@ -180,12 +185,12 @@ impl<P: Provider> App<P> {
         }
         // Reached, not complete: a folder that fails on every pass must not hide a message in
         // another one for good.
-        if outcome.reachable == Some(true) {
+        if reachable == Some(true) {
             self.settle_doubted_rows(id, clock.began());
         }
-        self.apply_signin_expired(id, seen, outcome.signin_expired);
+        self.apply_signin_expired(id, seen, expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
-        self.invalidate_list_cache();
+        self.drop_list_rows();
     }
 
     /// Syncs a just-added account's mail with the download bar **visible**; adding an account
@@ -274,6 +279,9 @@ impl<P: Provider> App<P> {
     /// network is down (`docs/sending.md`). The body prefetch stays behind the network, being
     /// the only part of this that needs one.
     pub(crate) async fn refresh_after_write(&self, id: &AccountId) {
+        // The store applies a write, or takes a refused one back, in any folder it named, and the
+        // sync below reports only the folders it reaches.
+        self.folder_counts.mail_changed(id, None);
         if self
             .refresh_account_once(id, "write-follow-up", false)
             .await
@@ -287,10 +295,12 @@ impl<P: Provider> App<P> {
 
     /// A catch-up refresh after a placeholder account reconnects with live providers. It retries
     /// through transient scope contention so boot's placeholder refresh or just-started watches
-    /// cannot make the resumed backfill silently give up.
+    /// cannot make the resumed backfill silently give up. What was queued while the account could
+    /// not connect goes out after it.
     pub async fn refresh_reconnected_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
+        self.flush_outbox(id).await;
         self.prefetch_account_bodies(id).await;
     }
 
@@ -305,6 +315,7 @@ impl<P: Provider> App<P> {
     pub async fn refresh_repaired_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
+        self.flush_outbox(id).await;
         self.warm_added_account(id).await;
     }
 

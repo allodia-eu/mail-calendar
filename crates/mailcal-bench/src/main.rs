@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 mod allocations;
 mod cells;
 mod change;
+mod counts;
 mod mailbox;
 mod memory;
 mod server;

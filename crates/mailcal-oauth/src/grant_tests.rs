@@ -7,6 +7,7 @@ fn endpoint(error: &str) -> OAuthError {
     OAuthError::Endpoint {
         error: error.to_owned(),
         description: None,
+        temporary: false,
     }
 }
 
@@ -27,7 +28,6 @@ fn a_refusal_separates_dead_from_under_scoped_from_nothing_learned() {
         OAuthError::Decode("x".to_owned()).refusal(),
         GrantRefusal::Indeterminate
     );
-    assert!(!GrantRefusal::Indeterminate.needs_reauth());
 }
 
 /// The distinction that decides whether a working account reads as broken.

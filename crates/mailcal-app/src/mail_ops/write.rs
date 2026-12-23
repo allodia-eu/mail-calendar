@@ -128,12 +128,12 @@ impl<P: Provider> App<P> {
                 | MailEdit::SetCategories { .. }
         );
         if shown {
-            self.redraw_list().await;
+            self.redraw_list(account).await;
         }
         let end = self.send_edit(account, op, edit).await;
         if shown && end == WriteEnd::Refused {
             // The store has taken the change back.
-            self.redraw_list().await;
+            self.redraw_list(account).await;
         }
         end
     }
@@ -218,10 +218,10 @@ impl<P: Provider> App<P> {
         end
     }
 
-    /// Rebuilds the list from the store, past the row cache: what a write the store applied
-    /// itself needs, since no sync reported it.
-    pub(crate) async fn redraw_list(&self) {
-        self.invalidate_list_cache();
+    /// Rebuilds the list from the store, past the row cache: what a write the store applied to
+    /// `account` itself needs, since no sync reported it.
+    pub(crate) async fn redraw_list(&self, account: &AccountId) {
+        self.invalidate_list_cache(account);
         self.rebuild_snapshot().await;
     }
 }

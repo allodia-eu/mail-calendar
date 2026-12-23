@@ -19,12 +19,12 @@ use std::time::Duration;
 
 use engine_api::{MailListRow, UtcDateTime};
 
-use crate::{
-    App, Event, Feature, Surface,
-    notify_marks::{NotifyMark, now_utc},
-    snapshot::is_outgoing,
-    sync::RefreshProgress,
-};
+use crate::{App, Event, Feature, Surface, snapshot::is_outgoing, sync::RefreshProgress};
+
+mod notify_marks;
+
+pub(crate) use notify_marks::NotifyMarksState;
+use notify_marks::{NotifyMark, now_utc};
 
 /// How many message previews one account contributes to the result, at most. A host raises one
 /// notification per preview, then a summary for any messages beyond this cap;

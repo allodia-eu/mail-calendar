@@ -140,6 +140,10 @@ pub enum EmptyReason {
 
 /// An immutable mailbox-list snapshot for a host to render.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the list, each drawn on its own"
+)]
 pub struct MailboxListSnapshot {
     /// The configured accounts, for the sidebar switcher.
     pub accounts: Vec<AccountRow>,
@@ -208,12 +212,20 @@ pub struct MailboxListSnapshot {
     /// The rows, in display order (newest first); at most the requested `limit` of them
     /// (the visible window).
     pub rows: Vec<SnapshotRow>,
-    /// How many rows the view holds in all (flat messages, or threads in threaded mode),
-    /// before the display `limit`. `rows.len() < total` means more can be shown: the host
-    /// requests a larger window as it scrolls (`Intent::ShowMore`). The core reports the store's
-    /// own count for a flat folder or the unified inbox whose load window is full; a threaded
-    /// list reports the conversations it has loaded, which that window caps.
+    /// How many rows the view holds in all (flat messages, or threads in threaded mode), before
+    /// the display `limit`, **as far as is known**. `rows.len() < total` means more can be shown:
+    /// the host requests a larger window as it scrolls (`Intent::ShowMore`), and each such step
+    /// adds rows or brings `total` down to them.
+    ///
+    /// Until it [is exact](Self::total_is_exact) it is at least one more than the rows.
     pub total: usize,
+    /// Whether [`total`](Self::total) was counted, so that a client may show the number.
+    ///
+    /// It is once everything the view holds has been read, and for a flat folder or the unified
+    /// inbox once its messages have been counted, which follows the rows. A threaded list whose
+    /// load window is full has none: the store has no count of conversations. `false` in the
+    /// Outbox, whose messages `total` does not count.
+    pub total_is_exact: bool,
     /// How far back these results were searched, or `None` when the list is not a search.
     ///
     /// A client renders it beside the results and offers a route to the sync-depth setting
@@ -293,7 +305,7 @@ impl MailboxListSnapshot {
 /// only carried through to [`MailboxListSnapshot::selected`] to mark the active sidebar row.
 ///
 /// Only the first `limit` rows (newest first) are built and returned: the visible window;
-/// `snapshot.total` reports the full count so the host knows whether scrolling can show
+/// `snapshot.total` reports how many `messages` make, so the host knows whether scrolling can show
 /// more. Ordering and grouping still consider **every** message, so the window is always the
 /// true top of the list, only row construction (and the FFI crossing) is capped.
 #[must_use]

@@ -28,10 +28,10 @@ use crate::{
     },
 };
 
-/// An OAuth JMAP account whose token endpoint answers and rotates, and whose **mail host refuses**.
+/// An OAuth JMAP account renewed at `endpoint`, whose **mail host refuses**.
 ///
 /// `who` names the account.
-fn rotating_account(who: &str, endpoint: String) -> (String, engine_api::AccountId) {
+pub(crate) fn rotating_account(who: &str, endpoint: String) -> (String, engine_api::AccountId) {
     let config = mailcal_account::JmapAccountConfig {
         email: format!("{who}@example.com"),
         // Nothing listens here, so the mail connect fails right after the refresh succeeds.
@@ -314,7 +314,7 @@ fn token_endpoint(initial: &str, single_use: bool) -> (String, Arc<AtomicUsize>)
 /// Reads a whole small HTTP request, honouring `Content-Length`: a single `read` can stop on the
 /// headers and leave the form body behind, which would make the mock above answer `invalid_grant`
 /// to a perfectly good refresh and turn this into a flaky test.
-fn read_request(stream: &mut TcpStream) -> String {
+pub(crate) fn read_request(stream: &mut TcpStream) -> String {
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
     while let Ok(read) = stream.read(&mut buf) {

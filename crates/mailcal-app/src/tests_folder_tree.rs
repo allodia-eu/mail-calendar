@@ -171,13 +171,19 @@ async fn a_shut_folder_is_still_shut_after_a_relaunch() {
 
 #[path = "tests_folder_count.rs"]
 mod count;
+#[path = "tests_count_alone.rs"]
+mod count_alone;
 #[path = "tests_folder_coverage.rs"]
 mod coverage;
 #[path = "tests_folder_labels.rs"]
 mod labels;
+#[path = "tests_long_conversations.rs"]
+mod long_conversations;
 /// Changing the tree rather than drawing it. Its own file to keep both within the 500-line
 /// limit.
 #[path = "tests_folder_ops.rs"]
 mod ops;
+#[path = "tests_superseded_builds.rs"]
+mod superseded_builds;
 #[path = "tests_folder_window.rs"]
 mod window;

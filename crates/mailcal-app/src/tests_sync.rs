@@ -267,7 +267,7 @@ async fn providerless_placeholder_sync_is_skipped_not_busy() {
     .await;
     app.end_sync(&progress);
 
-    assert_eq!(outcome.reachable, None);
+    assert_eq!(outcome.verdict.reachable, None);
     assert_eq!(outcome.busy_scopes, 0);
 }
 

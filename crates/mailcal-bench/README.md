@@ -16,7 +16,8 @@ Recordings live in [`docs/baselines`](../../docs/baselines/README.md).
 Every run is a process of its own over a seeded store, in the threaded view, which is the default.
 The list is pulled on each signal, as a client pulls it, and a time to the *first list* ends when
 that pull has returned. A list with fewer rows than a full page, or than there are at the end where
-that is less, is not the first list yet.
+that is less, is not the first list yet. *Settled* is once the work in the last column is over and
+every folder it had counted beside the list has been counted.
 
 | Cell | Before the clock starts | Starts | First list | Settled |
 |---|---|---|---|---|
@@ -40,10 +41,9 @@ client holds would.
 A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
 Where `reach-client` stops short of the conversations the folder holds, which the runner prints
 beside it, a person cannot scroll to the rest. `reach-all` is how far the core itself can go. One
-page that adds nothing is not the end: the app reads four messages for each row it may show, rounded
-up to a multiple of 2,000, so only one page in five reads further. Ten pages are two such reads. The
-run fails if the list still grows after 500 pages, and records the pages up to the last that added
-rows.
+page that adds nothing is not taken for the end, so that a core that reads further only once in
+several pages can be measured beside one that does so on every page that needs it. The run fails if
+the list still grows after 500 pages, and records the pages up to the last that added rows.
 
 `open` comes from another folder because an account's inbox and the unified inbox of one account
 are the same rows, already in memory.

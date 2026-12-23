@@ -89,6 +89,10 @@ fn bearer() -> String {
 struct ErrorResponse {
     error: String,
     error_description: Option<String>,
+    /// The server's own word that the refusal does not stand. A value of any type counts, since
+    /// taking a passing refusal for a lasting one is the mistake that costs a sign-in.
+    #[serde(default)]
+    temporary: serde_json::Value,
 }
 
 /// Exchanges an authorisation `code` (with its PKCE `verifier`) for tokens.
@@ -142,8 +146,8 @@ pub async fn exchange_code(
 ///
 /// # Errors
 ///
-/// Returns [`OAuthError::Endpoint`] if the provider rejects the refresh (a revoked or
-/// expired refresh token → `invalid_grant`, the signal to re-authenticate),
+/// Returns [`OAuthError::Endpoint`] if the provider rejects the refresh (what that says about the
+/// grant is [`OAuthError::refusal`]'s to answer),
 /// [`OAuthError::Transport`] on a network failure, or [`OAuthError::Decode`] on an
 /// unparseable body.
 pub async fn refresh(
@@ -189,15 +193,23 @@ async fn post_token(
     // us. The caller must not re-present the old one; see `OAuthError::reach`.
     let body = resp.text().await.map_err(OAuthError::ResponseLost)?;
     if !status.is_success() {
+        // A server that is overloaded or failing refuses nothing, whatever its body says.
+        let passing = status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS;
         // A well-formed OAuth error body names the reason; otherwise surface the raw text.
         return Err(match serde_json::from_str::<ErrorResponse>(&body) {
             Ok(err) => OAuthError::Endpoint {
                 error: err.error,
                 description: err.error_description,
+                temporary: passing
+                    || !matches!(
+                        err.temporary,
+                        serde_json::Value::Null | serde_json::Value::Bool(false)
+                    ),
             },
             Err(_) => OAuthError::Endpoint {
                 error: format!("http {}", status.as_u16()),
                 description: Some(body),
+                temporary: passing,
             },
         });
     }

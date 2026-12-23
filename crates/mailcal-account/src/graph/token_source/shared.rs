@@ -93,6 +93,7 @@ impl SignInCredential {
                 // Already "expired", so the first use always refreshes.
                 expires_at: OffsetDateTime::UNIX_EPOCH,
                 last_failure: None,
+                replaced_at: None,
                 attempts: 0,
             }),
             refreshing: tokio::sync::Mutex::new(()),
@@ -143,6 +144,9 @@ pub(super) struct TokenState {
     /// The most recent **failed** refresh, so callers queued behind it take its outcome instead of
     /// posting their own request with the same refresh token. Cleared by the next success.
     pub(super) last_failure: Option<RefreshFailure>,
+    /// When the last access token was minted in place of one a server refused
+    /// (`GraphTokenSource::access_token_replacing`).
+    pub(super) replaced_at: Option<OffsetDateTime>,
     /// How many refresh requests have been posted for this credential. Only ever read to make a
     /// log line tell the truth about *why* there is no cached token, and now genuinely
     /// process-wide, which is what that line always claimed.

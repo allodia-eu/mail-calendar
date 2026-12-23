@@ -45,6 +45,7 @@ impl<P: Provider> App<P> {
             log::warn!("reset: the local database could not be cleared: {err}");
             ResetOutcome::Failed
         } else {
+            self.folder_counts.mail_cleared(None);
             // An explicit, awaited re-download: the progress bar shows although the mail from
             // before the reset is still on screen.
             self.refresh_mail(RefreshProgress::Awaited).await;

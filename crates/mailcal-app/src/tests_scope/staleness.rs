@@ -38,9 +38,7 @@ async fn a_rebuild_for_the_folder_just_left_never_reaches_the_list() {
     app.dispatch(open_folder("acct-1", "inbox")).await;
 
     // The sync's rebuild reads the selection: the Inbox.
-    let left = app.scope.lock().unwrap().clone();
-    let mode = *app.view_mode.lock().unwrap();
-    let generation = app.search_state().generation;
+    let left = app.asked();
 
     // The user opens Drafts, and its rebuild answers first.
     app.dispatch(open_folder("acct-1", "drafts")).await;
@@ -48,7 +46,7 @@ async fn a_rebuild_for_the_folder_just_left_never_reaches_the_list() {
     let signals = surfaces.lock().unwrap().len();
 
     // Now the Inbox rebuild finishes.
-    app.rebuild_snapshot_in(&left, mode, None, generation).await;
+    app.rebuild_snapshot_for(&left).await;
 
     assert_eq!(
         flat_subjects(&app.mailbox_list()),
@@ -69,14 +67,12 @@ async fn a_rebuild_for_the_view_mode_just_left_never_reaches_the_list() {
     let app = one_account(&surfaces);
     app.dispatch(Intent::RefreshMail).await;
     app.dispatch(Intent::SetViewMode(ViewMode::Threaded)).await;
-    let scope = app.scope.lock().unwrap().clone();
-    let generation = app.search_state().generation;
+    let left = app.asked();
 
     app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
     let signals = surfaces.lock().unwrap().len();
 
-    app.rebuild_snapshot_in(&scope, ViewMode::Threaded, None, generation)
-        .await;
+    app.rebuild_snapshot_for(&left).await;
 
     assert_eq!(
         surfaces.lock().unwrap().len(),
@@ -93,12 +89,10 @@ async fn a_rebuild_for_the_current_folder_publishes() {
     let app = one_account(&surfaces);
     app.dispatch(Intent::RefreshMail).await;
     app.dispatch(open_folder("acct-1", "drafts")).await;
-    let current = app.scope.lock().unwrap().clone();
-    let mode = *app.view_mode.lock().unwrap();
+    let current = app.asked();
     let signals = surfaces.lock().unwrap().len();
 
-    app.rebuild_snapshot_in(&current, mode, None, app.search_state().generation)
-        .await;
+    app.rebuild_snapshot_for(&current).await;
 
     assert_eq!(flat_subjects(&app.mailbox_list()), ["A draft"]);
     assert!(

@@ -32,10 +32,17 @@ pub struct FolderCounts {
     pub server_unread: Option<u32>,
     /// The server's all-time message count (`Mailbox::total_count`).
     pub server_total: Option<u32>,
+    /// What the device holds of the folder, or `None` while it has not been counted.
+    pub held: Option<HeldCount>,
+}
+
+/// How much of a folder the device holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldCount {
     /// The folder's unread messages the device holds.
-    pub local_unread: u32,
+    pub unread: u32,
     /// The folder's messages the device holds, read or not.
-    pub local_total: u32,
+    pub total: u32,
 }
 
 /// Whether the server holds more of a **bounded** folder than the device does.
@@ -44,21 +51,24 @@ pub struct FolderCounts {
 /// and a count the provider does not report cannot tell the two apart. A list with rows says so
 /// when either server count is known and higher than the device's: the unread count, or the
 /// all-time total. The total is what catches older **read** mail, which leaves the unread counts
-/// equal. A count the provider does not report claims nothing.
+/// equal. A count the provider does not report claims nothing, and neither does a folder the
+/// device has not counted yet.
 #[must_use]
 pub fn server_holds_more(list_is_empty: bool, counts: FolderCounts) -> bool {
-    list_is_empty
-        || counts
+    let more = |held: HeldCount| {
+        counts
             .server_unread
-            .is_some_and(|server| server > counts.local_unread)
-        || counts
-            .server_total
-            .is_some_and(|server| server > counts.local_total)
+            .is_some_and(|server| server > held.unread)
+            || counts
+                .server_total
+                .is_some_and(|server| server > held.total)
+    };
+    list_is_empty || counts.held.is_some_and(more)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderCounts, server_holds_more};
+    use super::{FolderCounts, HeldCount, server_holds_more};
 
     fn counts(
         server_unread: Option<u32>,
@@ -69,8 +79,10 @@ mod tests {
         FolderCounts {
             server_unread,
             server_total,
-            local_unread,
-            local_total,
+            held: Some(HeldCount {
+                unread: local_unread,
+                total: local_total,
+            }),
         }
     }
 
@@ -79,6 +91,16 @@ mod tests {
         assert!(server_holds_more(true, counts(None, None, 0, 0)));
         assert!(server_holds_more(true, counts(Some(0), Some(0), 0, 0)));
         assert!(server_holds_more(true, counts(Some(9), Some(9), 0, 0)));
+    }
+
+    #[test]
+    fn a_folder_not_counted_yet_claims_nothing_beside_its_rows() {
+        let uncounted = FolderCounts {
+            held: None,
+            ..counts(Some(12), Some(1075), 0, 0)
+        };
+        assert!(!server_holds_more(false, uncounted));
+        assert!(server_holds_more(true, uncounted), "no rows need no count");
     }
 
     #[test]

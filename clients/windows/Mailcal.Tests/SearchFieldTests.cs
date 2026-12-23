@@ -32,6 +32,19 @@ public class SearchFieldTests
     }
 
     [Fact]
+    public void ADebounceThatRunsOutAfterTheFieldWasEmptiedAsksNothing()
+    {
+        // The tick can already be queued when the timer is stopped. Asked for then, the core
+        // searches under an empty field, and nothing on screen offers a way out of it.
+        var field = new SearchField();
+        field.Typed(string.Empty);
+        Assert.Equal(SearchAsk.Nothing, field.Settled("invoice", string.Empty));
+        Assert.False(field.IsActive);
+        Assert.Equal(SearchAsk.Nothing, field.Settled("invoice", "invoice q3"));
+        Assert.Equal(SearchAsk.Search, field.Settled("invoice q3", "invoice q3"));
+    }
+
+    [Fact]
     public void WhitespaceIsNoSearchAtAll()
     {
         // The core reads a blank query as none; a client calling it a search would draw a horizon

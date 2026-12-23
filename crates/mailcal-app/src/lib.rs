@@ -50,9 +50,11 @@ mod dispatch;
 mod display_settings;
 mod draft_ops;
 mod fingerprint;
+mod folder_counts;
 mod folder_pane;
 mod folder_pane_snapshot;
 mod form_factor;
+mod grant_refusals;
 mod helpers;
 mod hidden_rows;
 mod outbox_ops;
@@ -92,7 +94,6 @@ mod mcp_settings;
 mod message_attachment;
 pub mod message_file;
 mod message_size;
-mod notify_marks;
 mod preferences_file;
 mod prefetch;
 mod protocol;
@@ -151,13 +152,13 @@ pub use display_settings::DisplaySettings;
 use display_settings::DisplaySettingsState;
 use draft_ops::DraftState;
 pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importance::*, moved::*};
+pub use grant_refusals::GrantRefusals;
 pub use helpers::{export_file_name, forward_subject, reply_subject};
 pub use invitations_fallback::ReplyPrompt;
 pub use invitations_rsvp::InvitationResponse;
 pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
 pub use mailcal_account::EventDetail;
 use mcp_settings::McpSettingsState;
-use notify_marks::NotifyMarksState;
 pub use prefetch::default_prefetch_size_limit;
 pub use protocol::{
     AppObserver, BulkAction, CalendarWriteStatus, ComposerBlob, CompositionId, ContactWriteStatus,
@@ -257,10 +258,9 @@ pub struct App<P> {
     list_views: Mutex<list_view::ListViewState>,
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
-    /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
-    /// [`PAGE`] on [`Intent::ShowMore`], and resets on any navigation that changes the list.
-    /// A background sync preserves it.
-    visible_limit: Mutex<usize>,
+    /// How far down the mailbox list is shown and read. Grows on [`Intent::ShowMore`], resets on
+    /// any navigation that changes the list; a background sync preserves it.
+    list_window: Mutex<window::ListWindow>,
     search: Mutex<snapshot_search::SearchState>,
     timezone: Mutex<TimeZoneState>,
     /// The persisted per-account synchronisation-behaviour choices (push vs. poll). The
@@ -300,7 +300,7 @@ pub struct App<P> {
     /// The persisted per-account new-mail high-water-marks driving background-sync
     /// notifications ([`background_sync`](crate::background_sync)): the newest inbound-Inbox
     /// instant already seen per account, so a background pass notifies only what came after.
-    notify_marks: Mutex<NotifyMarksState>,
+    notify_marks: Mutex<background_sync::NotifyMarksState>,
     /// Consented product analytics ([`telemetry`](crate::telemetry)): the persisted consent
     /// decision, the install id that consent licenses, the host's device facts, and the sink
     /// events go to. [`Telemetry::off`] in the demo/showcase/tests, nothing is ever sent then.
@@ -345,6 +345,8 @@ pub struct App<P> {
     /// [`row_cache_dropped`](Self::row_cache_dropped) for why the two ways of getting there are
     /// not the same.
     row_cache: Mutex<Option<CachedRows>>,
+    /// How many messages the shown folders hold, counted after their rows ([`folder_counts`]).
+    folder_counts: folder_counts::FolderCountStore,
     /// Whether the cached list was **dropped** rather than never read, which the live path
     /// (`live_mailbox`) must tell apart: a streamed commit seeds a never-loaded list (a first
     /// sync, nothing on screen to lose) but never a dropped one, whose rows on screen a delta
@@ -358,7 +360,7 @@ pub struct App<P> {
     /// reports it filed where it was; [`cached_rows`](crate::App::cached_rows) drops it once the
     /// store has it gone or elsewhere, so the set self-prunes and a failed edit reappears.
     pending_removals: Mutex<hidden_rows::HiddenRows>,
-    /// Bumped on every [`invalidate_list_cache`](Self::invalidate_list_cache). A row load
+    /// Bumped on every [`drop_list_rows`](Self::drop_list_rows). A row load
     /// captures this before reading the store and refuses to cache its result if the value
     /// moved while the read was in flight: so a slow pre-sync load can't land after the
     /// post-sync invalidation and resurrect stale rows.

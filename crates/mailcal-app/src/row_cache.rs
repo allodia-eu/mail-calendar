@@ -31,11 +31,10 @@ pub(crate) struct CachedRows {
     /// about every conversation again. Cleared by anything that changes `rows` without reading
     /// the store (the live splice), since a new row's conversation has not been completed.
     pub(crate) completed: bool,
-    /// The store's count of the folder (or the inboxes) at the last full rebuild of a flat list,
-    /// when this load filled its window; `None` when the load held everything or no rebuild has
-    /// counted yet. The live splice cannot read the store, and the rows it keeps are one window,
-    /// so a live publish reports at least this until the next rebuild recounts.
-    pub(crate) full_total: Option<usize>,
+    /// Whether the store may hold rows beyond these: the read filled its window, or a splice
+    /// pushed a row out of it. A removal spliced in leaves it as it is, since the rows are then
+    /// one short of the window without the store having run out.
+    pub(crate) cut: bool,
 }
 
 impl CachedRows {
@@ -84,7 +83,7 @@ impl CachedRows {
             rows: Arc::new(Vec::new()),
             members: Arc::new(Vec::new()),
             completed: false,
-            full_total: None,
+            cut: false,
         }
     }
 }

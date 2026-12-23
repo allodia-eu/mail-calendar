@@ -12,7 +12,8 @@ use crate::{
     AccountChangeNotice, AccountChangeRefusal, AccountPageIntent, BrowserSignIn,
     BrowserSignInStage, Intent, LogLevel, MailcalApp, NoticeAction, SignInBrowserEnd,
     tests::{
-        ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
+        ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle,
+        refused_twice_before, temp_data_dir,
     },
 };
 
@@ -65,6 +66,10 @@ fn signed_in_account() -> (String, String) {
 }
 
 fn booted(name: &str) -> (Arc<MailcalApp>, String) {
+    booted_in(&temp_data_dir(name))
+}
+
+fn booted_in(data_dir: &std::path::Path) -> (Arc<MailcalApp>, String) {
     let (config, id) = signed_in_account();
     let (tx, _rx) = mpsc::channel();
     let app = MailcalApp::new_accounts(
@@ -72,7 +77,7 @@ fn booted(name: &str) -> (Arc<MailcalApp>, String) {
         Box::new(NullLogger),
         LogLevel::Info,
         vec![config],
-        temp_data_dir(name).to_string_lossy().into_owned(),
+        data_dir.to_string_lossy().into_owned(),
         "Etc/UTC".to_owned(),
         crate::analytics::test_device(),
         Box::new(RecordingStoreHandle(Arc::new(
@@ -330,7 +335,9 @@ fn a_browser_left_without_returning_ends_the_sign_in_on_its_cap() {
 
 #[test]
 fn the_notice_it_answers_runs_while_it_is_out_and_says_when_it_did_not_work() {
-    let (app, id) = booted("browser-sign-in-notice");
+    let dir = refused_twice_before("browser-sign-in-notice", &signed_in_account().1);
+    let (app, id) = booted_in(&dir);
+    app.registry.refusals().refused(&id);
     app.app
         .note_signin_expired(&engine_api::AccountId::try_from(id.as_str()).unwrap());
     let notice = |app: &MailcalApp| {

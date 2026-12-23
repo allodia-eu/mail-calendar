@@ -3,16 +3,36 @@
 use std::collections::HashSet;
 
 use mailcal_bindings::{
-    Avatar, ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage, ThreadRow,
+    Avatar, MailboxListSnapshot, ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage,
+    ThreadRow, ViewMode,
 };
 
 use super::{avatar::AvatarData, mailbox::ThreadKey};
+use crate::l10n;
+
+/// How many messages or conversations the list holds, for its header, or nothing where nobody has
+/// counted them (`docs/folder-pane.md`, rule 39).
+pub(super) fn list_count(snapshot: &MailboxListSnapshot) -> String {
+    // The Outbox builds no mail list, so `total` is 0 there: counting conversations would
+    // say "0 conversations" over a list of messages the user can see. The same sentence the
+    // pane badge speaks, so the two agree (`docs/folder-pane.md`, rule 13).
+    if snapshot.showing_outbox {
+        let waiting = i64::try_from(snapshot.outbox.len()).unwrap_or(i64::MAX);
+        return l10n::a11y_outbox_count(waiting);
+    }
+    if !snapshot.total_is_exact {
+        return String::new();
+    }
+    let total = i64::try_from(snapshot.total).unwrap_or(i64::MAX);
+    match snapshot.mode {
+        ViewMode::Flat => l10n::mailbox_count_messages(total),
+        ViewMode::Threaded => l10n::mailbox_count_conversations(total),
+    }
+}
 
 #[cfg(test)]
-pub(super) fn empty_mailbox() -> mailcal_bindings::MailboxListSnapshot {
-    use mailcal_bindings::{
-        ListSort, ListSortDirection, ListSortKey, ListView, MailboxListSnapshot, ViewMode,
-    };
+pub(super) fn empty_mailbox() -> MailboxListSnapshot {
+    use mailcal_bindings::{ListSort, ListSortDirection, ListSortKey, ListView};
 
     MailboxListSnapshot {
         accounts: Vec::new(),
@@ -25,6 +45,7 @@ pub(super) fn empty_mailbox() -> mailcal_bindings::MailboxListSnapshot {
         mode: ViewMode::Threaded,
         rows: Vec::new(),
         total: 0,
+        total_is_exact: false,
         // No search has run, so there is no depth to state.
         search_horizon: None,
         // Nor is there a folder on screen to explain the emptiness of.

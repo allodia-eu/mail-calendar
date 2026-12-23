@@ -146,3 +146,51 @@ fn a_dial_refused_after_a_new_sign_in_does_not_ask_for_another() {
         Vec::<String>::new()
     );
 }
+
+/// The grant is renewed while a dial waits for the server. That dial may have been told of the
+/// refusal before, so once it has failed the account is dialled again; one renewed with no dial
+/// under way is dialled then and there.
+#[test]
+fn a_grant_renewed_while_a_dial_is_under_way_is_dialled_again_after_it() {
+    let server = HoldingServer::start();
+    let (config, id) = account("renewed-mid-dial", &server.url);
+    let app = boot!(new_accounts, "renewed-mid-dial", config);
+    let name = id.as_str().to_owned();
+    let settled = || {
+        app.redialling.lock().unwrap().is_empty()
+            && app.disconnected.lock().unwrap().contains(&name)
+    };
+    wait_for("the launch's outage", || {
+        app.connectivity().unreachable_accounts.contains(&name) && settled()
+    });
+    let before = server.connections();
+    app.dispatch(Intent::RefreshMail);
+    wait_for("a dial", || server.connections() > before && settled());
+    std::thread::sleep(Duration::from_millis(300));
+    let one_dial = server.connections() - before;
+
+    server.hold();
+    let before = server.connections();
+    app.dispatch(Intent::RefreshMail);
+    wait_for("a dial to be under way", || {
+        server.connections() > before && app.redialling.lock().unwrap().contains_key(&name)
+    });
+    app.restore(&name);
+    assert!(app.registry.renewed_mid_dial().contains(&name));
+    assert!(
+        !crate::retry::asked_again(&app.redialling, &name),
+        "a dial that used the renewed grant is not to be thrown away"
+    );
+
+    server.release();
+    wait_for("the dial after it", || {
+        server.connections() >= before + 2 * one_dial && settled()
+    });
+    assert!(app.registry.renewed_mid_dial().is_empty());
+
+    let before = server.connections();
+    app.restore(&name);
+    wait_for("a dial at once", || {
+        server.connections() > before && settled()
+    });
+}

@@ -31,7 +31,8 @@ impl CredentialSource for GraphTokenSource {
     }
 
     /// Refreshes even when the cached token has not reached its stated expiry, because the
-    /// server has just refused it. Anything but a token is never replaced: this source never
+    /// server has just refused it, and answers no replacement when that was refused too a moment
+    /// ago (`REPLACE_EVERY`). Anything but a token is never replaced: this source never
     /// answers one. A refresh that answers the refused token again is no replacement, since
     /// presenting it again would only be refused again.
     async fn replace(

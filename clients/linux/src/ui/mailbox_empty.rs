@@ -280,6 +280,7 @@ pub(super) mod tests {
         MailboxListSnapshot {
             rows: vec![row; rows],
             total,
+            total_is_exact: true,
             more_on_server: Some(more(3)),
             ..empty_mailbox()
         }

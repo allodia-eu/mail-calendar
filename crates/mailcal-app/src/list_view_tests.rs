@@ -156,7 +156,7 @@ async fn a_message_read_under_the_unread_filter_stays_listed_until_the_filter_go
     })
     .await;
     // A later read of the list, such as the one a sync forces.
-    app.invalidate_list_cache();
+    app.drop_list_rows();
     app.dispatch(Intent::ShowMore).await;
     assert_eq!(flat_subjects(&app.mailbox_list()), vec!["unread"]);
 

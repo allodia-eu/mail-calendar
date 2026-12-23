@@ -1,10 +1,9 @@
 //! What reaches the list while a search is still being typed: rule 10 of `docs/search.md`.
 //!
 //! Searches run concurrently (intents are spawned, not queued) and finish out of order, so a
-//! prefix matching half the mailbox can land after the query the user finished typing. Both
-//! halves an in-flight rebuild carries, its query and the generation it read, are handed in
-//! directly here, so these are the race itself rather than an attempt to win a scheduling
-//! coin-toss.
+//! prefix matching half the mailbox can land after the query the user finished typing. What
+//! an in-flight rebuild carries is handed in directly here, so these are the race itself rather
+//! than an attempt to win a scheduling coin-toss.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,6 +11,7 @@ use super::{
     Intent, dated,
     fakes::{FakeProvider, account, app, flat_subjects},
 };
+use crate::snapshot::Asked;
 
 /// **The regression test for the search that answers a question the user finished asking.**
 ///
@@ -37,7 +37,10 @@ async fn a_search_a_newer_keystroke_superseded_never_reaches_the_list() {
     app.dispatch(Intent::RefreshMail).await;
 
     // The keystroke before last: "Rep" matches both messages, and its rebuild is still running.
-    let superseded = app.search_state().generation;
+    let superseded = Asked {
+        query: Some("Rep".to_owned()),
+        ..app.asked()
+    };
 
     // The last keystroke lands and answers first.
     app.dispatch(Intent::Search(Some("Report".to_owned())))
@@ -50,7 +53,7 @@ async fn a_search_a_newer_keystroke_superseded_never_reaches_the_list() {
     let signals = surfaces.lock().unwrap().len();
 
     // Now "Rep" finishes, a beat late and twice as broad.
-    app.rebuild_snapshot_for(Some("Rep"), superseded).await;
+    app.rebuild_snapshot_for(&superseded).await;
 
     assert_eq!(
         flat_subjects(&app.mailbox_list()),
@@ -85,8 +88,11 @@ async fn a_search_still_current_when_it_finishes_publishes() {
         .await;
 
     // Nothing has been typed since, so this rebuild's generation is still the current one.
-    let current = app.search_state().generation;
-    app.rebuild_snapshot_for(Some("Rep"), current).await;
+    let current = Asked {
+        query: Some("Rep".to_owned()),
+        ..app.asked()
+    };
+    app.rebuild_snapshot_for(&current).await;
 
     assert_eq!(
         flat_subjects(&app.mailbox_list()),
