@@ -1,0 +1,9 @@
+{
+ "name": "linux-i7-6700hq",
+ "processor": "Intel(R) Core(TM) i7-6700HQ CPU @ 2.60GHz",
+ "threads": 8,
+ "memory_gib": 23,
+ "system": "Ubuntu 26.04.1 LTS, kernel 7.0.0-48-generic",
+ "architecture": "x86_64",
+ "cpu_governor": "powersave"
+}
