@@ -119,8 +119,8 @@ const CLOSING_WAIT: Duration = Duration::from_secs(1);
 impl MailcalApp {
     /// Writes every change to the settings still waiting, for no longer than a second. A host
     /// calls it as the app closes, or as a phone app leaves the screen, where the system may end
-    /// the process without asking. The one call that waits on the disk on the host's thread,
-    /// because what follows it may be the process ending.
+    /// the process without asking. It waits on the disk on the host's thread, because what follows
+    /// it may be the process ending. [`Self::store_unsaved_sign_ins`] goes right after it.
     pub fn finish_saving_settings(&self) {
         if !self.app.settle_preferences_within(CLOSING_WAIT) {
             log::warn!("preferences: still saving when the app closed");
