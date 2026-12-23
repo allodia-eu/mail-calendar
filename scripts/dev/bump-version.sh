@@ -7,8 +7,8 @@
 #
 #     scripts/dev/bump-version.sh 0.3.0
 #
-# Committing and tagging are left to you on purpose; a `vX.Y.Z` tag is what triggers the Windows
-# release workflow (.github/workflows/windows-release.yml), so you tag when you mean to release:
+# Committing and tagging are left to you on purpose; a `vX.Y.Z` tag starts the release
+# builds, so you tag when you mean to release:
 #
 #     git commit -am "Bump version to 0.3.0" && git tag v0.3.0
 
