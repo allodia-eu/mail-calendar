@@ -283,8 +283,10 @@ The debug-only `MAILCAL_*` launch hooks (`MailboxModel.Debug.cs`, the swipe hook
   `eu.allodia.mailcal:dev:` (store subdir `dev` for `stalwart`, `dev-imap` for `stalwart-imap`;
   `CredentialStore.UseDevNamespace`), and persist across dev relaunches, the canned account injected
   on top. Reset with `clients/windows/clear-dev-namespace.ps1 -Namespace <dev…>`, which drops
-  `…:dev:account-index`, each `…:dev:account:<id>` (and chunks `:1`, `:2`) and the store directory,
-  never past the prefix. Add a *second* seed account (`bob@test.local` / `harness-bob-pw`) so the
+  every credential under `…:<dev…>:` and the store directory (`-CredentialsOnly` keeps that),
+  never past the prefix. The suites refuse to launch on a namespace holding a sign-in they did not
+  make, since a launch would use it, and name this command. Add a *second* seed account
+  (`bob@test.local` / `harness-bob-pw`) so the
   canned one stays untouched. ⚠️ A form add in a **non-dev** run writes the real
   `eu.allodia.mailcal:` store and index: remove surgically there, never delete the index.
 - **Preference files are dev-isolated too** (`AppPaths.PrefsDir`: language, window placement, pane

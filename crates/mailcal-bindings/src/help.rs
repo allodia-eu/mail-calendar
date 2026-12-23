@@ -10,12 +10,15 @@ const HELP_PAGES: &str = "https://allodia.eu/docs/mail-calendar";
 pub enum HelpPage {
     /// Which way a Gmail account syncs, and how to get the faster one.
     OptimiseGmailSync,
+    /// What to do when the accounts stored on this device stay unreadable at launch.
+    StoredAccountsUnreadable,
 }
 
 impl HelpPage {
     const fn slug(self) -> &'static str {
         match self {
             Self::OptimiseGmailSync => "optimise-gmail-sync-performance",
+            Self::StoredAccountsUnreadable => "stored-accounts-cannot-be-read",
         }
     }
 }
@@ -32,10 +35,14 @@ mod tests {
     use super::{HelpPage, help_page_url};
 
     #[test]
-    fn the_gmail_sync_page_has_one_address_for_every_reader() {
+    fn a_page_has_one_address_for_every_reader() {
         assert_eq!(
             help_page_url(HelpPage::OptimiseGmailSync),
             "https://allodia.eu/docs/mail-calendar/optimise-gmail-sync-performance"
+        );
+        assert_eq!(
+            help_page_url(HelpPage::StoredAccountsUnreadable),
+            "https://allodia.eu/docs/mail-calendar/stored-accounts-cannot-be-read"
         );
     }
 }

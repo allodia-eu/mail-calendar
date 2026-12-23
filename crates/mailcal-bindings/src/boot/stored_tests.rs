@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use engine_api::AccountId;
 use engine_provider::{CredentialSource, CredentialSubject};
-use mailcal_account::{CredentialOrigin, TokenSink};
+use mailcal_account::{SignInNumber, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
 use super::prepare_stored_account;
@@ -16,9 +16,21 @@ struct NoSink;
 
 #[async_trait]
 impl TokenSink for NoSink {
-    async fn refresh_token_rotated(&self, _account: &AccountId, _new_refresh_token: &str) {}
+    async fn refresh_token_rotated(
+        &self,
+        _account: &AccountId,
+        _sign_in: SignInNumber,
+        _new: &str,
+    ) {
+    }
 
-    async fn scopes_granted(&self, _account: &AccountId, _granted: &GrantedScopes) {}
+    async fn scopes_granted(
+        &self,
+        _account: &AccountId,
+        _sign_in: SignInNumber,
+        _granted: &GrantedScopes,
+    ) {
+    }
 }
 
 /// An OAuth JMAP account whose id is pinned, so it differs from the one its settings derive.
@@ -43,13 +55,11 @@ scopes = ["offline_access"]
 #[test]
 fn an_oauth_jmap_accounts_token_source_signs_in_as_the_account() {
     let sink: Arc<dyn TokenSink> = Arc::new(NoSink);
-    let prepared = prepare_stored_account(PINNED_OAUTH_JMAP, &sink, CredentialOrigin::Stored)
+    let prepared = prepare_stored_account(PINNED_OAUTH_JMAP, &sink, None)
         .expect("a well-formed config prepares");
-    let ConnectedAccount::Jmap {
-        config,
-        tokens: Some(tokens),
-        ..
-    } = &prepared.connected
+    let opened = &prepared.opened;
+    let (ConnectedAccount::Jmap { config, .. }, Some(tokens)) =
+        (&opened.stored, opened.live.tokens())
     else {
         panic!("an OAuth JMAP account with its token source");
     };

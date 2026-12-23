@@ -12,7 +12,10 @@ use engine_api::{AccountId, CalendarDate, Provider, StreamTuning, SyncWindow};
 use futures::future::join_all;
 use mailcal_account::SyncDepth;
 
-use crate::{App, sync_account::SyncAccountOutcome, use_problems::refresh::PassClock};
+use crate::{
+    App, signin_expired::SignInsSeen, sync_account::SyncAccountOutcome,
+    use_problems::refresh::PassClock,
+};
 
 /// Objects a streamed pass asks the provider for per network round trip.
 const STREAM_FETCH_BATCH: usize = 200;
@@ -75,6 +78,7 @@ impl<P: Provider> App<P> {
         // Clone the account handles, then sync over them with the read guard released; the
         // per-folder syncs are network round-trips and must not hold the lock (a long
         // round-trip would stall a concurrent `add_account`).
+        let seen = self.sign_ins_seen();
         let accounts = self.account_handles().await;
         log::info!("refresh_mail: syncing {} account(s)", accounts.len());
         let sync_start = Instant::now();
@@ -104,7 +108,7 @@ impl<P: Provider> App<P> {
                 let started = Instant::now();
                 let outcome = self.sync_account_pass(account, tuning, progress, i).await;
                 let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-                self.apply_pass_outcome(&account.id, i, &outcome, &clock, Some(elapsed_ms));
+                self.apply_pass_outcome(&account.id, i, &outcome, &clock, seen, Some(elapsed_ms));
             }
         }))
         .await;
@@ -138,6 +142,7 @@ impl<P: Provider> App<P> {
     /// **Streams** the result through engine commit events. The caller rebuilds afterwards for
     /// the authoritative, fully-threaded snapshot.
     pub(crate) async fn sync_account(&self, id: &AccountId) {
+        let seen = self.sign_ins_seen();
         let Some(account) = self.account_handle(id).await else {
             return;
         };
@@ -151,7 +156,7 @@ impl<P: Provider> App<P> {
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;
         self.end_sync(&progress);
-        self.apply_pass_outcome(id, acct, &outcome, &clock, None);
+        self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
     }
 
     /// Lands one account's pass: whether it reached the server (an indeterminate `None` leaves
@@ -164,6 +169,7 @@ impl<P: Provider> App<P> {
         acct: usize,
         outcome: &SyncAccountOutcome,
         clock: &PassClock,
+        seen: SignInsSeen,
         elapsed_ms: Option<u64>,
     ) {
         if let Some(reachable) = outcome.reachable {
@@ -172,7 +178,7 @@ impl<P: Provider> App<P> {
                 self.track_sync(id, reachable, elapsed_ms);
             }
         }
-        self.apply_signin_expired(id, outcome.signin_expired);
+        self.apply_signin_expired(id, seen, outcome.signin_expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
         self.invalidate_list_cache();
     }
@@ -362,6 +368,7 @@ impl<P: Provider> App<P> {
         if !self.is_online() {
             return None;
         }
+        let seen = self.sign_ins_seen();
         let account = self.account_handle(id).await?;
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
         let tuning = self.sync_tuning_for(id);
@@ -371,7 +378,7 @@ impl<P: Provider> App<P> {
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;
         self.end_sync(&progress);
-        self.apply_pass_outcome(id, acct, &outcome, &clock, None);
+        self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
         self.rebuild_snapshot().await;
         Some(outcome)
     }
@@ -405,3 +412,7 @@ pub(crate) fn sync_window(depth: SyncDepth) -> SyncWindow {
     CalendarDate::new(date.year(), u8::from(date.month()), date.day())
         .map_or_else(|_| SyncWindow::full(), SyncWindow::since)
 }
+
+#[cfg(test)]
+#[path = "late_sign_in_tests.rs"]
+mod late_sign_in_tests;

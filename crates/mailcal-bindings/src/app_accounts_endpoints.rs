@@ -1,10 +1,8 @@
 //! Editing an account's servers and sign-in from Settings → Accounts.
 
-use mailcal_account::CredentialOrigin;
-
 use crate::{
-    AccountEndpoints, AccountEndpointsGap, MailcalApp, MailcalError,
-    account_repair::CredentialPersistence, app_accounts_uses::domain_of, boot,
+    AccountEndpoints, AccountEndpointsGap, MailcalApp, MailcalError, app_accounts_uses::domain_of,
+    boot,
 };
 
 #[uniffi::export]
@@ -65,29 +63,22 @@ impl MailcalApp {
         endpoints: AccountEndpoints,
         must_connect: &[mailcal_account::Capability],
     ) -> Result<(), MailcalError> {
-        let (config_toml, moved, added) = self
+        let (config_toml, since, moved, added) = self
             .registry
             .edited_endpoints(&account_id, &endpoints.into())?;
         // A use switched on by the server just typed for it has nothing to fall back to.
         let must_connect: Vec<_> = must_connect.iter().copied().chain(added.iter()).collect();
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
-        let prepared =
-            boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
+        let sink = crate::token_sink::token_sink(&self.credential_store);
+        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        prepared.opened.since = Some(since);
         let forget: Vec<_> = moved.iter().filter_map(domain_of).collect();
         let shared_before = self.registry.shared_children(&account_id);
         // The principals the old servers named would start the new config's connects at the
         // old servers, so they go first; a failed replacement only costs the next connect its
         // shortcut.
         self.registry.forget_dav_starts(&account_id);
-        self.install_replacement(
-            &account_id,
-            prepared,
-            CredentialPersistence::Provided(config_toml),
-            "edited servers",
-            &forget,
-            None,
-            &must_connect,
-        )?;
+        let registered = self.try_replacement(&account_id, prepared)?;
+        self.install_replacement(registered, "edited servers", &forget, None, &must_connect)?;
         // A server on another host leaves no shared store the old one opened.
         let shared_after = self.registry.shared_children(&account_id);
         for child in shared_before {

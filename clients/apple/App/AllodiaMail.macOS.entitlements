@@ -14,7 +14,7 @@
     it MUST, macOS SIGKILLs a Developer-ID app that declares keychain-access-groups with no
     provisioning profile (exit 137 at launch, confirmed 2026-07-19), and Developer ID distribution
     uses no profile (the same reason the ad-hoc debug build omits it, see project.yml).
-    KeychainHelper.swift keys off exactly this: with no access group its gate stays on the file
+    KeychainItems.swift keys off exactly this: with no access group its gate stays on the file
     keychain; only the Mac App Store build (which DOES get a profile-granted group) switches to the
     iOS-style data-protection keychain. See AllodiaMail.appstore.entitlements.
 

@@ -35,49 +35,103 @@
 //! everything already built works across cores unchanged: the second source finds a valid cached
 //! access token and never refreshes at all.
 //!
-//! # Adopt or replace
+//! # Who shares, and who does not
 //!
-//! Which leaves one decision the caller must make, and [`CredentialOrigin`] makes it say so. A
-//! source built from the host's **store** adopts whatever this process already has, because the
-//! live state is by definition at least as fresh as anything on disk. A source built from a **fresh
-//! sign-in** must not: the credential the old state describes has just been replaced, and adopting
-//! it would leave a newly repaired account refreshing with the dead grant it was repaired from.
+//! The state belongs to a **sign-in**, not to an account id: a [`SignInCredential`] is made once
+//! for each sign-in and handed to every source that refreshes it. A host that builds a second core
+//! over the same stored accounts gives that core's source the credential the first one uses; a new
+//! sign-in gets a credential of its own, so a repaired account does not go on refreshing with the
+//! grant it was repaired from, and a sign-in that is only being tried never displaces the one in
+//! use.
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, OnceLock, Weak},
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
 };
 
-use engine_core::ids::AccountId;
 use time::OffsetDateTime;
 
 use super::failure::RefreshFailure;
 
-/// Where the refresh token a source is being built over came from, and therefore whether the
-/// source may adopt state this process already holds for that account.
-///
-/// An enum rather than a "remember to call `forget` first", because forgetting it is silent: the
-/// account keeps working for the rest of the session on a cached access token and is dead at the
-/// next launch, which is the exact failure shape this whole area keeps producing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CredentialOrigin {
-    /// Read from the host's secure store at boot. **Adopts** any live state for this account: it is
-    /// the same credential, possibly already advanced past what was stored.
-    Stored,
-    /// Just obtained from a sign-in: a code exchange, a re-authentication, an account the host has
-    /// only now handed us. **Replaces** any live state, because the credential it described is
-    /// gone.
-    FreshSignIn,
+/// Names one sign-in of one account for as long as the process runs, whichever tokens it is given
+/// meanwhile. A later sign-in has a higher number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SignInNumber(u64);
+
+impl SignInNumber {
+    /// A number no sign-in of this process has had.
+    #[must_use]
+    pub fn next() -> Self {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        Self(LAST.fetch_add(1, Ordering::Relaxed) + 1)
+    }
 }
 
-/// The mutable half of one account's credential, shared by every token source for that account in
-/// this process.
-pub(super) struct SharedCredential {
-    pub(super) state: Mutex<TokenState>,
+/// One sign-in's tokens and the single-flight that guards their refresh, shared by every token
+/// source for that sign-in in this process.
+#[derive(Clone)]
+pub struct SignInCredential(Arc<SharedCredential>);
+
+impl core::fmt::Debug for SignInCredential {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Never a token.
+        f.debug_tuple("SignInCredential")
+            .field(&self.0.number)
+            .finish()
+    }
+}
+
+impl SignInCredential {
+    /// The credential of a sign-in whose refresh token is `refresh_token`. Nothing is minted yet.
+    #[must_use]
+    pub fn new(refresh_token: String) -> Self {
+        Self(Arc::new(SharedCredential {
+            number: SignInNumber::next(),
+            state: Mutex::new(TokenState {
+                access_token: String::new(),
+                refresh_token,
+                // Already "expired", so the first use always refreshes.
+                expires_at: OffsetDateTime::UNIX_EPOCH,
+                last_failure: None,
+                attempts: 0,
+            }),
+            refreshing: tokio::sync::Mutex::new(()),
+        }))
+    }
+
+    /// Has the next refresh present `refresh_token`: the one the server gave for the token this
+    /// was made with, when that is known to be spent.
+    pub fn present(&self, refresh_token: String) {
+        self.0
+            .state
+            .lock()
+            .expect("token state mutex poisoned")
+            .refresh_token = refresh_token;
+    }
+
+    /// Which sign-in this is.
+    #[must_use]
+    pub fn number(&self) -> SignInNumber {
+        self.0.number
+    }
+
+    pub(super) fn state(&self) -> &Mutex<TokenState> {
+        &self.0.state
+    }
+
+    pub(super) fn refreshing(&self) -> &tokio::sync::Mutex<()> {
+        &self.0.refreshing
+    }
+}
+
+/// What a [`SignInCredential`] shares.
+struct SharedCredential {
+    number: SignInNumber,
+    state: Mutex<TokenState>,
     /// Serializes the **refresh** so only one is ever in flight for this account; across cores,
     /// not merely across the folder providers of one core. Async, because it is deliberately
     /// held across the network round trip, which is the whole point (`state` never is).
-    pub(super) refreshing: tokio::sync::Mutex<()>,
+    refreshing: tokio::sync::Mutex<()>,
 }
 
 /// The mutable token state, guarded so many concurrent folder syncs (and now many cores) share
@@ -95,132 +149,33 @@ pub(super) struct TokenState {
     pub(super) attempts: u32,
 }
 
-/// Every live credential state in this process, keyed by account id.
-///
-/// `Weak`, so a state lives exactly as long as some token source is still using it: an account the
-/// user removes takes its tokens out of memory with it, rather than leaving them in a map for the
-/// life of the process.
-static CREDENTIALS: OnceLock<Mutex<HashMap<String, Weak<SharedCredential>>>> = OnceLock::new();
-
-fn credentials() -> &'static Mutex<HashMap<String, Weak<SharedCredential>>> {
-    CREDENTIALS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-/// The shared state for `account`, adopting or replacing per `origin`.
-///
-/// `refresh_token` seeds a state that does not exist yet; it is **ignored** when an existing state
-/// is adopted, which is the point, that state's token has already moved past it.
-pub(super) fn credential_for(
-    account: &AccountId,
-    refresh_token: String,
-    origin: CredentialOrigin,
-) -> Arc<SharedCredential> {
-    let key = account.as_str().to_owned();
-    let mut live = credentials().lock().expect("credential registry poisoned");
-    // Drop states nothing holds any more, so the map does not grow with every account ever added.
-    live.retain(|_, weak| weak.strong_count() > 0);
-    if origin == CredentialOrigin::Stored
-        && let Some(existing) = live.get(&key).and_then(Weak::upgrade)
-    {
-        return existing;
-    }
-    let fresh = Arc::new(SharedCredential {
-        state: Mutex::new(TokenState {
-            access_token: String::new(),
-            refresh_token,
-            // Already "expired", so the first use always refreshes.
-            expires_at: OffsetDateTime::UNIX_EPOCH,
-            last_failure: None,
-            attempts: 0,
-        }),
-        refreshing: tokio::sync::Mutex::new(()),
-    });
-    live.insert(key, Arc::downgrade(&fresh));
-    fresh
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn account(id: &str) -> AccountId {
-        AccountId::try_from(id).expect("a valid account id")
+    #[test]
+    fn every_sign_in_has_a_number_of_its_own() {
+        let first = SignInCredential::new("a".to_owned());
+        let second = SignInCredential::new("a".to_owned());
+        assert!(first.number() < second.number());
+        assert_eq!(first.clone().number(), first.number());
     }
 
-    /// Two sources for the same account share one state, so there is one refresher per credential
-    /// however many cores a host builds.
+    /// A second source given the first one's credential presents the token it rotated to.
     #[test]
-    fn a_second_source_for_the_same_account_adopts_the_live_state() {
-        let id = account("shared@example.com@api.example.com");
-        let first = credential_for(&id, "original".to_owned(), CredentialOrigin::Stored);
-        first.state.lock().expect("state poisoned").refresh_token = "rotated-once".to_owned();
-
-        // A second core boots the same account and reads the *stored* (now superseded) token.
-        let second = credential_for(&id, "original".to_owned(), CredentialOrigin::Stored);
-
-        assert!(
-            Arc::ptr_eq(&first, &second),
-            "the second core built its own state, so it will present the token the first replaced",
-        );
+    fn a_shared_credential_holds_the_token_it_was_last_given() {
+        let first = SignInCredential::new("original".to_owned());
+        let second = first.clone();
+        first.state().lock().expect("state poisoned").refresh_token = "rotated-once".to_owned();
         assert_eq!(
-            second.state.lock().expect("state poisoned").refresh_token,
+            second.state().lock().expect("state poisoned").refresh_token,
             "rotated-once",
-            "the adopted state must keep the token it rotated to, not the one from the store",
         );
     }
 
-    /// A fresh sign-in replaces the state, so a repaired account does not go on refreshing with the
-    /// dead grant it was repaired from.
     #[test]
-    fn a_fresh_sign_in_replaces_the_live_state() {
-        let id = account("reauth@example.com@api.example.com");
-        let dead = credential_for(&id, "revoked".to_owned(), CredentialOrigin::Stored);
-
-        let repaired = credential_for(&id, "brand-new".to_owned(), CredentialOrigin::FreshSignIn);
-
-        assert!(!Arc::ptr_eq(&dead, &repaired));
-        assert_eq!(
-            repaired.state.lock().expect("state poisoned").refresh_token,
-            "brand-new",
-        );
-        // And a *later* stored source adopts the repaired one, not the dead one.
-        let next = credential_for(&id, "revoked".to_owned(), CredentialOrigin::Stored);
-        assert!(Arc::ptr_eq(&repaired, &next));
-    }
-
-    /// Different accounts never share, which is the other half of keying by id.
-    #[test]
-    fn two_accounts_keep_their_own_state() {
-        let first = credential_for(
-            &account("a@example.com@api.example.com"),
-            "a".to_owned(),
-            CredentialOrigin::Stored,
-        );
-        let second = credential_for(
-            &account("b@example.com@api.example.com"),
-            "b".to_owned(),
-            CredentialOrigin::Stored,
-        );
-
-        assert!(!Arc::ptr_eq(&first, &second));
-    }
-
-    /// A state nothing holds is forgotten, so removing an account takes its tokens out of memory.
-    #[test]
-    fn a_state_with_no_remaining_source_is_dropped() {
-        let id = account("gone@example.com@api.example.com");
-        drop(credential_for(
-            &id,
-            "original".to_owned(),
-            CredentialOrigin::Stored,
-        ));
-
-        let rebuilt = credential_for(&id, "from-the-store".to_owned(), CredentialOrigin::Stored);
-
-        assert_eq!(
-            rebuilt.state.lock().expect("state poisoned").refresh_token,
-            "from-the-store",
-            "a dead entry was upgraded, which would resurrect a removed account's tokens",
-        );
+    fn its_debug_shows_no_token() {
+        let shown = format!("{:?}", SignInCredential::new("s3cret".to_owned()));
+        assert!(!shown.contains("s3cret"), "{shown}");
     }
 }

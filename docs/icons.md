@@ -111,6 +111,7 @@ noted beside it, and the two without one are this app's own drawings.
 | Open an attachment | `arrow.up.forward.app` | — | — | — |
 | Save an attachment | `square.and.arrow.down` | — | — | — |
 | The body failed to load | `exclamationmark.triangle` | — | `E7BA` Warning | — |
+| The app could not open, with a Retry | `exclamationmark.triangle` | — | `E7BA` Warning | — |
 | Remote images are blocked | `photo` | — | — | — |
 | Nothing selected | `envelope.open` | — | `E715` Mail | — |
 | Several messages selected | `envelope.badge.fill` | — | `E8A9` ViewAll | `mail-unread-symbolic` |

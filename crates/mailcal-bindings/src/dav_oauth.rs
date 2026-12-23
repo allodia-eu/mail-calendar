@@ -92,7 +92,6 @@ impl PendingDavLogin {
 
 /// The calendar account a sign-in would make for some uses of a mailbox, and where to ask.
 struct Target {
-    mailbox: AccountConfig,
     calendar: AccountConfig,
     uses: Vec<Capability>,
     /// The URL the server is asked who signs it in: the calendar's, else the address book's.
@@ -274,7 +273,12 @@ impl MailcalApp {
                 "the sign-in does not reach the calendar or contacts it was for".to_owned(),
             ));
         }
-        self.split_out(&account_id, calendar, target.mailbox, &target.uses)
+        self.split_out(
+            &account_id,
+            calendar,
+            crate::account_split::Mailbox::AsItIs,
+            &target.uses,
+        )
     }
 }
 
@@ -332,7 +336,6 @@ impl MailcalApp {
             .cloned()
             .ok_or_else(|| MailcalError::Config("nothing to sign in to".to_owned()))?;
         Ok(Target {
-            mailbox,
             calendar,
             uses,
             url,

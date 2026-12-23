@@ -50,9 +50,15 @@ internal sealed partial class App : IDisposable
         Launch(env, Dataset.FirstRun, language: language);
 
     /// <summary>Launches on the first-run store after <paramref name="stage"/> has put something in
-    /// its emptied credential namespace, named to it, and waits for the setup form.</summary>
+    /// its emptied store or credential namespace, named to it, and waits for the setup form.</summary>
     internal static App LaunchOnFirstRunStaged(Action<string> stage, IReadOnlyDictionary<string, string>? env = null) =>
         Launch(env, Dataset.FirstRun, stage: stage);
+
+    /// <summary>Launches on the emptied first-run store and returns once the agent answers: for a launch
+    /// that is meant to end on something else than the welcome question. <paramref name="stage"/> fills
+    /// the emptied namespace it is given first.</summary>
+    internal static App LaunchOnFirstRunUnready(IReadOnlyDictionary<string, string>? env, Action<string>? stage = null) =>
+        Launch(env, Dataset.FirstRun, stage: stage, waitReady: false);
 
     /// <summary>Launches the newest Debug build on the in-memory showcase dataset and waits until it
     /// is showing its screen (App.Showcase.cs).</summary>
@@ -75,13 +81,12 @@ internal sealed partial class App : IDisposable
 
     private static App Launch(
         IReadOnlyDictionary<string, string>? env, Dataset dataset, bool keepStore = false, string? language = "en",
-        Action<string>? stage = null)
+        Action<string>? stage = null, bool waitReady = true)
     {
         Stop();
         if (dataset == Dataset.FirstRun && !keepStore)
         {
             ClearNamespace("dev-first-run");
-            stage?.Invoke("dev-first-run");
         }
         else if (dataset == Dataset.Showcase)
         {
@@ -89,6 +94,7 @@ internal sealed partial class App : IDisposable
         }
         var (environment, pipe) = LaunchEnvironment(env, dataset);
         PrepareStore(environment, language);
+        stage?.Invoke("dev-first-run");
         // Through the shell, so the app inherits none of this process's handles: a child holding the
         // suites' output open keeps whatever reads it waiting after the last case.
         var launchedAt = DateTimeOffset.Now;
@@ -99,7 +105,7 @@ internal sealed partial class App : IDisposable
         {
             _environment = environment,
         };
-        if (keepStore)
+        if (keepStore || !waitReady)
         {
             return app;
         }
@@ -163,10 +169,19 @@ internal sealed partial class App : IDisposable
         return _process.WaitForExit(timeout);
     }
 
+    /// <summary>Whether the app ends itself and starts again within <paramref name="timeout"/>, as
+    /// after a change of language. The copy it starts, which has no driver, is ended.</summary>
+    internal bool Relaunches(TimeSpan timeout)
+    {
+        var relaunched = Eventually(() => _process.HasExited && OwnApp().Any(), timeout);
+        Stop();
+        return relaunched;
+    }
+
     /// <summary>
     /// The welcome question answered with Get started, then the setup form. Ready means the question
-    /// was answered and not merely that the form is up: a core that failed to open draws the form
-    /// with no welcome question before it.
+    /// was answered and not merely that the form is up: the form with no welcome question before it is
+    /// a store that was asked before, so not the emptied one.
     /// </summary>
     private void WaitSetupForm()
     {
@@ -178,7 +193,7 @@ internal sealed partial class App : IDisposable
         {
             throw new InvalidOperationException(Agent.Find(form) is null
                 ? "the launch view never gave way to the welcome question"
-                : "the setup form came up with no welcome question before it, which is what a core that failed to open draws");
+                : "the setup form came up with no welcome question before it, so the store was not a new one");
         }
         var answered = Eventually(() =>
         {

@@ -272,6 +272,10 @@ public sealed partial class MainWindow
     private void OpenSettings(
         string category = "general", string? account = null, (string Title, string Message)? notice = null)
     {
+        if (!Model.HasLaunched)
+        {
+            return;
+        }
         if (_settingsWindow is { } open)
         {
             open.Show(category, account, notice);

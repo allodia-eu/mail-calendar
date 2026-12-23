@@ -256,7 +256,10 @@ fn a_token_the_api_refused_is_signed_out() {
     let app = app();
     signed_in(&app);
 
-    let drawn = app.classify_allodia_failure(&allodia_license::Error::Unauthorized);
+    let drawn = app.classify_allodia_failure(
+        app.allodia_tokens.sign_in(),
+        &allodia_license::Error::Unauthorized,
+    );
 
     assert!(matches!(drawn, AllodiaPurchaseError::SignedOut));
     assert_eq!(app.allodia_grant_health(), AllodiaGrantHealth::SignedOut);

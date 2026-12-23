@@ -156,7 +156,35 @@ internal static class Verifier
         // The runtime log-level toggle behind Settings → Diagnostics (see VerifyLogLevelToggle).
         var logLevelOk = VerifyLogLevelToggle();
 
-        return demoOk && settingsOk && outageOk && logLevelOk ? 0 : 2;
+        return demoOk && settingsOk && outageOk && logLevelOk && VerifyCredentialRecord() ? 0 : 2;
+    }
+
+    /// <summary>
+    /// The two conversions the credential store keeps an account's record with
+    /// (docs/credential-record.md): Mailcal.Tests loads no cdylib and passes stand-ins, so this is
+    /// where the real ones are called from C#.
+    /// </summary>
+    private static bool VerifyCredentialRecord()
+    {
+        const string config = "[microsoft]\nemail = \"a@example.org\"\nrefresh_token = \"rt-1\"\n";
+        var record = MailcalBindingsMethods.CredentialRecordFromConfig(config, null);
+        var ok = MailcalBindingsMethods.ConfigFromCredentialRecord(record) is StoredCredential.Config { ConfigToml: config }
+            && MailcalBindingsMethods.CredentialRecordFromConfig(config, record).AsSpan().SequenceEqual(record);
+        var newer = "{\"v\":2}"u8.ToArray();
+        ok &= MailcalBindingsMethods.ConfigFromCredentialRecord(newer) is StoredCredential.Newer;
+        try
+        {
+            MailcalBindingsMethods.CredentialRecordFromConfig(config, newer);
+            ok = false;
+        }
+        catch (CredentialRecordException.Newer)
+        {
+            // Refused, as it has to be.
+        }
+        Console.WriteLine(ok
+            ? "PASS: an account's stored record gives its document back"
+            : "FAIL: an account's stored record did not give its document back");
+        return ok;
     }
 
     /// <summary>

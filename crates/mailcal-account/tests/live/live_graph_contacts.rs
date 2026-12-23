@@ -30,7 +30,7 @@ use engine_core::{
 };
 use engine_provider::{ContactSourceSync, ContactsProvider};
 use mailcal_account::{
-    ContactEdit, CredentialOrigin, GraphTokenSource, MicrosoftConfig, Secret, build_contact_draft,
+    ContactEdit, GraphTokenSource, MicrosoftConfig, Secret, build_contact_draft,
     build_contact_patch, connect_graph_contact_providers,
 };
 
@@ -79,8 +79,7 @@ async fn live_a_microsoft_account_binds_syncs_and_round_trips_an_edit() {
         return;
     };
     let account: AccountId = config.account_id().expect("account id");
-    let tokens = GraphTokenSource::new(&config, account.clone(), None, CredentialOrigin::Stored)
-        .expect("token source");
+    let tokens = GraphTokenSource::new(&config, account.clone(), None, None).expect("token source");
 
     let providers = connect_graph_contact_providers(&account, tokens, true, None)
         .await

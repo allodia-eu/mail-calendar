@@ -26,10 +26,13 @@ public sealed partial class MailboxModel
     private void DispatchPreference(PreferenceIntent intent) =>
         _app?.Dispatch(new Intent.Preferences(intent));
 
-    /// <summary>Writes the preferences still waiting to be saved, for at most a second, on this
-    /// thread: the app is closing, and what follows may be the process ending. Nothing without a
-    /// core.</summary>
-    public void FinishSavingSettings() => _app?.FinishSavingSettings();
+    /// <summary>Saves what is not saved yet, on this thread (<see cref="ClosingSaves"/>). Called at
+    /// each way out of the app: the mailbox closing, the session ending (<see cref="SessionEnd"/>) and
+    /// a relaunch. Nothing without a core.</summary>
+    public void SaveBeforeEnding() => ClosingSaves.Run(
+        () => _app?.FinishSavingSettings(),
+        () => _app?.StoreUnsavedSignIns() ?? true,
+        Log.Warn);
 
     /// <summary>Switch the list between flat and threaded.</summary>
     public void SetMode(ViewModeKind mode) =>

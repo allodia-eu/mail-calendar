@@ -288,6 +288,7 @@ mod calls {
     use crate::{
         AllodiaGrantHealth, MailcalApp,
         allodia_subscription::{AllodiaCheckout, AllodiaIntervalChange, AllodiaSubscription},
+        allodia_tokens::{Access, SignInCount},
         allodia_transport::HttpsTransport,
     };
 
@@ -298,7 +299,7 @@ mod calls {
     struct Ready {
         service: AccountService,
         transport: HttpsTransport,
-        token: String,
+        access: Access,
     }
 
     impl MailcalApp {
@@ -309,11 +310,11 @@ mod calls {
         /// scope check before the first request, because that request cannot succeed and its
         /// refusal would read as the service being down.
         fn ready(&self, feature: Feature) -> Result<Ready, AllodiaPurchaseError> {
-            let token = self
+            let access = self
                 .allodia_access_token("the subscription")
                 .map_err(|_| self.allodia_mint_failure())?;
             if !self.allodia_grant_permits(feature) {
-                self.note_allodia_health(AllodiaGrantHealth::NeedsReauth);
+                self.note_allodia_health_of(access.sign_in, AllodiaGrantHealth::NeedsReauth);
                 return Err(AllodiaPurchaseError::NeedsReauth);
             }
             let transport = HttpsTransport::new(self.runtime.handle().clone())
@@ -321,7 +322,7 @@ mod calls {
             Ok(Ready {
                 service: AccountService::new(allodia_license::host()),
                 transport,
-                token,
+                access,
             })
         }
 
@@ -331,9 +332,9 @@ mod calls {
             let ready = self.ready(Feature::ReadSubscription)?;
             let subscription = ready
                 .service
-                .subscription(&ready.transport, &ready.token)
-                .map_err(|error| self.classify_allodia_failure(&error))?;
-            self.note_allodia_health(AllodiaGrantHealth::Ok);
+                .subscription(&ready.transport, &ready.access.token)
+                .map_err(|error| self.classify_allodia_failure(ready.access.sign_in, &error))?;
+            self.note_allodia_health_of(ready.access.sign_in, AllodiaGrantHealth::Ok);
             Ok(subscription.into())
         }
 
@@ -344,9 +345,9 @@ mod calls {
             let ready = self.ready(Feature::WriteSubscription)?;
             ready
                 .service
-                .start_checkout(&ready.transport, &ready.token, plan.into())
+                .start_checkout(&ready.transport, &ready.access.token, plan.into())
                 .map(Into::into)
-                .map_err(|error| self.classify_allodia_failure(&error))
+                .map_err(|error| self.classify_allodia_failure(ready.access.sign_in, &error))
         }
 
         /// What has been paid through, and so when access ends.
@@ -354,9 +355,9 @@ mod calls {
             let ready = self.ready(Feature::WriteSubscription)?;
             ready
                 .service
-                .cancel_subscription(&ready.transport, &ready.token)
+                .cancel_subscription(&ready.transport, &ready.access.token)
                 .map(|cancelled| cancelled.end_date)
-                .map_err(|error| self.classify_allodia_failure(&error))
+                .map_err(|error| self.classify_allodia_failure(ready.access.sign_in, &error))
         }
 
         pub(super) fn allodia_switch(
@@ -366,18 +367,18 @@ mod calls {
             let ready = self.ready(Feature::WriteSubscription)?;
             ready
                 .service
-                .switch_interval(&ready.transport, &ready.token, plan.into())
+                .switch_interval(&ready.transport, &ready.access.token, plan.into())
                 .map(Into::into)
-                .map_err(|error| self.classify_allodia_failure(&error))
+                .map_err(|error| self.classify_allodia_failure(ready.access.sign_in, &error))
         }
 
         pub(super) fn allodia_resubscribe(&self) -> Result<AllodiaCheckout, AllodiaPurchaseError> {
             let ready = self.ready(Feature::WriteSubscription)?;
             ready
                 .service
-                .resubscribe(&ready.transport, &ready.token)
+                .resubscribe(&ready.transport, &ready.access.token)
                 .map(Into::into)
-                .map_err(|error| self.classify_allodia_failure(&error))
+                .map_err(|error| self.classify_allodia_failure(ready.access.sign_in, &error))
         }
 
         /// What a token that could not be minted means to a client.
@@ -403,14 +404,22 @@ mod calls {
         /// contract is built on. A service that declined to act told us something about the
         /// subscription; a service that could not be reached told us nothing, and in particular
         /// nothing about the grant.
-        pub(super) fn classify_allodia_failure(&self, error: &Error) -> AllodiaPurchaseError {
+        /// Nor does either say anything about a sign-in made since the one that was asked with.
+        pub(crate) fn classify_allodia_failure(
+            &self,
+            sign_in: SignInCount,
+            error: &Error,
+        ) -> AllodiaPurchaseError {
             match error {
                 Error::Unauthorized => {
-                    self.note_allodia_health(AllodiaGrantHealth::SignedOut);
-                    AllodiaPurchaseError::SignedOut
+                    if self.note_allodia_health_of(sign_in, AllodiaGrantHealth::SignedOut) {
+                        AllodiaPurchaseError::SignedOut
+                    } else {
+                        AllodiaPurchaseError::Unreachable
+                    }
                 }
                 Error::Refused(refusal) => {
-                    self.note_allodia_health(AllodiaGrantHealth::Ok);
+                    self.note_allodia_health_of(sign_in, AllodiaGrantHealth::Ok);
                     AllodiaPurchaseError::Refused {
                         reason: refusal.clone().into(),
                     }

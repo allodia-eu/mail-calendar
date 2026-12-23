@@ -304,7 +304,8 @@ remove the old package first (MSIX blocks reinstalling the same `1.0.0.0` with c
   - `Services/`, `MailboxModel` (the Observer pump + intent dispatch + a live OS
     time-zone-change watcher via `SystemEvents.TimeChanged`, the twin of macOS
     `MailcalModel.swift`), `CredentialStore` (Windows Credential Manager = the OS secure
-    store), `TimeZones` (IANA-zone formatting + list).
+    store; what it writes there is `Credentials/`, under
+    [`credential-record.md`](../../docs/credential-record.md)), `TimeZones` (IANA-zone formatting + list).
   - `ViewModels/RowViewModels.cs`, the public, render-ready row types the XAML binds to
     (the generated UniFFI types are `internal`).
   - `Package.appxmanifest`, MSIX package identity + capabilities (Store build only).

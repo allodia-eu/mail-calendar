@@ -5,7 +5,7 @@
 
 use engine_api::TimeZoneId;
 
-use crate::{ConnectedAccount, account_registry::dial::AccountDial};
+use crate::account_registry::{OpenedAccount, dial::AccountDial};
 
 const IMAP: &str = r#"
 [imap]
@@ -20,14 +20,18 @@ username = "alice@example.org"
 password = "pw"
 "#;
 
-fn entry(capabilities: &str) -> ConnectedAccount {
+fn entry(capabilities: &str) -> OpenedAccount {
     let config = mailcal_account::load_str(&format!("{capabilities}{IMAP}")).unwrap();
-    ConnectedAccount::imap_account(config, None)
+    OpenedAccount::imap(config, None)
 }
 
-async fn dial(entry: &ConnectedAccount) -> String {
+fn of(entry: &OpenedAccount) -> AccountDial {
+    AccountDial::of(&entry.stored, &entry.live).expect("opened with its own sign-in")
+}
+
+async fn dial(entry: &OpenedAccount) -> String {
     let id = engine_api::AccountId::try_from("alice@example.org@localhost").unwrap();
-    AccountDial::from_entry(entry)
+    of(entry)
         .run(&id, TimeZoneId::utc())
         .await
         .err()
@@ -59,10 +63,11 @@ async fn an_account_not_used_for_mail_never_dials_its_mailbox() {
 
 #[test]
 fn an_account_not_used_for_mail_has_no_mailbox_to_watch() {
-    assert!(entry("").imap().is_some());
+    assert!(entry("").stored.imap_mail().is_some());
     assert!(
         entry("capabilities = [\"calendar\", \"contacts\"]\n")
-            .imap()
+            .stored
+            .imap_mail()
             .is_none()
     );
 }
@@ -81,18 +86,18 @@ fn a_stored_account_without_a_mailbox_boots_as_one() {
     let registry: crate::SharedRegistry = super::super::AccountRegistry::new();
     let store: std::sync::Arc<dyn crate::AccountCredentialStore> =
         std::sync::Arc::new(crate::tests::RecordingCredentialStore::default());
-    let sink = crate::token_sink::token_sink(&registry, &store);
-    let prepared = crate::boot::prepare_stored_account(
-        DAV_ONLY,
-        &sink,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a calendar-only account prepares");
+    let store = crate::credential_store::CredentialWrites::new(store, &registry);
+    let sink = crate::token_sink::token_sink(&store);
+    let prepared = crate::boot::prepare_stored_account(DAV_ONLY, &sink, None)
+        .expect("a calendar-only account prepares");
 
     assert_eq!(prepared.account.id.as_str(), "alice@dav:127.0.0.1:1");
     assert!(!prepared.account.uses_mail);
     assert!(!prepared.account.dialled);
-    assert!(prepared.connected.imap().is_none(), "no mailbox to watch");
+    assert!(
+        prepared.opened.stored.imap_mail().is_none(),
+        "no mailbox to watch"
+    );
 }
 
 #[expect(
@@ -102,7 +107,7 @@ fn a_stored_account_without_a_mailbox_boots_as_one() {
 #[tokio::test]
 async fn a_dial_of_an_account_without_a_mailbox_opens_its_calendar() {
     let config = mailcal_account::load_str(DAV_ONLY).unwrap();
-    let failure = dial(&ConnectedAccount::imap_account(config, None)).await;
+    let failure = dial(&OpenedAccount::imap(config, None)).await;
     assert!(failure.starts_with("caldav"), "{failure}");
 }
 
@@ -122,14 +127,14 @@ password = "pw"
 #[tokio::test]
 async fn a_dial_of_an_address_book_alone_opens_it() {
     let config = mailcal_account::load_str(CONTACTS_ONLY).unwrap();
-    let failure = dial(&ConnectedAccount::imap_account(config, None)).await;
+    let failure = dial(&OpenedAccount::imap(config, None)).await;
     assert!(
         failure.starts_with("carddav"),
         "the address book was dialled: {failure}"
     );
 }
 
-fn microsoft(capabilities: &[&str], granted: &[&str]) -> ConnectedAccount {
+fn microsoft(capabilities: &[&str], granted: &[&str]) -> OpenedAccount {
     let names: Vec<String> = capabilities
         .iter()
         .map(|name| format!("\"{name}\""))
@@ -149,14 +154,8 @@ fn microsoft(capabilities: &[&str], granted: &[&str]) -> ConnectedAccount {
         shape,
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id,
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
-    ConnectedAccount::Microsoft { config, tokens }
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id, None, None).unwrap();
+    OpenedAccount::microsoft(config, tokens)
 }
 
 #[test]
@@ -165,7 +164,7 @@ fn a_use_the_grant_withholds_is_not_opened() {
         &["mail", "contacts", "colleagues"],
         &["Mail.ReadWrite", "Contacts.ReadWrite"],
     );
-    let opened = AccountDial::from_entry(&entry).capabilities().clone();
+    let opened = of(&entry).capabilities().clone();
     assert!(opened.contains(mailcal_account::Capability::Contacts));
     assert!(!opened.contains(mailcal_account::Capability::Colleagues));
 }
@@ -175,11 +174,12 @@ fn a_use_the_grant_withholds_is_not_opened() {
 #[test]
 fn a_withheld_mailbox_leaves_an_account_without_mail() {
     let entry = microsoft(&["mail", "calendar"], &["User.Read", "Calendars.ReadWrite"]);
-    let opened = AccountDial::from_entry(&entry).capabilities().clone();
+    let opened = of(&entry).capabilities().clone();
     assert!(!opened.contains(mailcal_account::Capability::Mail));
     assert!(opened.contains(mailcal_account::Capability::Calendar));
     assert!(
         !entry
+            .stored
             .opened_capabilities()
             .contains(mailcal_account::Capability::Mail)
     );
@@ -195,7 +195,7 @@ fn a_withheld_mailbox_leaves_an_account_without_mail() {
 async fn a_withheld_calendar_asks_for_consent_without_being_dialled() {
     let entry = microsoft(&["calendar"], &["offline_access", "User.Read"]);
     let id = engine_api::AccountId::try_from("alice@example.com@graph.microsoft.com").unwrap();
-    let outcome = AccountDial::from_entry(&entry)
+    let outcome = of(&entry)
         .run(&id, TimeZoneId::utc())
         .await
         .unwrap_or_else(|failure| panic!("nothing was dialled: {failure}"));
@@ -224,10 +224,10 @@ async fn a_dial_of_the_uses_alone_never_opens_the_mailbox() {
         "127.0.0.1:1\"\nserver_name",
         &format!("{imap}\"\nserver_name"),
     );
-    let entry = ConnectedAccount::imap_account(mailcal_account::load_str(&config).unwrap(), None);
+    let entry = OpenedAccount::imap(mailcal_account::load_str(&config).unwrap(), None);
     let id = engine_api::AccountId::try_from("alice@example.org@localhost").unwrap();
 
-    let outcome = AccountDial::from_entry(&entry)
+    let outcome = of(&entry)
         .run_uses(&id, TimeZoneId::utc())
         .await
         .unwrap_or_else(|failure| panic!("the mailbox decides, and it was not dialled: {failure}"));

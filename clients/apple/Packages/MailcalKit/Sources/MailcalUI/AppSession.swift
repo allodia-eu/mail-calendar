@@ -38,13 +38,20 @@ public final class AppSession {
         TestAgent.start()
         #endif
         #if os(macOS)
-        // Posted on the main thread as the process ends, so the save is waited on here: a task
+        // Posted on the main thread as the process ends, so both saves are waited on here: a task
         // started now would never run.
         _ = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.app?.finishSavingSettings() }
+            MainActor.assumeIsolated {
+                guard let app = self?.model.app else { return }
+                app.finishSavingSettings()
+                if !app.storeUnsavedSignIns() { logAppleLifecycle(unsavedSignIn) }
+            }
         }
         #endif
     }
 }
+
+/// The log's words for a sign-in the Keychain still refuses as the app closes or leaves the screen.
+let unsavedSignIn = "a renewed sign-in could not be saved; its account may ask to sign in again"

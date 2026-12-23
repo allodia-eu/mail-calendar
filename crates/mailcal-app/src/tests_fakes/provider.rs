@@ -23,6 +23,8 @@ use engine_provider::{
     ScopeSync, SourceStream,
 };
 use futures::StreamExt;
+pub(crate) use gates::EditGate;
+use gates::StreamGate;
 use tokio::sync::Notify;
 
 use super::message;
@@ -31,6 +33,8 @@ use super::message;
 mod builders;
 #[path = "provider_chunks.rs"]
 mod chunks;
+#[path = "provider_gates.rs"]
+mod gates;
 pub(crate) use builders::SourceFailure;
 use chunks::{pages, reconcile_chunks};
 
@@ -119,46 +123,6 @@ pub(crate) struct FakeProvider {
     pub(super) vacation: Option<Arc<super::vacation::FakeVacation>>,
     /// The account's labels, when it offers them ([`with_labels`](Self::with_labels)).
     pub(super) labels: Option<Arc<super::labels::FakeLabels>>,
-}
-
-/// Holds each [`Provider::edit_mail`] until a test releases it, announcing its arrival first.
-pub(crate) struct EditGate {
-    /// Signalled as each edit enters, so a test waits for the write to be genuinely in
-    /// flight rather than sleeping and hoping.
-    entered: Arc<Notify>,
-    /// Awaited by each edit; a test releases them by notifying.
-    release: Arc<Notify>,
-}
-
-impl EditGate {
-    pub(crate) fn new() -> Self {
-        Self {
-            entered: Arc::new(Notify::new()),
-            release: Arc::new(Notify::new()),
-        }
-    }
-
-    /// Waits until an edit has entered the provider.
-    pub(crate) async fn await_entry(&self) {
-        self.entered.notified().await;
-    }
-
-    /// Lets one waiting edit through.
-    pub(crate) fn release_one(&self) {
-        self.release.notify_one();
-    }
-
-    fn share(&self) -> Self {
-        Self {
-            entered: Arc::clone(&self.entered),
-            release: Arc::clone(&self.release),
-        }
-    }
-}
-
-struct StreamGate {
-    after_commit: Arc<Notify>,
-    finish: Arc<Notify>,
 }
 
 #[async_trait::async_trait]
@@ -261,9 +225,15 @@ impl Provider for FakeProvider {
             None => self.messages.clone(),
         };
         if self.refuses_signin {
-            return Box::pin(futures::stream::iter(vec![Err(
-                ProviderError::authentication("authentication failed"),
-            )]));
+            let gate = self.stream_gate.as_ref();
+            let gate = gate.map(|held| (Arc::clone(&held.after_commit), Arc::clone(&held.finish)));
+            return Box::pin(futures::stream::once(async move {
+                if let Some((reached, finish)) = gate {
+                    reached.notify_one();
+                    finish.notified().await;
+                }
+                Err(ProviderError::authentication("authentication failed"))
+            }));
         }
         if self.fail.load(Ordering::SeqCst) {
             return Box::pin(futures::stream::iter(vec![Err(ProviderError::retryable(

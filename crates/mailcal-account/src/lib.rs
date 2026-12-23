@@ -24,6 +24,7 @@ mod consent;
 mod contacts;
 mod contacts_edit;
 mod contacts_reconnect;
+mod credential_record;
 mod dav_starts;
 mod delegate_info;
 /// Dev-only extra-CA trust for the local test harness; compiled out of production builds (present
@@ -95,6 +96,10 @@ pub use contacts::{
     connect_carddav_contact_providers, connect_carddav_learning, connect_carddav_shared,
 };
 pub use contacts_edit::{ContactEdit, build_contact_draft, build_contact_patch};
+pub use credential_record::{
+    CredentialRecordError, StoredCredential, config_from_credential_record,
+    credential_record_from_config,
+};
 pub use dav_starts::{DavLearned, DavStarts, DavStartsFile, Learned};
 pub use drafted_keyword::{
     DRAFTED_REPLY_KEYWORD, GmailKeywordNaming, drafted_reply_keyword, drafted_reply_keyword_names,
@@ -117,7 +122,7 @@ pub use google::{
     on_gmail_mail_route_change,
 };
 pub use graph::{
-    CredentialOrigin, GraphTokenSource, TokenSink, connect_graph_calendar_provider,
+    GraphTokenSource, SignInCredential, SignInNumber, TokenSink, connect_graph_calendar_provider,
     connect_graph_contact_providers, connect_graph_folder, connect_graph_mail_providers,
     google_affiliation, graph_affiliation,
 };
@@ -176,7 +181,10 @@ pub use writing_styles::{
     StoredWritingStyle, WritingStyleId, WritingStyles, load_writing_styles, save_writing_styles,
     writing_styles_path,
 };
-pub use zoom::{ZoomConfig, fetch_zoom_address, load_zoom_str, zoom_meetings, zoom_token_source};
+pub use zoom::{
+    ZoomConfig, fetch_zoom_address, is_zoom_account_id, load_zoom_str, zoom_meetings,
+    zoom_token_source,
+};
 
 pub use crate::setup::normalize_caldav_base_url;
 use crate::tls::account_tls;

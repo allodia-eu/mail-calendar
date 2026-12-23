@@ -76,6 +76,13 @@ that same file.
   not work", and an offline test passes for the wrong reason. Stop the harness container **as
   well**.
 
+- **`KeyStore.containsAlias` answers false when the Keystore failed, not only when the key is
+  absent.** Code that generates a key when it says so (`MasterKeys.getOrCreate`, and Tink's own
+  helper) then replaces the key and destroys everything sealed under it. Ask `getKey`: null means
+  there is no such key, and every failure throws. `SharedPreferences` has the same shape: a file it
+  could not read is an empty one, for the life of the process. A `commit` that returned false is
+  still what it answers from then on, and removing a name it does not hold writes nothing.
+
 ### Interaction quality is not testable from a chair
 
 - **A synthetic swipe cannot reproduce the bugs that matter.** `adb input swipe`, and any test that
@@ -441,6 +448,13 @@ that same file.
   check or a screenshot passes; the second hangs. Bound a portal exchange nobody waits on, so a
   silent portal costs one pass, not the session (`notifications::post` does). Unlocking the keyring
   stays unbounded: it waits on the desktop's password prompt.
+- **On Linux, a keyring search matches items that carry more than was asked for.** One for the real
+  accounts finds a debug namespace's too, whose items differ by an attribute more. Compare what each
+  item carries (`KeyringItems::matching`).
+- **On Linux, one damaged item fails a search of the keyring file.** In a sandbox `oo7` decrypts
+  every item a search finds, where the Secret Service returns attributes alone. A search that names
+  one account still finds that account (`SecretStore::load`). `oo7` neither replaces nor deletes a
+  damaged item: it has to be removed by its place in the file first (`KeyringItems::drop_damaged`).
 - **On Linux, a passwordless keyring keeps only the first line of a secret.** gnome-keyring stores
   it as plain text, one unescaped `key=value` line per secret, so a multi-line value reads back as
   its first line and the rest appears as unlabelled stray items. Encrypted keyrings are unaffected,

@@ -4,79 +4,77 @@
 //! what this process knows, these four write what the *next* launch will know, and because both
 //! halves grew past what one file under the 500-line cap can hold.
 //!
-//! Two rules live here rather than at the call sites. **The bytes come from the registry, not from
-//! a caller's string** ([`MailcalApp::persist_registered_grant`]): a connect refreshes, a refresh
-//! can rotate, and a caller's TOML was serialized before either happened. And **every write is
-//! logged here**, at the one place they all funnel through, because a success used to leave no line
-//! at all: so a support log showed a flawless sign-in and said nothing about whether the
+//! The bytes are never a caller's: each write names the account, and
+//! [`CredentialWrites`](crate::credential_store) serialises it. **Every write is logged here**,
+//! successes too, or a support log shows a flawless sign-in and says nothing about whether the
 //! credential ever reached the device.
 
+use super::{Gone, Registered};
 use crate::{
     MailcalApp, MailcalError,
     credential_log::{self, CredentialOp},
+    credential_store::KeepError,
 };
 
 impl MailcalApp {
-    /// Writes `config_toml` into the host's secure store as `id`'s credential.
+    /// Stores the account `id` as the registry holds it; nothing for one that is not registered.
     ///
-    /// For a config the core never rewrites: an IMAP account, which has no grant and so nothing
-    /// that can rotate. Anything with a grant goes through [`Self::persist_registered_grant`],
-    /// whose whole job is to not write a stale copy.
-    ///
-    /// Both outcomes are logged **here**, at the one place every credential write funnels
-    /// through, rather than left to the callers. Two reasons, and the second is the one that
-    /// caught us. A *successful* write had no line at all: the step the core took over from the
-    /// hosts was the only step in an add that left no trace, so a support log showed a flawless
-    /// sign-in and said nothing about whether the credential reached the device: the same
-    /// unfalsifiable shape this port's `Result` exists to remove, one level up. And a *failed*
-    /// write was logged by two of its three callers: the re-auth path
-    /// (`jmap_oauth::reauth`) propagates the error with `?` and logged nothing, so a re-auth
-    /// whose store write was refused was silent end to end. A caller that adds consequence still
-    /// should ([`Self::abandon_unstorable_account`] says what happens to the account) but no
-    /// caller has to remember to report the write itself.
+    /// Both outcomes are logged here, so no caller has to remember to report the write itself. A
+    /// caller that adds what it means still should ([`Self::abandon_unstorable_account`]).
     ///
     /// # Errors
     ///
-    /// Returns [`MailcalError::Connect`] if the host's store refused the write.
-    pub(crate) fn persist_credential(
-        &self,
-        id: &str,
-        config_toml: String,
-    ) -> Result<(), MailcalError> {
-        match self.credential_store.persist(id.to_owned(), config_toml) {
+    /// Returns [`MailcalError::Config`] if its config cannot be serialised, and
+    /// [`MailcalError::Connect`] if the host's store refused the write.
+    pub(crate) fn store_account(&self, id: &str) -> Result<(), MailcalError> {
+        self.log_stored(id, self.credential_store.store_account(id))
+    }
+
+    /// Stores the account `registered` connected, in place of what was stored for it. When that
+    /// fails the account is as it was before.
+    ///
+    /// # Errors
+    ///
+    /// As [`CredentialWrites::keep`](crate::credential_store::CredentialWrites::keep).
+    pub(crate) fn keep_registered(&self, registered: &Registered) -> Result<(), KeepError> {
+        let id = registered.id();
+        match self.credential_store.keep(registered) {
+            Err(KeepError::Gone(gone)) => {
+                log::info!(
+                    "credentials: [{}] the account connected, but it was {} meanwhile; nothing was \
+                     stored for this sign-in",
+                    mailcal_account::account_log_handle(id),
+                    match gone {
+                        Gone::Removed => "removed",
+                        Gone::Superseded => "signed in again",
+                    },
+                );
+                Err(KeepError::Gone(gone))
+            }
+            Err(KeepError::Store(err)) => {
+                log_refused(id, &err);
+                Err(KeepError::Store(err))
+            }
             Ok(()) => {
                 log::info!("{}", credential_log::ok_line(CredentialOp::Store, id));
                 Ok(())
             }
-            Err(err) => {
-                log::error!(
-                    "{}",
-                    credential_log::refused_line(CredentialOp::Store, id, &err.to_string()),
-                );
-                Err(MailcalError::Connect(err.to_string()))
-            }
         }
     }
 
-    /// Writes the registry's **current** config for the OAuth account `id` into the host's
-    /// secure store.
-    ///
-    /// Serializing from the registry rather than from a caller's string is what makes this safe
-    /// to call after a connect: a rotation during that connect has already advanced the registry,
-    /// and the caller's TOML still carries the token it replaced. See this module's header.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MailcalError::Config`] if `id` is not a registered OAuth account or its config
-    /// cannot be serialized, and [`MailcalError::Connect`] if the host's store refused the write.
-    /// Whether that is recoverable is the caller's to decide; it depends entirely on what the
-    /// caller was in the middle of.
-    pub(crate) fn persist_registered_grant(&self, id: &str) -> Result<(), MailcalError> {
-        let config_toml = self
-            .registry
-            .oauth_config_toml(id)
-            .map_err(MailcalError::Config)?;
-        self.persist_credential(id, config_toml)
+    fn log_stored(&self, id: &str, stored: Result<bool, MailcalError>) -> Result<(), MailcalError> {
+        match stored {
+            Ok(written) => {
+                if written {
+                    log::info!("{}", credential_log::ok_line(CredentialOp::Store, id));
+                }
+                Ok(())
+            }
+            Err(err) => {
+                log_refused(id, &err);
+                Err(err)
+            }
+        }
     }
 
     /// Erases `id`'s entry from the host's secure store, so the account does not return at the
@@ -88,7 +86,7 @@ impl MailcalApp {
     /// already gone from the runtime by then; what survives is the stored credential, which comes
     /// back as an account at the next launch.
     pub(crate) fn delete_stored_credential(&self, id: &str) -> Result<(), MailcalError> {
-        match self.credential_store.delete(id.to_owned()) {
+        match self.credential_store.erase_account(id) {
             Ok(()) => {
                 log::info!("{}", credential_log::ok_line(CredentialOp::Erase, id));
                 Ok(())
@@ -101,36 +99,45 @@ impl MailcalApp {
                     "{}",
                     credential_log::refused_line(CredentialOp::Erase, id, &err.to_string()),
                 );
-                Err(MailcalError::Connect(err.to_string()))
+                Err(err)
             }
         }
     }
 
-    /// Gives up on an account that connected but whose credential the host's store refused,
-    /// after the caller has already put the registry back.
+    /// Gives up on an account that connected but was not kept, saying what became of it.
     ///
-    /// The account is dropped rather than kept, and that is the deliberate half. Keeping it would
-    /// hand the user a working mailbox that is simply *gone* after the next launch, with no
-    /// moment at which anything was reported; whereas failing here fails on the setup surface
-    /// the user is still looking at, where a retry is one tap away. For an OAuth account the
-    /// grant stays minted on the server and is orphaned, which costs nothing: signing in again
-    /// mints another.
+    /// When the host's store refused its credential, the account is dropped rather than kept, and
+    /// that is the deliberate half. Keeping it would hand the user a working mailbox that is simply
+    /// *gone* after the next launch, with no moment at which anything was reported; whereas failing
+    /// here fails on the setup surface the user is still looking at, where a retry is one tap away.
+    /// For an OAuth account the grant stays minted on the server and is orphaned, which costs
+    /// nothing: signing in again mints another.
     pub(crate) fn abandon_unstorable_account(
         &self,
         id: &str,
         protocol: mailcal_app::Protocol,
-        err: &MailcalError,
+        err: KeepError,
     ) -> MailcalError {
+        self.app.track(mailcal_app::Event::SetupFailed { protocol });
+        let KeepError::Store(err) = err else {
+            return err.into();
+        };
         log::error!(
             "credentials: [{}] the account connected, but the host's store refused its credential \
              ({err}): the account is being dropped rather than left to disappear at the next \
              launch",
             mailcal_account::account_log_handle(id),
         );
-        self.app.track(mailcal_app::Event::SetupFailed { protocol });
         MailcalError::Connect(format!(
             "the account connected, but its credential could not be saved to this device's \
              secure store ({err})",
         ))
     }
+}
+
+fn log_refused(id: &str, err: &MailcalError) {
+    log::error!(
+        "{}",
+        credential_log::refused_line(CredentialOp::Store, id, &err.to_string()),
+    );
 }

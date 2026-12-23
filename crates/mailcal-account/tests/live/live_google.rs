@@ -90,13 +90,7 @@ async fn the_product_gmail_wrapper_advertises_and_forwards_writes_and_sends() {
         return;
     };
     let account = config.account_id().expect("account id");
-    let tokens = google_token_source(
-        &config,
-        account.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("token source");
+    let tokens = google_token_source(&config, account.clone(), None, None).expect("token source");
     let providers = connect_google_mail_providers(
         tokens,
         None,

@@ -7,10 +7,8 @@ use engine_api::AccountId;
 use mailcal_account::{GoogleConfig, Secret, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
-use super::BindingTokenSink;
-use crate::{
-    ConnectedAccount, account_registry::AccountRegistry, credential_store::AccountCredentialStore,
-};
+use super::{BindingTokenSink, CredentialWrites};
+use crate::{account_registry::AccountRegistry, credential_store::AccountCredentialStore};
 
 /// A host store that records what it was asked to persist.
 #[derive(Default)]
@@ -56,22 +54,17 @@ fn google_account(stored: Option<&[&str]>) -> (AccountId, BindingTokenSink, Arc<
         shape: mailcal_account::AccountShape::default(),
     };
     let id = config.account_id().expect("a valid account id");
-    let tokens = mailcal_account::google_token_source(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::Stored,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = mailcal_account::google_token_source(&config, id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Google { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::google(config, tokens),
     );
     let store = Arc::new(Store::default());
+    let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
     let sink = BindingTokenSink {
-        registry,
-        store: Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+        store: CredentialWrites::new(host, &registry),
     };
     (id, sink, store)
 }
@@ -107,8 +100,12 @@ async fn a_narrower_grant_replaces_the_stored_one() {
         "https://www.googleapis.com/auth/calendar",
     ]));
 
-    sink.scopes_granted(&id, &granted(&["https://mail.google.com/"]))
-        .await;
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["https://mail.google.com/"]),
+    )
+    .await;
 
     assert_eq!(
         stored_scopes(&store),
@@ -125,8 +122,12 @@ async fn a_narrower_grant_replaces_the_stored_one() {
 async fn an_account_stored_without_granted_scopes_records_the_first_it_is_told() {
     let (id, sink, store) = google_account(None);
 
-    sink.scopes_granted(&id, &granted(&["https://mail.google.com/"]))
-        .await;
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["https://mail.google.com/"]),
+    )
+    .await;
 
     assert_eq!(
         stored_scopes(&store),
@@ -144,7 +145,12 @@ async fn an_account_stored_without_granted_scopes_records_the_first_it_is_told()
 async fn an_unchanged_grant_is_not_written_in_any_order() {
     let (id, sink, store) = google_account(Some(&["a", "b"]));
 
-    sink.scopes_granted(&id, &granted(&["b", "a"])).await;
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["b", "a"]),
+    )
+    .await;
 
     assert!(stored_scopes(&store).is_empty());
 }
@@ -159,8 +165,14 @@ async fn an_unchanged_grant_is_not_written_in_any_order() {
 async fn a_later_rotation_keeps_the_recorded_grant() {
     let (id, sink, store) = google_account(Some(&["a", "b"]));
 
-    sink.scopes_granted(&id, &granted(&["a"])).await;
-    sink.refresh_token_rotated(&id, "rotated").await;
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["a"]),
+    )
+    .await;
+    sink.refresh_token_rotated(&id, sink.store.registry().sign_in(id.as_str()), "rotated")
+        .await;
 
     assert_eq!(
         stored_scopes(&store),
@@ -172,7 +184,7 @@ async fn a_later_rotation_keeps_the_recorded_grant() {
 fn count_reopens(sink: &BindingTokenSink) -> Arc<std::sync::atomic::AtomicUsize> {
     let reopens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = Arc::clone(&reopens);
-    sink.registry.on_grant_widened(Box::new(move || {
+    sink.store.registry().on_grant_widened(Box::new(move || {
         counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }));
     reopens
@@ -192,6 +204,7 @@ async fn a_refresh_that_opens_a_withheld_use_has_it_dialled_again() {
 
     sink.scopes_granted(
         &id,
+        sink.store.registry().sign_in(id.as_str()),
         &granted(&[
             "https://mail.google.com/",
             "https://www.googleapis.com/auth/calendar",
@@ -199,9 +212,15 @@ async fn a_refresh_that_opens_a_withheld_use_has_it_dialled_again() {
     )
     .await;
 
-    assert_eq!(sink.registry.take_widened(), [id.as_str().to_owned()]);
+    assert_eq!(
+        sink.store.registry().take_widened(),
+        [id.as_str().to_owned()]
+    );
     assert_eq!(reopens.load(std::sync::atomic::Ordering::SeqCst), 1);
-    assert!(sink.registry.take_widened().is_empty(), "taken once");
+    assert!(
+        sink.store.registry().take_widened().is_empty(),
+        "taken once"
+    );
 }
 
 /// A narrower grant, or a wider one that opens nothing the account is used for, dials nothing.
@@ -217,17 +236,27 @@ async fn a_refresh_that_opens_nothing_dials_nothing() {
     ];
     let (narrowed, sink, _store) = google_account(Some(&both));
     let reopens = count_reopens(&sink);
-    sink.scopes_granted(&narrowed, &granted(&["https://mail.google.com/"]))
-        .await;
+    sink.scopes_granted(
+        &narrowed,
+        sink.store.registry().sign_in(narrowed.as_str()),
+        &granted(&["https://mail.google.com/"]),
+    )
+    .await;
 
     let (widened, wider, _store) = google_account(Some(&both));
     let wider_reopens = count_reopens(&wider);
     let mut more = both.to_vec();
     more.push("https://www.googleapis.com/auth/unrelated");
-    wider.scopes_granted(&widened, &granted(&more)).await;
+    wider
+        .scopes_granted(
+            &widened,
+            sink.store.registry().sign_in(widened.as_str()),
+            &granted(&more),
+        )
+        .await;
 
-    assert!(sink.registry.take_widened().is_empty());
-    assert!(wider.registry.take_widened().is_empty());
+    assert!(sink.store.registry().take_widened().is_empty());
+    assert!(wider.store.registry().take_widened().is_empty());
     assert_eq!(reopens.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert_eq!(wider_reopens.load(std::sync::atomic::Ordering::SeqCst), 0);
 }

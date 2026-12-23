@@ -95,10 +95,9 @@ fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
         OAuthClient::new(provider).unwrap(),
         engine_core::ids::AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
         "alice@gmail.com",
-        "refresh".to_owned(),
+        crate::SignInCredential::new("refresh".to_owned()),
         None,
         "google",
-        crate::CredentialOrigin::FreshSignIn,
     )
 }
 

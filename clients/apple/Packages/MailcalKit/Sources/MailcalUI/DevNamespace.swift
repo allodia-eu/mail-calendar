@@ -17,6 +17,37 @@
 import Foundation
 import MailcalBindings
 
+/// The kinds of launch `MAILCAL_DEV_ACCOUNT` names (docs/debugging.md). A value that is none of
+/// them is a `personal` launch, as an unset one is.
+///
+/// What a kind means is answered by a `switch` over all of them, so a new one does not compile until
+/// each question has an answer for it.
+enum DevAccount: String, CaseIterable {
+    case personal
+    case demo
+    case stalwart
+    case stalwartMulti = "stalwart-multi"
+    case stalwartImap = "stalwart-imap"
+    case stalwartLinked = "stalwart-linked"
+    case stalwartStored = "stalwart-stored"
+    case firstRun = "first-run"
+
+    init(environment value: String?) {
+        self = value.flatMap(Self.init(rawValue:)) ?? .personal
+    }
+
+    /// Whether the launch connects canned accounts rather than the person's own.
+    ///
+    /// Such a launch must not sync: its accounts belong to the local test server, and sending them
+    /// up would put a harness mailbox on the developer's own phone.
+    var usesCannedAccounts: Bool {
+        switch self {
+        case .demo, .stalwart, .stalwartMulti, .stalwartImap, .stalwartLinked, .stalwartStored: true
+        case .personal, .firstRun: false
+        }
+    }
+}
+
 /// Names a DEBUG build uses in place of the shipped app's, keyed by `MAILCAL_DEV_ACCOUNT`.
 ///
 /// Each `dev(...)`/`dataDirName(...)` result is distinct per mode, so a JMAP harness run, an IMAP
@@ -36,12 +67,11 @@ enum DevNamespace {
     /// or reads the `.dev` namespace a developer is already using, so neither can show a first
     /// run without emptying something somebody wanted.
     static func keychainService(for devAccount: String?) -> String {
-        switch devAccount {
-        case let tag?
-        where tag == "stalwart" || tag == "stalwart-multi" || tag == "stalwart-imap"
-            || tag == "stalwart-linked" || tag == "first-run":
-            "\(prodKeychainService).dev.\(tag)"
-        default: "\(prodKeychainService).dev"
+        let account = DevAccount(environment: devAccount)
+        return switch account {
+        case .stalwart, .stalwartMulti, .stalwartImap, .stalwartLinked, .stalwartStored, .firstRun:
+            "\(prodKeychainService).dev.\(account.rawValue)"
+        case .personal, .demo: "\(prodKeychainService).dev"
         }
     }
 
@@ -52,13 +82,14 @@ enum DevNamespace {
     /// have silently shared a store with the JMAP harness. `demo`/showcase never reach here: they
     /// build an in-memory core with no store at all.
     static func dataDirName(for devAccount: String?) -> String {
-        switch devAccount {
-        case "stalwart": "\(prodDataDirName)-dev"
-        case "stalwart-multi": "\(prodDataDirName)-dev-multi"
-        case "stalwart-imap": "\(prodDataDirName)-dev-imap"
-        case "stalwart-linked": "\(prodDataDirName)-dev-linked"
-        case "first-run": "\(prodDataDirName)-dev-first-run"
-        default: "\(prodDataDirName)-dev-personal"
+        switch DevAccount(environment: devAccount) {
+        case .stalwart: "\(prodDataDirName)-dev"
+        case .stalwartMulti: "\(prodDataDirName)-dev-multi"
+        case .stalwartImap: "\(prodDataDirName)-dev-imap"
+        case .stalwartLinked: "\(prodDataDirName)-dev-linked"
+        case .stalwartStored: "\(prodDataDirName)-dev-stored"
+        case .firstRun: "\(prodDataDirName)-dev-first-run"
+        case .personal, .demo: "\(prodDataDirName)-dev-personal"
         }
     }
 

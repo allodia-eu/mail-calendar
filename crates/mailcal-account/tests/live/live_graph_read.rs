@@ -14,8 +14,8 @@ use std::sync::Arc;
 use engine_core::time::TimeZoneId;
 use engine_provider::Provider;
 use mailcal_account::{
-    CredentialOrigin, GraphTokenSource, TokenSink, connect_graph_calendar_provider,
-    connect_graph_folder, connect_graph_mail_providers,
+    GraphTokenSource, TokenSink, connect_graph_calendar_provider, connect_graph_folder,
+    connect_graph_mail_providers,
 };
 
 use super::read_only::{CountingSink, a_page, connected, garbage, listed, step};
@@ -36,7 +36,7 @@ async fn live_a_microsoft_account_reads_and_replaces_a_refused_token_once() {
             &config,
             account.clone(),
             Some(Arc::clone(&sink) as Arc<dyn TokenSink>),
-            CredentialOrigin::Stored,
+            None,
         ),
     );
 

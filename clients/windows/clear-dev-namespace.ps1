@@ -2,6 +2,7 @@
 # Empties one dev namespace of the Windows client: its store directory AND its credentials.
 #
 #   ./clear-dev-namespace.ps1 -Namespace dev-first-run
+#   ./clear-dev-namespace.ps1 -Namespace dev -CredentialsOnly    # keeps the store directory
 #
 # Both halves, because the client keeps them apart. The engine store and the preference files live
 # under %LOCALAPPDATA%\<the brand's data directory>\<namespace>, while the account list and every
@@ -16,7 +17,8 @@
 # checked against the full `<app id>:<namespace>:` prefix before it is deleted.
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)] [ValidatePattern('^dev(-[a-z]+)*$')] [string] $Namespace
+  [Parameter(Mandatory)] [ValidatePattern('^dev(-[a-z]+)*$')] [string] $Namespace,
+  [switch] $CredentialsOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -110,12 +112,13 @@ $store = Join-Path (Join-Path $env:LOCALAPPDATA (Get-BrandConstant WindowsDataDi
 # Retried for a few seconds: an app stopped a moment ago has exited before Windows lets go of its
 # sqlite files, so the first delete after a launch on this namespace can find them still open.
 $deadline = [Diagnostics.Stopwatch]::StartNew()
-do {
+while (-not $CredentialsOnly) {
   Remove-Item -Recurse -Force -LiteralPath $store -ErrorAction SilentlyContinue
   if (-not (Test-Path -LiteralPath $store)) { break }
+  if ($deadline.Elapsed.TotalSeconds -ge 10) { break }
   Start-Sleep -Milliseconds 250
-} while ($deadline.Elapsed.TotalSeconds -lt 10)
-if (Test-Path -LiteralPath $store) {
+}
+if (-not $CredentialsOnly -and (Test-Path -LiteralPath $store)) {
   throw "the store at $store could not be cleared; close any running Mailcal.exe and retry."
 }
 
@@ -127,4 +130,4 @@ foreach ($credential in [MailcalDev.Credentials]::Under($prefix)) {
   [MailcalDev.Credentials]::Delete($credential.Key, $credential.Value)
   $removed++
 }
-Write-Host "    cleared $Namespace`: its store, and $removed credential(s) under $prefix" -ForegroundColor DarkGray
+Write-Host "    cleared $Namespace`: $(if ($CredentialsOnly) { 'its store is kept' } else { 'its store' }), and $removed credential(s) under $prefix" -ForegroundColor DarkGray

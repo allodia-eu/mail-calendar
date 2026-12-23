@@ -7,10 +7,13 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use async_trait::async_trait;
+
 use super::{
     test_support::{
         dead_grant_token_endpoint, flaky_token_endpoint, mock_token_endpoint,
-        ratcheting_token_endpoint, refused_token_endpoint, source_at, token_endpoint,
+        ratcheting_token_endpoint, refused_token_endpoint, source_at, source_for, source_sharing,
+        token_endpoint, unique_account,
     },
     *,
 };
@@ -194,10 +197,11 @@ async fn access_token_refreshes_once_then_serves_from_cache() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// What a sink was told: each rotated refresh token, each scope set a refresh named, and how
-/// often the grant was refused.
+/// What a sink was told: each rotated refresh token, each scope set a refresh named, how often
+/// the grant was refused, and the sign-in each of these named.
 #[derive(Default)]
 struct Recorder {
+    sign_ins: Mutex<Vec<SignInNumber>>,
     rotated: Mutex<Vec<String>>,
     granted: Mutex<Vec<Vec<String>>>,
     refused: AtomicUsize,
@@ -205,21 +209,34 @@ struct Recorder {
 
 #[async_trait]
 impl TokenSink for Recorder {
-    async fn refresh_token_rotated(&self, _account: &AccountId, new_refresh_token: &str) {
+    async fn refresh_token_rotated(
+        &self,
+        _account: &AccountId,
+        sign_in: SignInNumber,
+        new_refresh_token: &str,
+    ) {
+        self.sign_ins.lock().unwrap().push(sign_in);
         self.rotated
             .lock()
             .unwrap()
             .push(new_refresh_token.to_owned());
     }
 
-    async fn scopes_granted(&self, _account: &AccountId, granted: &mailcal_oauth::GrantedScopes) {
+    async fn scopes_granted(
+        &self,
+        _account: &AccountId,
+        sign_in: SignInNumber,
+        granted: &mailcal_oauth::GrantedScopes,
+    ) {
+        self.sign_ins.lock().unwrap().push(sign_in);
         self.granted
             .lock()
             .unwrap()
             .push(granted.as_slice().to_vec());
     }
 
-    async fn sign_in_refused(&self, _account: &AccountId) {
+    async fn sign_in_refused(&self, _account: &AccountId, sign_in: SignInNumber) {
+        self.sign_ins.lock().unwrap().push(sign_in);
         self.refused.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -240,6 +257,55 @@ async fn a_rotated_refresh_token_is_reported_to_the_sink() {
     )
     .await;
     assert_eq!(recorder.rotated.lock().unwrap().as_slice(), ["ROTATED"]);
+}
+
+/// Two cores in one process share a sign-in and each has a sink of its own: each sink hears what
+/// its core's source was given, named by the sign-in both refresh.
+#[tokio::test]
+async fn each_sink_is_told_which_sign_in_was_renewed() {
+    let (endpoint, _hits) = ratcheting_token_endpoint("initial-refresh");
+    let account = unique_account();
+    let credential = SignInCredential::new("initial-refresh".to_owned());
+    let number = credential.number();
+    let sinks = [(); 2].map(|()| Arc::new(Recorder::default()));
+    let [first, second] = sinks.each_ref().map(|sink| {
+        let sink = Arc::clone(sink) as Arc<dyn TokenSink>;
+        source_sharing(
+            credential.clone(),
+            account.clone(),
+            endpoint.clone(),
+            Some(sink),
+        )
+    });
+
+    let access = first.access_token().await.unwrap();
+    let access = second.access_token_replacing(&access).await.unwrap();
+    first.access_token_replacing(&access).await.unwrap();
+
+    let told = sinks.map(|sink| {
+        let sign_ins = sink.sign_ins.lock().unwrap().clone();
+        (sign_ins, sink.rotated.lock().unwrap().clone())
+    });
+    let owned = |tokens: &[&str]| tokens.iter().map(|&token| token.to_owned()).collect();
+    let expected: [(Vec<SignInNumber>, Vec<String>); 2] = [
+        (vec![number; 2], owned(&["rotated-1", "rotated-3"])),
+        (vec![number], owned(&["rotated-2"])),
+    ];
+    assert_eq!(told, expected);
+}
+
+/// A new sign-in of the same account refreshes with its own token, whatever became of the one
+/// before.
+#[tokio::test]
+async fn a_new_sign_in_does_not_present_the_token_of_the_one_before() {
+    let (endpoint, _hits) = ratcheting_token_endpoint("brand-new");
+    let account = unique_account();
+    let before = source_for(account.clone(), endpoint.clone(), None);
+    let credential = SignInCredential::new("brand-new".to_owned());
+    let after = source_sharing(credential, account, endpoint, None);
+
+    after.access_token().await.expect("the new grant mints");
+    assert!(after.sign_in() > before.sign_in());
 }
 
 /// Consent withdrawn at the provider reaches this app only as a narrower `scope` on the next

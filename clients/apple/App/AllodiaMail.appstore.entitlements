@@ -58,7 +58,7 @@
     <true/>
 
     <!-- Per-account credentials in the Keychain. This group is LOAD-BEARING on the Store build:
-         KeychainHelper.swift enables kSecUseDataProtectionKeychain whenever the running build carries
+         KeychainItems.swift enables kSecUseDataProtectionKeychain whenever the running build carries
          a keychain-access-group (this build, via its Mac App Store provisioning profile, and iOS),
          so the Store build uses the iOS-style DATA-PROTECTION keychain under this access group,
          matching iOS. Verified prompt-free across launches (2026-07-19). The Developer ID .dmg and

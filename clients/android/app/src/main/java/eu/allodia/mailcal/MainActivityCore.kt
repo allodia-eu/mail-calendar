@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
-import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 import uniffi.mailcal_bindings.AccountCredentialStore
 import uniffi.mailcal_bindings.CredentialStoreException
@@ -34,6 +33,12 @@ internal fun logUiInfo(message: String) {
 internal fun logUiWarn(message: String) {
     Log.w(TAG, message)
     FileLog.append("WARN", "android-ui", message)
+}
+
+// What stopped the launch: the app has nothing to show until it is dealt with.
+internal fun logUiError(message: String) {
+    Log.e(TAG, message)
+    FileLog.append("ERROR", "android-ui", message)
 }
 
 // The OS secure store, as the core sees it: the *only* way an account's credential is written or
@@ -90,113 +95,130 @@ internal fun MainActivity.engineDataDir(dataSubdir: String?): String =
         filesDir.absolutePath
     }
 
-// Build the app over every stored account's config off the main thread; IMAP login blocks. A
-// non-null dataSubdir isolates the engine store in a subdirectory (used by the dev-account
-// override so harness test data never mixes with real accounts).
-internal fun MainActivity.connect(
+// The launch over the stored (or dev-override) accounts. The `devMode` that selected the accounts
+// picks the store's subdirectory too, so harness data and real accounts never mix. On the main
+// thread, so the core signals to the activity that was made last.
+internal fun MainActivity.launchOver(plan: MainActivityBootPlan): Launch {
+    MailcalApplication.interactiveCore.signals.reach(observer)
+    return Launch(
+        background = { work -> thread(name = "mailcal-connect", block = work) },
+        main = { work -> mainHandler.post(work) },
+        read = plan.accounts,
+        onRead = { firstRun -> needsSetup = firstRun },
+        open = { configs -> connect(configs, devDataSubdir(plan.devMode), plan.devMode) },
+    )
+}
+
+// Opens the core over [configs]. Blocks; throws when it cannot be opened.
+private fun MainActivity.openCore(
     configs: List<String>,
-    dataSubdir: String? = null,
-    devMode: String? = null,
-) {
+    dataSubdir: String?,
+    devMode: String?,
+    deviceZone: String,
+): MailcalApp =
+    MailcalApp.newAccounts(
+        MailcalApplication.interactiveCore.signals,
+        // The core's log sink, shared with the background-sync worker (CoreLogger).
+        CoreLogger,
+        // INFO by default keeps the rotating file log useful over a long window; the
+        // Diagnostics screen's "include more detail" toggle persists DEBUG and this
+        // re-applies the choice at boot (the live toggle uses setLogLevel).
+        DiagnosticsPrefs.bootLogLevel(this),
+        configs,
+        engineDataDir(dataSubdir),
+        deviceZone,
+        // Reported raw; the core coarsens them, and sends nothing until the user opts in.
+        DeviceFacts.of(this),
+        // The secure-store writer, handed over HERE rather than set on the returned core.
+        // This constructor starts dialing before it returns, and the first OAuth refresh
+        // followed 6 ms later on a real launch, while this thread was still inside the
+        // call. The setters this replaces ran in the mainHandler.post below, so whether a
+        // rotation half a second later was saved came down to whether the main thread got
+        // a turn first (docs/provider-oauth.md rule 5).
+        if (devMode == DEV_LINKED) DevLinkedCredentialStore else SecureStoreCredentialStore(this),
+    ).readiedBy { core ->
+        // The notifications choice an older install kept on its own, handed to the core before
+        // any pass of this core can announce mail. Only into the real store: a dev account's
+        // isolated one is not where the person's choice belongs.
+        if (dataSubdir == null) NotificationsChoiceImport.run(this) { core.setPreference(it) }
+        // The DNS setup uses, so a calendar server found through an SRV record can be looked
+        // for again when it stops answering. Until it is set, the core does not look again.
+        core.setDnsResolver(AndroidMxResolver(this))
+        // Where this device remembers what it has synced with the account service, which is
+        // what lets the core run a pass. None in a dev-account launch, whose accounts are
+        // canned harness ones: sending those up would put a harness mailbox on the
+        // developer's own phone.
+        val allodiaSyncAllowed = dataSubdir == null
+        if (allodiaSyncAllowed) installAllodiaSyncStore(core)
+    }
+
+// Puts the process's core on screen, on the caller's background thread. The first activity opens it
+// over every stored account's config, and IMAP login blocks; one made anew in the same process
+// takes the core there is. Throws when the core cannot be opened.
+private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, devMode: String?) {
     val activity = this
     val deviceZone = deviceTimeZone()
-    val dataDir = engineDataDir(dataSubdir)
-    thread(name = "mailcal-connect") {
-        try {
-            val connected = MailcalApp.newAccounts(
-                activity.observer,
-                // The core's log sink, shared with the background-sync worker (CoreLogger).
-                CoreLogger,
-                // INFO by default keeps the rotating file log useful over a long window; the
-                // Diagnostics screen's "include more detail" toggle persists DEBUG and this
-                // re-applies the choice at boot (the live toggle uses setLogLevel).
-                DiagnosticsPrefs.bootLogLevel(activity),
-                configs,
-                dataDir,
-                deviceZone,
-                // Reported raw; the core coarsens them, and sends nothing until the user opts in.
-                DeviceFacts.of(activity),
-                // The secure-store writer, handed over HERE rather than set on the returned core.
-                // This constructor starts dialing before it returns, and the first OAuth refresh
-                // followed 6 ms later on a real launch, while this thread was still inside the
-                // call. The setters this replaces ran in the mainHandler.post below, so whether a
-                // rotation half a second later was saved came down to whether the main thread got
-                // a turn first (docs/provider-oauth.md rule 5).
-                if (devMode == DEV_LINKED) DevLinkedCredentialStore else SecureStoreCredentialStore(activity),
-            )
-            // The notifications choice an older install kept on its own, handed to the core before
-            // any pass of this core can announce mail. Only into the real store: a dev account's
-            // isolated one is not where the person's choice belongs.
-            if (dataSubdir == null) NotificationsChoiceImport.run(activity) { connected.setPreference(it) }
-            // The DNS setup uses, so a calendar server found through an SRV record can be looked
-            // for again when it stops answering. Until it is set, the core does not look again.
-            connected.setDnsResolver(AndroidMxResolver(activity))
-            // Where this device remembers what it has synced with the account service, which is
-            // what lets the core run a pass. None in a dev-account launch, whose accounts are
-            // canned harness ones: sending those up would put a harness mailbox on the
-            // developer's own phone.
-            val allodiaSyncAllowed = dataSubdir == null
-            if (allodiaSyncAllowed) activity.installAllodiaSyncStore(connected)
-            activity.mainHandler.post {
-                activity.app = connected
-                // Expose the live core to the background-sync worker so it reuses this instance
-                // instead of opening a second store/runtime while the app is merely backgrounded
-                // (docs/background-sync.md).
-                MailcalApplication.liveCore = WeakReference(connected)
-                activity.connectError = null
-                // A boot outage keeps the failed accounts as placeholders, and the core says it as
-                // a notice, pulled once below so it shows before any surface signal fires.
-                connected.dispatch(Intent.ReportDeviceTimeZone(deviceZone))
-                activity.timeZone = connected.timezoneSettings()
-                activity.quoteSettings = connected.quoteSettings()
-                activity.swipeSettings = connected.swipeSettings()
-                activity.sendAccountSetting = connected.sendAccountSetting()
-                activity.advancedPage = connected.advancedPage()
-                activity.notificationsPage = connected.notificationsPage()
-                activity.displaySettings = connected.displaySettings()
-                activity.signatures = connected.signaturesPage()
-                activity.pullWritingStyle(connected)
-                // Is the usage-statistics question settled? `asked == false` puts the welcome
-                // screen up. Pulled here rather than in onCreate because it needs the core.
-                activity.analyticsConsent = connected.analyticsConsent()
-                // Who is signed in to an Allodia account, if anyone. A local read of what boot
-                // restored from the secure store, it never asks the service, so it costs the
-                // connect nothing and Settings has an answer before it is first opened.
-                activity.seeAllodia(connected)
-                // This build's shop, opened here rather than when the card is first drawn: a
-                // renewal, a deferred payment clearing, or a purchase made on another device
-                // arrives on the shop's own callback, and nothing is listening until it is open.
-                activity.startAllodiaPurchases(connected)
-                // The retention signal, once per launch. A no-op until the user opts in, and on
-                // the very first launch the opt-in itself reports the session, so consenting is
-                // never a launch we fail to count.
-                connected.reportAppOpened()
-                activity.observeNetworkReachability()
-                activity.refreshAccountsSnapshot()
-                activity.pullNotices()
-                // Render the primed cached snapshot right away, so the last-synced mail shows
-                // instantly, even offline, when the RefreshMail below short-circuits (its rebuild
-                // signal is what the list otherwise waits for, and the boot prime's own signal
-                // fired before `app` was set).
-                activity.reload()
-                // Drain any notification deep-link that arrived before the Rust app was ready
-                // (cold start from a per-message notification tap).
-                activity.pendingNotificationOpen?.let { (accountId, messageKey) ->
-                    activity.pendingNotificationOpen = null
-                    activity.openMessageByKey(connected, accountId, messageKey)
-                }
-                connected.dispatch(Intent.RefreshMail)
-            }
-            // Still on the connect thread, which is where this belongs: it talks to the provider.
-            // A harness account is injected as a stored config, so the step that asks what to call
-            // its sender never runs (MainActivityDevAccount.kt).
-            seedHarnessSenderNames(connected, devMode)
-        } catch (e: Exception) {
-            Log.e(TAG, "account connect failed: ${e.message}")
-            activity.mainHandler.post {
-                activity.connectError = e.message ?: L10n.error_unknown(activity)
-            }
+    val connected = MailcalApplication.interactiveCore.over(engineDataDir(dataSubdir)) {
+        openCore(configs, dataSubdir, devMode, deviceZone)
+    }
+    activity.mainHandler.post {
+        // Ended while the core opened: the next activity takes the core.
+        if (activity.isDestroyed) return@post
+        activity.app = connected
+        // This activity's search is closed, and the one before it may have left one running.
+        connected.dispatch(Intent.Search(null))
+        // A boot outage keeps the failed accounts as placeholders, and the core says it as
+        // a notice, pulled once below so it shows before any surface signal fires.
+        connected.dispatch(Intent.ReportDeviceTimeZone(deviceZone))
+        activity.timeZone = connected.timezoneSettings()
+        activity.quoteSettings = connected.quoteSettings()
+        activity.swipeSettings = connected.swipeSettings()
+        activity.sendAccountSetting = connected.sendAccountSetting()
+        activity.advancedPage = connected.advancedPage()
+        activity.notificationsPage = connected.notificationsPage()
+        activity.displaySettings = connected.displaySettings()
+        activity.signatures = connected.signaturesPage()
+        activity.pullWritingStyle(connected)
+        // Is the usage-statistics question settled? `asked == false` puts the welcome
+        // screen up. Pulled here rather than in onCreate because it needs the core.
+        activity.analyticsConsent = connected.analyticsConsent()
+        // Who is signed in to an Allodia account, if anyone. A local read of what boot
+        // restored from the secure store, it never asks the service, so it costs the
+        // connect nothing and Settings has an answer before it is first opened.
+        activity.seeAllodia(connected)
+        // This build's shop, opened here rather than when the card is first drawn: a
+        // renewal, a deferred payment clearing, or a purchase made on another device
+        // arrives on the shop's own callback, and nothing is listening until it is open.
+        activity.startAllodiaPurchases(connected)
+        // The retention signal, once per launch. A no-op until the user opts in, and on
+        // the very first launch the opt-in itself reports the session, so consenting is
+        // never a launch we fail to count.
+        connected.reportAppOpened()
+        activity.observeNetworkReachability()
+        activity.refreshAccountsSnapshot()
+        activity.pullNotices()
+        activity.pullHeld(connected)
+        // Render the primed cached snapshot right away, so the last-synced mail shows
+        // instantly, even offline, when the RefreshMail below short-circuits (its rebuild
+        // signal is what the list otherwise waits for, and the boot prime's own signal
+        // fired before `app` was set).
+        activity.reload()
+        // Drain any notification deep-link that arrived before the Rust app was ready
+        // (cold start from a per-message notification tap).
+        activity.pendingNotificationOpen?.let { (accountId, messageKey) ->
+            activity.pendingNotificationOpen = null
+            activity.openMessageByKey(connected, accountId, messageKey)
         }
+        connected.dispatch(Intent.RefreshMail)
+    }
+    // Still on the connect thread, which is where this belongs: it talks to the provider.
+    // A harness account is injected as a stored config, so the step that asks what to call
+    // its sender never runs (MainActivityDevAccount.kt).
+    try {
+        seedHarnessSenderNames(connected, devMode)
+    } catch (e: Exception) {
+        // The core is on screen by now, so this may not end the launch it belongs to.
+        logUiWarn("harness: no sender name was seeded: ${e.message}")
     }
 }
 
@@ -241,7 +263,6 @@ internal fun MainActivity.connectShowcase(locale: ShowcaseLocale) {
         }
         activity.mainHandler.post {
             activity.app = connected
-            activity.connectError = null
             connected.dispatch(Intent.ReportDeviceTimeZone(deviceZone))
             activity.timeZone = connected.timezoneSettings()
             activity.quoteSettings = connected.quoteSettings()
@@ -342,7 +363,7 @@ internal fun MainActivity.threadHead(thread: ThreadRow, head: ThreadMessage?): O
 // (ReportNetworkReachable): offline stops it attempting syncs (and raises the banner), online
 // triggers a catch-up refresh that also re-dials any dropped provider connections. The callback
 // fires with the current state on registration, so the core learns the initial state too; it's
-// retained on the activity so it isn't garbage-collected.
+// kept on the activity for [stopObservingNetwork].
 internal fun MainActivity.observeNetworkReachability() {
     val activity = this
     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
@@ -373,4 +394,11 @@ internal fun MainActivity.observeNetworkReachability() {
     val online = cm.getNetworkCapabilities(cm.activeNetwork)
         ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     activity.app?.dispatch(Intent.ReportNetworkReachable(online))
+}
+
+// The system holds the callback, and with it the activity, until it is unregistered.
+internal fun MainActivity.stopObservingNetwork() {
+    val callback = networkCallback ?: return
+    networkCallback = null
+    getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
 }

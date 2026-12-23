@@ -155,7 +155,7 @@ impl<P: Provider> App<P> {
             mail_reauth_accounts: Mutex::new(BTreeSet::new()),
             use_problems: Mutex::default(),
             links: Mutex::default(),
-            signin_expired_accounts: Mutex::new(BTreeSet::new()),
+            signin_expired: Mutex::default(),
             observer,
         }
     }

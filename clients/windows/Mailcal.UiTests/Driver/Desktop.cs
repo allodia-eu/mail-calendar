@@ -27,6 +27,14 @@ internal static class Desktop
     internal static bool HasIcon(long hwnd) =>
         SendMessageW((nint)hwnd, WmGetIcon, 0, 0) != 0 && SendMessageW((nint)hwnd, WmGetIcon, 1, 0) != 0;
 
+    /// <summary>Tells <paramref name="hwnd"/> that the Windows session ends, as signing out does, and
+    /// returns once its app has answered: Windows ends the process then, and this does not.</summary>
+    internal static void EndSession(long hwnd)
+    {
+        SendMessageW((nint)hwnd, WmQueryEndSession, 0, EndSessionLogoff);
+        SendMessageW((nint)hwnd, WmEndSession, 1, EndSessionLogoff);
+    }
+
     /// <summary>
     /// The window's minimise, maximise and close buttons, keyed by AutomationId. The system draws
     /// them in a pane of the window's own, outside the XAML tree, so they are read through UI
@@ -140,6 +148,9 @@ internal static class Desktop
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
 
     private const uint WmGetIcon = 0x007F;
+    private const uint WmQueryEndSession = 0x0011;
+    private const uint WmEndSession = 0x0016;
+    private const nint EndSessionLogoff = int.MinValue;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect

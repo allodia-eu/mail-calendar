@@ -194,11 +194,11 @@ impl MailcalApp {
     /// grant the service refused at refresh, which is recorded as the sign-in it is. A read the
     /// service refuses with a fresh token grants nothing from then on.
     fn read_allodia_entitlement(&self) {
-        let Ok(token) = self.allodia_access_token("the plan") else {
+        let Ok(access) = self.allodia_access_token("the plan") else {
             return;
         };
         if !self.allodia_grant_permits(Feature::Entitlement) {
-            self.note_allodia_health(AllodiaGrantHealth::NeedsReauth);
+            self.note_allodia_health_of(access.sign_in, AllodiaGrantHealth::NeedsReauth);
             return;
         }
         let Ok(transport) = HttpsTransport::new(self.runtime.handle().clone()) else {
@@ -206,16 +206,24 @@ impl MailcalApp {
         };
         let lapsed_before = self.allodia_entitlement.lapses_soon(now());
         let service = AccountService::new(allodia_license::host());
+        let sign_in = std::cell::Cell::new(access.sign_in);
         let outcome = ask_twice(
-            token,
+            access.token,
             |token| service.entitlement(&transport, token),
             || {
                 self.forget_allodia_access_token();
-                self.allodia_access_token("the plan").ok()
+                let fresh = self.allodia_access_token("the plan").ok()?;
+                sign_in.set(fresh.sign_in);
+                Some(fresh.token)
             },
         );
+        // What was read for the sign-in before says nothing about the one there is now, which has
+        // asked for its own.
+        if sign_in.get() != self.allodia_tokens.sign_in() {
+            return;
+        }
         if outcome == Outcome::Refused {
-            self.note_allodia_health(AllodiaGrantHealth::SignedOut);
+            self.note_allodia_health_of(sign_in.get(), AllodiaGrantHealth::SignedOut);
         }
         self.allodia_entitlement.record(outcome, now());
         self.publish_ai_entitlement();

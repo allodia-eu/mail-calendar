@@ -188,6 +188,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`onboarding.md`](docs/onboarding.md) | The first add-an-account screen |
 | [`account-autodetect.md`](docs/account-autodetect.md) | Account autodetection; untrusted results, no address in a URL |
 | [`certificate-exceptions.md`](docs/certificate-exceptions.md) | Accepting a server certificate that does not verify |
+| [`credential-record.md`](docs/credential-record.md) | How a credential is stored: the record, the host's read, replace and erase, Windows' two slots |
 | [`mail-oauth.md`](docs/mail-oauth.md) | OAuth at an unknown provider |
 | [`nextcloud-sign-in.md`](docs/nextcloud-sign-in.md) | Nextcloud Login Flow v2 |
 | [`mcp.md`](docs/mcp.md) | The MCP server |
