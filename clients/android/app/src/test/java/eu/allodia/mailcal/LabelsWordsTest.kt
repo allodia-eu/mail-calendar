@@ -82,6 +82,7 @@ class LabelsWordsTest {
         assertEquals(L10n.labels_outcome_not_permitted(ctx), failed(LabelsFailure.NOT_PERMITTED))
         assertEquals(L10n.labels_outcome_failed(ctx), failed(LabelsFailure.FAILED))
         assertEquals(L10n.labels_outcome_queued(ctx), LabelsWords.outcome(ctx, outcome(LabelsResult.Queued)))
+        assertEquals(L10n.labels_outcome_may_have_saved(ctx), LabelsWords.outcome(ctx, outcome(LabelsResult.MayHaveSaved)))
         assertEquals(L10n.labels_outcome_changed_elsewhere(ctx), LabelsWords.outcome(ctx, outcome(LabelsResult.ChangedElsewhere)))
         assertEquals(L10n.labels_outcome_account_gone(ctx), LabelsWords.outcome(ctx, outcome(LabelsResult.AccountGone)))
     }
@@ -92,6 +93,7 @@ class LabelsWordsTest {
         assertFalse(LabelsWords.isFailure(outcome(LabelsResult.Queued)))
         assertTrue(LabelsWords.isFailure(outcome(LabelsResult.NameTaken)))
         assertTrue(LabelsWords.isFailure(outcome(LabelsResult.ChangedElsewhere)))
+        assertTrue(LabelsWords.isFailure(outcome(LabelsResult.MayHaveSaved)))
         assertTrue(LabelsWords.isFailure(outcome(LabelsResult.Failed(LabelsFailure.FAILED))))
         val said = LabelsWords.said(ctx, outcome(LabelsResult.Done, transient = true))
         assertEquals(3uL, said.serial)

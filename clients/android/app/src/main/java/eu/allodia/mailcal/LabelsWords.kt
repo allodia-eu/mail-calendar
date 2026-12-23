@@ -55,6 +55,7 @@ internal object LabelsWords {
             LabelChangeKind.DELETE -> L10n.labels_outcome_deleted(ctx)
         }
         LabelsResult.Queued -> L10n.labels_outcome_queued(ctx)
+        LabelsResult.MayHaveSaved -> L10n.labels_outcome_may_have_saved(ctx)
         is LabelsResult.Refused -> problem(ctx, result.problem)
         LabelsResult.NameTaken -> L10n.labels_name_taken(ctx)
         LabelsResult.ChangedElsewhere -> L10n.labels_outcome_changed_elsewhere(ctx)
@@ -69,7 +70,7 @@ internal object LabelsWords {
     fun isFailure(outcome: LabelsOutcome): Boolean = when (outcome.result) {
         LabelsResult.Done, LabelsResult.Queued -> false
         is LabelsResult.Refused, LabelsResult.NameTaken, LabelsResult.ChangedElsewhere,
-        is LabelsResult.Failed, LabelsResult.AccountGone,
+        LabelsResult.MayHaveSaved, is LabelsResult.Failed, LabelsResult.AccountGone,
         -> true
     }
 

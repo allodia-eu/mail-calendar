@@ -24,6 +24,7 @@ internal sealed partial class LabelsCatalog
         OutcomeRecoloured = L10n.LabelsOutcomeRecoloured(),
         OutcomeDeleted = L10n.LabelsOutcomeDeleted(),
         OutcomeQueued = L10n.LabelsOutcomeQueued(),
+        OutcomeMayHaveSaved = L10n.LabelsOutcomeMayHaveSaved(),
         OutcomeChangedElsewhere = L10n.LabelsOutcomeChangedElsewhere(),
         OutcomeUnreachable = L10n.LabelsOutcomeUnreachable(),
         OutcomeSignIn = L10n.LabelsOutcomeSignIn(),

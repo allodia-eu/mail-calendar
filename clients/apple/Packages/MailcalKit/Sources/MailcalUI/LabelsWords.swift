@@ -47,6 +47,7 @@ enum LabelsWords {
             case .delete: L10n.labels_outcome_deleted()
             }
         case .queued: L10n.labels_outcome_queued()
+        case .mayHaveSaved: L10n.labels_outcome_may_have_saved()
         case let .refused(why): problem(why)
         case .nameTaken: L10n.labels_name_taken()
         case .changedElsewhere: L10n.labels_outcome_changed_elsewhere()

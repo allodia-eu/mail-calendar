@@ -92,6 +92,7 @@ impl From<AppFolderProblem> for FolderProblem {
         match problem {
             AppFolderProblem::ChangedElsewhere => Self::ChangedElsewhere,
             AppFolderProblem::Refused => Self::Refused,
+            AppFolderProblem::Unconfirmed => Self::Unconfirmed,
         }
     }
 }

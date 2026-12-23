@@ -61,6 +61,8 @@ private func outcome(_ change: LabelChangeKind, _ result: LabelsResult) -> Label
             == L10n.labels_outcome_failed())
         #expect(LabelsWords.outcome(outcome(.delete, .accountGone))
             == L10n.labels_outcome_account_gone())
+        #expect(LabelsWords.outcome(outcome(.rename, .mayHaveSaved))
+            == L10n.labels_outcome_may_have_saved())
     }
 
     @Test func aDeleteSaysTheMailStaysAndWhatTheAccountAdds() {

@@ -11,7 +11,7 @@ use mailcal_viewmodel::labels_page::{
 };
 
 use super::{Change, Listed, Listing, check::check};
-use crate::{App, Surface, helpers::generated_idempotency};
+use crate::{App, Surface, helpers::generated_idempotency, mail_ops::WriteEnd};
 
 impl<P: Provider> App<P> {
     /// Makes a label called `name` as Settings → Labels does, for the picker's New label…: the
@@ -147,10 +147,7 @@ impl<P: Provider> App<P> {
                 self.keep_on_device(account, listed, change, done.label.as_ref());
                 LabelsResult::Done
             }
-            Err(err) => {
-                self.settle_failure(account, listed, change, &engine_change, &err)
-                    .await
-            }
+            Err(err) => self.settle_failure(account, listed, change, &err),
         }
     }
 
@@ -186,15 +183,12 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// What a failed `edit_label` came to for the person. A change is reported as waiting only
-    /// when the outbox now holds it: a failure that ended before it was queued is one the
-    /// person can try again.
-    async fn settle_failure(
+    /// What a failed `edit_label` came to for the person.
+    fn settle_failure(
         &self,
         account: &AccountId,
         listed: &Listed,
         change: &Change,
-        sent: &LabelChange,
         err: &ApiError,
     ) -> LabelsResult {
         match failure_class(err, change.kind()) {
@@ -216,15 +210,14 @@ impl<P: Provider> App<P> {
                 self.keep_on_device(account, listed, change, made.as_ref());
                 LabelsResult::Done
             }
-            // Enqueued behind another change, or the store was busy: the op may not exist.
-            Failure::MaybeQueued => {
-                let after = self.queued_label_ops(account).await;
-                if waits_more(&listed.queued, after.iter().map(|(_, c)| c), sent) {
-                    self.remember_queued_create(account, listed, change);
-                    LabelsResult::Queued
-                } else {
-                    LabelsResult::Failed(LabelsFailure::Failed)
-                }
+            // Not repeated: the list, read again, says whether the account made it.
+            Failure::Unknown => {
+                log::warn!(
+                    "labels: a change may have been made, but the account did not confirm it; it \
+                     is not repeated ({err})"
+                );
+                self.remember_queued_create(account, listed, change);
+                LabelsResult::MayHaveSaved
             }
             Failure::Conflict(result) => result,
             Failure::Refused => {
@@ -235,9 +228,9 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Keeps, where this device keeps them, the name and colour of a label queued to be made: its
-    /// keyword is known now, and the queued change carries neither. A pass that settles the change
-    /// for good without making the label forgets them.
+    /// Keeps, where this device keeps them, the name and colour of a label queued to be made, or
+    /// that may have been: its keyword is known now, and the change carries neither. A pass that
+    /// settles the change for good without making the label forgets them.
     fn remember_queued_create(&self, account: &AccountId, listed: &Listed, change: &Change) {
         if let Change::Create { name, .. } = change
             && listed.support.axis == LabelAxis::Keyword
@@ -249,41 +242,30 @@ impl<P: Provider> App<P> {
 }
 
 /// How a failed `edit_label` is told apart.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Failure {
-    /// The engine parked the change in the outbox.
+enum Failure {
+    /// The change waits in the outbox.
     Parked,
     /// The account made the change and the engine could not record it.
     Unrecorded,
-    /// Held back by another change or a busy store: whether it is queued is read from the outbox.
-    MaybeQueued,
+    /// The account may have made it, and did not say so.
+    Unknown,
     /// The account says the label or its name is not as the page had it.
     Conflict(LabelsResult),
     /// Refused, or failed for good.
     Refused,
 }
 
-pub(super) fn failure_class(err: &ApiError, kind: LabelChangeKind) -> Failure {
-    match err {
-        ApiError::Sync(SyncError::Provider(provider)) if provider.is_retryable() => Failure::Parked,
-        ApiError::Sync(SyncError::Unrecorded(_)) => Failure::Unrecorded,
-        ApiError::Sync(SyncError::Outbox(_)) | ApiError::Busy => Failure::MaybeQueued,
-        err if err.is_conflict() => Failure::Conflict(match kind {
+fn failure_class(err: &ApiError, kind: LabelChangeKind) -> Failure {
+    match (WriteEnd::of(err), err) {
+        (_, ApiError::Sync(SyncError::Unrecorded(_))) => Failure::Unrecorded,
+        (WriteEnd::Lands, _) => Failure::Parked,
+        (WriteEnd::Unconfirmed, _) => Failure::Unknown,
+        (WriteEnd::Refused, err) if err.is_conflict() => Failure::Conflict(match kind {
             LabelChangeKind::Create | LabelChangeKind::Rename => LabelsResult::NameTaken,
             _ => LabelsResult::ChangedElsewhere,
         }),
-        _ => Failure::Refused,
+        (WriteEnd::Refused, _) => Failure::Refused,
     }
-}
-
-/// Whether `after` holds `sent` more often than `before` did: the change was queued by this call.
-pub(super) fn waits_more<'a>(
-    before: &[LabelChange],
-    after: impl Iterator<Item = &'a LabelChange>,
-    sent: &LabelChange,
-) -> bool {
-    after.filter(|change| *change == sent).count()
-        > before.iter().filter(|change| *change == sent).count()
 }
 
 /// How a failed change is put to the person.

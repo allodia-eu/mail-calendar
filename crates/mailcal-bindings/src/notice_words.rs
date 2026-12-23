@@ -62,6 +62,7 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
             let key = match problem {
                 FolderProblem::ChangedElsewhere => "notice_folder_changed",
                 FolderProblem::Refused => "notice_folder_refused",
+                FolderProblem::Unconfirmed => "notice_folder_unconfirmed",
             };
             text(key, &[("folder", folder)])
         }
@@ -150,6 +151,10 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         } => "notice_mark_contacts_paused",
         NoticeKind::ContactsOutage { .. } => "notice_mark_contacts_outage",
         NoticeKind::Unreachable => "notice_mark_unreachable",
+        NoticeKind::FolderChangeRefused {
+            problem: FolderProblem::Unconfirmed,
+            ..
+        } => "notice_mark_folder_change_unconfirmed",
         NoticeKind::FolderChangeRefused { .. } => "notice_mark_folder_change_refused",
         NoticeKind::SentNotFiled { .. } => "notice_mark_sent_not_filed",
         NoticeKind::ReplyNotDelivered { .. } => "notice_mark_reply_not_delivered",

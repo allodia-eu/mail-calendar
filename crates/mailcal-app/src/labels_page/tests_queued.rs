@@ -189,40 +189,86 @@ async fn an_account_removed_while_a_change_waits_to_be_written_says_so() {
     assert_eq!(outcome.result, LabelsResult::AccountGone);
 }
 
-mod classes {
-    use engine_api::{ApiError, SyncError};
+/// The older change waits out its delay, so the newer one waits with it although the account
+/// would answer now.
+#[tokio::test]
+async fn a_change_behind_a_waiting_one_waits_too() {
+    let fx = fixture();
+    fx.open().await;
+    fx.outlook
+        .held()
+        .failures
+        .push_back(ProviderError::retryable("offline"));
+    fx.send(LabelsIntent::Create {
+        name: "Receipts".into(),
+        colour: None,
+    })
+    .await;
 
-    use super::{LabelChange, LabelChangeKind};
-    use crate::labels_page::write::{Failure, failure_class, waits_more};
+    let result = fx
+        .app
+        .write_labels(
+            &id("outlook"),
+            crate::labels_page::Change::Rename {
+                label: "category:work".into(),
+                name: "Job".into(),
+            },
+        )
+        .await;
 
-    #[test]
-    fn only_a_parked_change_is_known_to_wait() {
-        let class = |err: ApiError| failure_class(&err, LabelChangeKind::Delete);
-        assert_eq!(
-            class(ApiError::Sync(SyncError::Provider(
-                engine_api::ProviderError::retryable("offline")
-            ))),
-            Failure::Parked
-        );
-        assert_eq!(class(ApiError::Busy), Failure::MaybeQueued);
-        assert_eq!(
-            class(ApiError::Sync(SyncError::Outbox("x".into()))),
-            Failure::MaybeQueued
-        );
-    }
+    assert_eq!(result, LabelsResult::Queued);
+}
 
-    #[test]
-    fn a_change_waits_only_when_the_outbox_holds_one_more_of_it() {
-        let change = LabelChange::Create {
-            name: "a".into(),
-            colour: None,
-        };
-        assert!(!waits_more(&[], [].iter(), &change));
-        assert!(waits_more(&[], [change.clone()].iter(), &change));
-        assert!(!waits_more(
-            std::slice::from_ref(&change),
-            [change.clone()].iter(),
-            &change
-        ));
+#[tokio::test]
+async fn a_change_the_account_never_confirmed_may_have_been_made() {
+    let fx = fixture();
+    fx.open().await;
+    fx.outlook
+        .held()
+        .failures
+        .push_back(ProviderError::needs_confirmation("no answer"));
+
+    let view = fx
+        .send(LabelsIntent::Rename {
+            label: "category:work".into(),
+            name: "Job".into(),
+        })
+        .await;
+
+    let outcome = view.outcome.clone().unwrap();
+    assert_eq!(outcome.result, LabelsResult::MayHaveSaved);
+    assert!(!outcome.transient, "it stays until it is read");
+    assert!(
+        view.labels.iter().all(|row| !row.waiting),
+        "nothing repeats it"
+    );
+}
+
+/// The account may have the label, so the name and colour only this device keeps stay with it.
+#[tokio::test]
+async fn a_create_never_confirmed_keeps_its_look_on_this_device() {
+    for waited in [false, true] {
+        let fx = fixture();
+        fx.open().await;
+        fx.show("device").await;
+        if waited {
+            fx.device
+                .held()
+                .failures
+                .push_back(ProviderError::retryable("offline"));
+        }
+        fx.device
+            .held()
+            .failures
+            .push_back(ProviderError::needs_confirmation("no answer"));
+        fx.send(LabelsIntent::Create {
+            name: "Receipts".into(),
+            colour: Some("#7a4fa6".into()),
+        })
+        .await;
+        fx.app.flush_outboxes().await;
+
+        let kept = fx.app.prefs.load().label_attrs_of("device");
+        assert!(kept.contains_key("keyword:receipts"), "waited: {waited}");
     }
 }

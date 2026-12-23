@@ -86,6 +86,7 @@ fn every_kind() -> Vec<NoticeKind> {
             NoticeKind::AccountsSkipped { count: 2 },
             folder(FolderProblem::ChangedElsewhere),
             folder(FolderProblem::Refused),
+            folder(FolderProblem::Unconfirmed),
             NoticeKind::SentNotFiled {
                 subject: "Quarterly figures".to_owned(),
             },
