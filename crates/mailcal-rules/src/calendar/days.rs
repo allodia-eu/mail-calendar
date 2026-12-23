@@ -6,7 +6,7 @@
 //! exclusive-midnight end falls outside the window, or "the Monday of this week" when the
 //! anchor is a Sunday.
 
-use engine_api::CalendarDate;
+use engine_core::time::CalendarDate;
 
 /// Days from the civil epoch (1970-01-01) for a proleptic-Gregorian date; Howard
 /// Hinnant's `days_from_civil`, exact for every date the engine can represent and free of

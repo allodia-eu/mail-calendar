@@ -188,8 +188,8 @@ pub(crate) fn occurrence_wall_clock_of(event: &Event, weeks_out: i64) -> LocalDa
             LocalDateTime::new(date.year(), date.month(), date.day(), 0, 0, 0).unwrap()
         }
     };
-    let day = mailcal_viewmodel::calendar::days::date_at(
-        mailcal_viewmodel::calendar::days::from_civil(start.year(), start.month(), start.day())
+    let day = mailcal_rules::calendar::days::date_at(
+        mailcal_rules::calendar::days::from_civil(start.year(), start.month(), start.day())
             + weeks_out * 7,
     );
     LocalDateTime::new(
@@ -222,7 +222,7 @@ fn datetime_text(local: LocalDateTime) -> String {
 /// to a fixed date would drift out of the materialized window and the test would start
 /// failing on a date nobody chose.
 pub(crate) fn event_from_today(key: &str, day_offset: i64, hour: u8, minutes: u64) -> Event {
-    let today = mailcal_viewmodel::calendar::days::date_at(
+    let today = mailcal_rules::calendar::days::date_at(
         i64::try_from(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

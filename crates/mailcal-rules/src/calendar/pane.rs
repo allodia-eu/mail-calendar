@@ -4,7 +4,7 @@
 //! Pure: the grid's position and today arrive as arguments, from the client that owns them, so
 //! the pane cannot drift from the grid beside it and goes stale at no midnight.
 
-use engine_api::CalendarDate;
+use engine_core::time::CalendarDate;
 
 use super::{
     CalendarRow,

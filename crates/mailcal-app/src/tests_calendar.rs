@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use fakes::{CalendarFake, calendar_account, calendar_app, calendar_app_on, event_from_today, evt};
 use mailcal_account::WeekStart;
-use mailcal_viewmodel::calendar::days::{date_at, day_number, weekday};
+use mailcal_rules::calendar::days::{date_at, day_number, weekday};
 
 use crate::{App, Intent, Surface, tests_fakes as fakes};
 

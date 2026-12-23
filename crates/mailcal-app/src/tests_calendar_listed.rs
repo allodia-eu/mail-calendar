@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use mailcal_viewmodel::calendar::days::{date_at, day_number};
+use mailcal_rules::calendar::days::{date_at, day_number};
 use tokio::sync::Notify;
 
 use super::{

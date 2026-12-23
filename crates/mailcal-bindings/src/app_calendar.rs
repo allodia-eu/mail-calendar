@@ -12,10 +12,14 @@
 //! which `Surface::Calendar` (now a cache-invalidation signal) tells the client to re-pull.
 
 use mailcal_app::{CalendarPage as AppCalendarPage, EventDetail as AppEventDetail, EventRef};
-use mailcal_rules::color::{CalendarColor as AppCalendarColor, Swatch as AppSwatch};
-use mailcal_viewmodel::calendar::{
-    CalendarRow as AppCalendarRow,
-    grid::{AllDayBand as AppAllDayBand, GridDay as AppGridDay, TimedSegment as AppTimedSegment},
+use mailcal_rules::{
+    calendar::{
+        CalendarRow as AppCalendarRow,
+        grid::{
+            AllDayBand as AppAllDayBand, GridDay as AppGridDay, TimedSegment as AppTimedSegment,
+        },
+    },
+    color::{CalendarColor as AppCalendarColor, Swatch as AppSwatch},
 };
 
 use crate::{
@@ -129,7 +133,7 @@ pub(crate) fn today() -> engine_api::CalendarDate {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    mailcal_viewmodel::calendar::days::date_at(i64::try_from(seconds / 86_400).unwrap_or_default())
+    mailcal_rules::calendar::days::date_at(i64::try_from(seconds / 86_400).unwrap_or_default())
 }
 
 impl From<AppEventDetail> for EventDetail {
@@ -167,10 +171,10 @@ impl From<AppEventDetail> for EventDetail {
                     email: attendee.email,
                     is_organizer: attendee.is_organizer,
                     role: attendee.role.map(|role| match role {
-                        mailcal_viewmodel::EventAttendeeRole::Required => {
+                        mailcal_rules::EventAttendeeRole::Required => {
                             crate::MeetingInviteeRole::Required
                         }
-                        mailcal_viewmodel::EventAttendeeRole::Optional => {
+                        mailcal_rules::EventAttendeeRole::Optional => {
                             crate::MeetingInviteeRole::Optional
                         }
                     }),

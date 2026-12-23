@@ -2334,7 +2334,6 @@ dependencies = [
  "mailcal-oauth",
  "mailcal-rules",
  "mailcal-user-agent",
- "mailcal-viewmodel",
  "provider-caldav",
  "provider-google",
  "provider-graph",
@@ -2632,6 +2631,7 @@ dependencies = [
  "base64 0.23.1",
  "engine-core",
  "engine-html",
+ "engine-recurrence",
  "serde",
  "serde_json",
 ]

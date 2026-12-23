@@ -1,10 +1,10 @@
 //! `From` conversions between the FFI mirror types (defined in [`crate`]) and the pure
-//! `mailcal-app` / `mailcal-viewmodel` types: intents, and the calendar and reading surfaces.
-//! Three sibling modules carry the rest: the **mailbox list** and its rows in `convert_mailbox`,
-//! the **settings surface** (timezone, grouping, quote style, swipe actions, per-account sync
-//! rows) in `convert_settings`, and an account's **standing** (sync progress, connectivity) in
-//! `convert_status`. Split out of `lib.rs` to keep each file under the 500-line limit; no FFI
-//! macros live here, so the generated bindings are unaffected. The observer adapters
+//! `mailcal-app` / `mailcal-rules` / `mailcal-viewmodel` types: intents, and the calendar and
+//! reading surfaces. Three sibling modules carry the rest: the **mailbox list** and its rows in
+//! `convert_mailbox`, the **settings surface** (timezone, grouping, quote style, swipe actions,
+//! per-account sync rows) in `convert_settings`, and an account's **standing** (sync progress,
+//! connectivity) in `convert_status`. Split out of `lib.rs` to keep each file under the 500-line
+//! limit; no FFI macros live here, so the generated bindings are unaffected. The observer adapters
 //! ([`ObserverBridge`], [`DebouncedObserver`]) live in [`crate::observer`].
 
 use mailcal_app::{
@@ -14,7 +14,7 @@ use mailcal_app::{
     OutboxIntent as AppOutboxIntent, QueuedRef, ReaderId as AppReaderId, RowRef,
     SendStatus as AppSendStatus, Surface as AppSurface, ThreadRef,
 };
-use mailcal_viewmodel::{CalendarSnapshot as AppCalendarSnapshot, EventRow as AppEventRow};
+use mailcal_rules::{CalendarSnapshot as AppCalendarSnapshot, EventRow as AppEventRow};
 
 use crate::{
     BulkAction, CalendarSnapshot, CalendarWriteStatus, ContactWriteStatus, EventRow, Intent,

@@ -9,7 +9,7 @@ use engine_core::calendar::{
     Conference, ConferenceOrigin, ConferenceService, EntryKind, EntryPoint, Event, NativeState,
     UriScheme,
 };
-use mailcal_viewmodel::calendar::meeting::is_shown;
+use mailcal_rules::calendar::meeting::is_shown;
 
 /// Where a meeting the calendar server makes stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

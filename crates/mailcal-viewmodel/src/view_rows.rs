@@ -20,12 +20,10 @@ use std::{
 use engine_api::{Importance, MailRow, UtcDateTime};
 use mailcal_rules::{
     FlatRow, MessageKind, RowLabels, SnapshotRow, ThreadMessage, ThreadRow,
-    avatar::{
-        Avatar, {self},
-    },
+    avatar::{self, Avatar},
     list_view::ListSort,
     search::search_order,
-    text::preview_line,
+    text::{format_instant, preview_line},
 };
 
 use crate::{
@@ -77,23 +75,6 @@ fn sender_address(row: &MailRow) -> String {
 /// inside `rebuild_snapshot` and must not grow a store read, let alone a network fetch.
 fn avatar_for(row: &MailRow) -> Avatar {
     avatar::resolve(&sender(row), &sender_address(row), None)
-}
-
-/// Formats a UTC instant as a whole-second `…Z` string for a host to localise. The
-/// engine's `UtcDateTime::to_string` can carry sub-second precision (`…45.123Z`),
-/// which the native RFC 3339 date parsers reject; they would then fall through to a
-/// raw, un-localised wall-clock. Display granularity is minutes, so the sub-second
-/// component is dropped here and every emitted instant parses reliably.
-pub(crate) fn format_instant(instant: UtcDateTime) -> String {
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        instant.year(),
-        instant.month(),
-        instant.day(),
-        instant.hour(),
-        instant.minute(),
-        instant.second(),
-    )
 }
 
 pub(crate) fn flat_row(item: &AccountMessage) -> FlatRow {

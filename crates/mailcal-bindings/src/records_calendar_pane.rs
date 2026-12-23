@@ -4,7 +4,7 @@
 use mailcal_app::calendar_pane::{
     CalendarPane as AppCalendarPane, CalendarSeat as AppCalendarSeat,
 };
-use mailcal_viewmodel::calendar::pane::{
+use mailcal_rules::calendar::pane::{
     CalendarGroup as AppCalendarGroup, MiniDay as AppMiniDay, MiniMonth as AppMiniMonth,
     MiniWeek as AppMiniWeek, NewEventCalendars as AppNewEventCalendars, ShownSpan as AppShownSpan,
 };

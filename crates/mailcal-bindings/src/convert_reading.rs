@@ -4,7 +4,7 @@
 //! those two exist: each file stays under the 500-line limit. No FFI macros live here, so the
 //! generated bindings are unaffected by the split.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AttachmentRow as AppAttachmentRow, DefaultReply, MailPerson as AppPerson, ReadingOrigin,
     ReadingSnapshot as AppReading,
 };

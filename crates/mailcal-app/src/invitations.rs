@@ -11,8 +11,9 @@
 //! are exactly the content `docs/logging.md` forbids in the diagnostic log.
 
 use engine_api::{Event, ParticipationStatus, ScheduleMethod, UtcDateTime, addresses_match};
-use mailcal_rules::plain_text;
-use mailcal_viewmodel::{AttendeeTally, InvitationKind, ResponseStatus, effective_response};
+use mailcal_rules::{
+    AttendeeTally, InvitationKind, ResponseStatus, effective_response, plain_text,
+};
 
 /// The longest `SUMMARY` / `LOCATION` we pass to a client.
 ///
@@ -245,7 +246,7 @@ pub(crate) fn response_status(status: &ParticipationStatus) -> ResponseStatus {
 /// tally identically whichever server sent it. An organiser who explicitly declined keeps
 /// their answer, only the absent one is inferred.
 ///
-/// That inference is [`mailcal_viewmodel::effective_response`], shared with the event detail's
+/// That inference is [`mailcal_rules::effective_response`], shared with the event detail's
 /// attendee list rather than written twice: a meeting that tallied "2 accepted" over a roster
 /// showing one of the two as unanswered would be one screen contradicting another.
 pub(crate) fn tally(event: &Event) -> AttendeeTally {

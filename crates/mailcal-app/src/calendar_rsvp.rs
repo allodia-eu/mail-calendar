@@ -12,7 +12,7 @@
 //! **Privacy.** A meeting's title, organiser and attendees are content; nothing here logs them.
 
 use engine_api::{AccountId, Event, EventRsvp, ParticipantRole, Provider, resolve_instant_in};
-use mailcal_viewmodel::ResponseStatus;
+use mailcal_rules::ResponseStatus;
 
 use crate::{
     App, CalendarWriteStatus,

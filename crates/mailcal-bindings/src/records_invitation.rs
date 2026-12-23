@@ -8,7 +8,7 @@
 //! markup; on GTK that means `use_markup(false)`, the trap `AGENTS.md` records. See
 //! `docs/rendering-security.md`.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AttendeeTally as AppAttendeeTally, InvitationCard as AppInvitationCard,
     InvitationKind as AppInvitationKind, ResponseStatus as AppResponseStatus,
     calendar::grid::TimeGrid as AppTimeGrid,

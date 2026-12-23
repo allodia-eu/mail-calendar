@@ -1,9 +1,8 @@
 //! The reading-view snapshot: the displayable body of the one open message.
 
-use engine_api::{Importance, UtcDateTime};
-use mailcal_rules::avatar::Avatar;
+use engine_core::{mail::Importance, time::UtcDateTime};
 
-use crate::invitation::InvitationCard;
+use crate::{avatar::Avatar, invitation::InvitationCard};
 
 /// One downloadable attachment shown below an open message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,7 +82,7 @@ pub struct ReadingSnapshot {
     pub subject: String,
     /// The sender, formatted for display (`Name <email>`, or bare `email` when the header
     /// carried no name); empty when there's no sender. Shown in the reading header: the full
-    /// `Name <email>`, unlike the list row's name-only [`mailcal_rules::FlatRow::from`].
+    /// `Name <email>`, unlike the list row's name-only [`crate::FlatRow::from`].
     pub from: String,
     /// The sender's monogram, colour and photo, beside the sender in the reading header.
     pub avatar: Avatar,
@@ -140,7 +139,7 @@ pub struct ReadingSnapshot {
     pub invitation: Option<InvitationCard>,
     /// The labels the message carries, every one, in the account's order (`docs/labels.md`). A
     /// header draws them all; the row's three and "+N" are the list's.
-    pub labels: Vec<mailcal_rules::labels::LabelLook>,
+    pub labels: Vec<crate::labels::LabelLook>,
     /// The importance banner above the body: the importance the sender stated, when it is not
     /// normal (`docs/importance.md`). `None` draws no banner. Set by [`importance_banner`].
     pub importance_banner: Option<Importance>,
@@ -173,7 +172,7 @@ pub fn importance_banner(importance: Importance) -> Option<Importance> {
 /// A message's date in the form a list row carries it; empty when there is none.
 #[must_use]
 pub fn reading_date(instant: Option<UtcDateTime>) -> String {
-    instant.map_or_else(String::new, crate::view_rows::format_instant)
+    instant.map_or_else(String::new, crate::text::format_instant)
 }
 
 /// How many people of one header line (To, Cc or Bcc) are drawn before the rest fold into one
@@ -216,7 +215,7 @@ mod people_fold_tests {
 
 #[cfg(test)]
 mod importance_tests {
-    use engine_api::Importance;
+    use engine_core::mail::Importance;
 
     use super::importance_banner;
 

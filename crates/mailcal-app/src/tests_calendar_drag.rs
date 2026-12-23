@@ -235,7 +235,7 @@ async fn a_meeting_we_organize_is_ours_to_drag() {
 /// Relative to today because the rolling horizon is: a fixture on a fixed date drops out of the
 /// materialized window and the test starts failing on a date nobody chose.
 fn day_from_today(offset: i64) -> engine_api::CalendarDate {
-    mailcal_viewmodel::calendar::days::date_at(
+    mailcal_rules::calendar::days::date_at(
         i64::try_from(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -253,7 +253,7 @@ fn segment_on_page(
     app: &super::App<CalendarFake>,
     offset: i64,
     event: &str,
-) -> Option<mailcal_viewmodel::calendar::grid::TimedSegment> {
+) -> Option<mailcal_rules::calendar::grid::TimedSegment> {
     app.calendar_range(day_from_today(offset), 1)
         .grid
         .timed
@@ -280,7 +280,7 @@ async fn the_grid_reports_whose_events_can_be_dragged() {
     let app = calendar_app(vec![calendar_account("acct-a", provider)], &surfaces);
     app.dispatch(Intent::RefreshCalendar).await;
 
-    let flag = |segment: Option<mailcal_viewmodel::calendar::grid::TimedSegment>| {
+    let flag = |segment: Option<mailcal_rules::calendar::grid::TimedSegment>| {
         segment.map(|segment| (segment.can_write, segment.can_move))
     };
     assert_eq!(

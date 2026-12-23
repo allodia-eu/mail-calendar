@@ -142,7 +142,7 @@ impl<P: Provider> App<P> {
             date: original
                 .sent_at
                 .or(original.received_at)
-                .map_or_else(String::new, crate::query::format_instant),
+                .map_or_else(String::new, mailcal_rules::text::format_instant),
             body,
         }];
         let signatures: Vec<String> = [

@@ -5,7 +5,7 @@
 use engine_api::{
     AccountId, Conference, ConferenceOrigin, ConferenceService, ConferenceText, Event,
 };
-use mailcal_viewmodel::calendar::meeting::is_shown;
+use mailcal_rules::calendar::meeting::is_shown;
 
 use crate::event_conference::service_name;
 

@@ -14,7 +14,7 @@ pub struct SignatureRow {
 }
 
 /// Which of an account's two signature slots is meant. Mirrors the persisted
-/// `mailcal_account::SignatureSlot`, kept here so the view-model crate stays free of an
+/// `mailcal_account::SignatureSlot`, kept here so the crate stays free of an
 /// account-layer dependency (the same shape as [`crate::SwipeDirection`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignatureSlotKind {

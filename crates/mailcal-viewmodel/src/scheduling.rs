@@ -14,11 +14,10 @@
 //!   [`suggestions`](SchedulingGrid::suggestions) both ask it.
 
 use engine_api::{CalendarDate, LocalDateTime, TimeZoneId, UtcDateTime, is_supported_zone};
-use mailcal_rules::avatar::{
-    Avatar, {self},
+use mailcal_rules::{
+    avatar::{self, Avatar},
+    calendar::{days::iso_week, grid::GridDay},
 };
-
-use crate::calendar::{days::iso_week, grid::GridDay};
 
 mod instants;
 mod knowledge;

@@ -8,7 +8,7 @@ use std::{
 
 use engine_api::CalendarDate;
 use mailcal_account::CalendarLayout;
-use mailcal_viewmodel::calendar::pane::ShownSpan;
+use mailcal_rules::calendar::pane::ShownSpan;
 
 use super::{CalendarPaneQuery, CalendarSeat};
 use crate::{

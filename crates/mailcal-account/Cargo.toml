@@ -41,14 +41,13 @@ mailcal-oauth = { workspace = true }
 # The email-first detection engine; this crate maps its protocol-neutral result onto a
 # concrete setup route the clients can prefill (what our engine can actually connect).
 mailcal-autodetect = { workspace = true }
-# The pure view-models. `EventDetail` is one: this crate builds it because the projection
-# reaches into `engine-core` domain types, and its attendee list is the *same* projection the
-# invitation card's tally reads, so both take it from `mailcal-viewmodel` rather than each
-# deciding for itself what an unanswered organiser means. With `serde`, because the signature
-# library and the display preferences' values it defines are stored here. It depends on no
-# `mailcal-*` crate, so depending on it here adds no cycle.
+# The product rules. `EventDetail` is built here because its projection reaches into `engine-core`
+# domain types, and its attendee list is the *same* projection the invitation card's tally reads, so
+# both take it from `mailcal-rules` rather than each deciding for itself what an unanswered
+# organiser means. With `serde`, because the signature library and the display preferences' values
+# it defines are stored here. It depends on no `mailcal-*` crate, so depending on it here adds no
+# cycle.
 mailcal-rules = { workspace = true, features = ["serde"] }
-mailcal-viewmodel = { workspace = true }
 # The link policy a clicked link in a message passes (`is_openable_link`), applied to a meeting's
 # Join and dial-in links when the detail is built, so no client decides it again.
 engine-html = { workspace = true }

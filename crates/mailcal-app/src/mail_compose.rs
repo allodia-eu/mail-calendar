@@ -13,7 +13,7 @@ use engine_api::{
 use mailcal_composer::{
     ComposerDocument, DraftBlobHandle, OutputAttachment, render as render_composer,
 };
-use mailcal_viewmodel::DefaultReply;
+use mailcal_rules::DefaultReply;
 
 use crate::{
     App, CompositionId,

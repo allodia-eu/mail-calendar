@@ -1,6 +1,6 @@
 //! The month grid: which days it covers, which month they belong to, and what lands on each.
 
-use engine_api::TimeZoneId;
+use engine_core::time::TimeZoneId;
 
 use super::{super::grid::Occurrence, MONTH_CELLS, MonthGrid, build};
 
@@ -8,7 +8,7 @@ fn zone() -> TimeZoneId {
     TimeZoneId::iana("Europe/Amsterdam").expect("a real zone")
 }
 
-fn date(raw: &str) -> engine_api::CalendarDate {
+fn date(raw: &str) -> engine_core::time::CalendarDate {
     raw.parse().expect("a valid date")
 }
 

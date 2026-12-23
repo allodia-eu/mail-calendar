@@ -2,8 +2,8 @@
 //!
 //! Split out of `lib.rs` to keep it under the 500-line limit. These derive the UniFFI
 //! scaffolding (so the generated Swift/Kotlin see them), and `convert.rs` maps them from
-//! the pure `mailcal-viewmodel` types. `lib.rs` re-exports them so the FFI object and the
-//! conversions reference them at the crate root.
+//! the pure `mailcal-rules` and `mailcal-viewmodel` types. `lib.rs` re-exports them so the FFI
+//! object and the conversions reference them at the crate root.
 //!
 //! The Settings-surface records live in the `settings` submodule, and the folder-pane ones in
 //! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports

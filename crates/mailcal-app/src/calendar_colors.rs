@@ -12,8 +12,10 @@ use std::collections::HashSet;
 
 use engine_api::Provider;
 use mailcal_account::DefaultCalendar;
-use mailcal_rules::color::{PALETTE, nearest_index, resolve as resolve_color};
-use mailcal_viewmodel::calendar::CalendarRow;
+use mailcal_rules::{
+    calendar::CalendarRow,
+    color::{PALETTE, nearest_index, resolve as resolve_color},
+};
 
 use crate::{App, calendar_cache::CalendarCache};
 
@@ -190,8 +192,7 @@ fn mark_default(mut rows: Vec<CalendarRow>, stored: Option<&DefaultCalendar>) ->
 #[cfg(test)]
 mod default_calendar_tests {
     use mailcal_account::DefaultCalendar;
-    use mailcal_rules::color::resolve;
-    use mailcal_viewmodel::calendar::CalendarRow;
+    use mailcal_rules::{calendar::CalendarRow, color::resolve};
 
     use super::mark_default;
 

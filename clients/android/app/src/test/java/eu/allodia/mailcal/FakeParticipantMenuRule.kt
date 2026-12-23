@@ -15,7 +15,7 @@ internal object FakeParticipantMenu : ParticipantMenu {
 
     override fun newMessage(address: String) = MailtoPrefill(address, "", "", "", "")
 
-    // The core's rule (crates/mailcal-viewmodel/src/reading.rs): ten shown, nothing folded for one.
+    // The core's rule (crates/mailcal-rules/src/reading.rs): ten shown, nothing folded for one.
     override fun fold(count: Int) =
         if (count <= 11) PeopleFold(count.toUInt(), 0u) else PeopleFold(10u, (count - 10).toUInt())
 }

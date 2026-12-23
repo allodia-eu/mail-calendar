@@ -8,13 +8,14 @@
 //! # Wall clock, not elapsed time
 //!
 //! An occurrence's position comes from the **wall clock** it shows in the display zone
-//! ([`engine_api::to_local`]), never from minutes elapsed since local midnight. On the
+//! ([`engine_recurrence::to_local`]), never from minutes elapsed since local midnight. On the
 //! spring-forward day those differ by an hour: 09:00 local is only 480 real minutes after
 //! midnight because 02:00 never happened, yet it belongs on the 09:00 row like any other
 //! day. Working from the wall clock makes a 23- and a 25-hour day render identically,
 //! which is what a user expects: the grid is 24 rows tall on every day of the year.
 
-use engine_api::{CalendarDate, LocalDateTime, TimeZoneId, UtcDateTime, to_local};
+use engine_core::time::{CalendarDate, LocalDateTime, TimeZoneId, UtcDateTime};
+use engine_recurrence::to_local;
 
 use super::{
     days::{day_number, from_civil, iso_week},
@@ -111,7 +112,7 @@ pub struct GridDay {
 // genuinely independent facts about one rectangle (where its edges are cut, and what the user
 // may do to it), so no enum names their combinations without inventing states that do not
 // exist, and this type is mirrored one-for-one by a **flat** UniFFI record, so grouping them
-// here would put a shape in the view-model that the wire does not have.
+// here would put a shape in the core that the wire does not have.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimedSegment {

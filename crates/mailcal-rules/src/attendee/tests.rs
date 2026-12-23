@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
-use engine_api::{
-    CalendarDateTime, CalendarId, Event, EventId, LocalDateTime, Memberships, Participant,
-    ParticipantKind, ParticipantRole, ParticipationStatus, Uid,
+use engine_core::{
+    calendar::{Event, Participant, ParticipantKind, ParticipantRole, ParticipationStatus},
+    ids::{CalendarId, EventId, Uid},
+    membership::Memberships,
+    time::{CalendarDateTime, LocalDateTime},
 };
 
 use super::{EventAttendee, EventAttendeeRole, effective_response, event_attendees};

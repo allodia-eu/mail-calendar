@@ -1,14 +1,18 @@
 //! The calendar view-model: an agenda snapshot of events, soonest first.
 //!
-//! A pure projection over the engine's [`Event`]s, mirroring [`crate::view`] for mail;
+//! A pure projection over the engine's [`Event`]s, as the mail list is over messages;
 //! state lives in the engine, the host renders the snapshot.
 
-use engine_api::{Event, TimeZoneId, UtcDateTime, resolve_instant, resolve_instant_in};
+use engine_core::{
+    calendar::Event,
+    time::{TimeZoneId, UtcDateTime},
+};
+use engine_recurrence::{resolve_instant, resolve_instant_in};
 
 /// An event paired with the id of the account it belongs to: the app drives several
 /// accounts through one engine, so the account travels alongside each event into the
 /// agenda (rows are tagged with it, so an action routes to the owning account). Mirrors
-/// [`crate::view::AccountMessage`] for mail.
+/// `mailcal_viewmodel::AccountMessage` for mail.
 #[derive(Debug, Clone)]
 pub struct AccountEvent {
     /// The owning account's id.
@@ -149,8 +153,8 @@ fn start_instant(event: &Event) -> String {
 
 #[cfg(test)]
 mod tests {
-    use engine_api::Event;
     use engine_core::{
+        calendar::Event,
         ids::{CalendarId, EventId, Uid},
         membership::Memberships,
         time::{CalendarDateTime, LocalDateTime, TimeZoneId},
@@ -191,7 +195,7 @@ mod tests {
         let mut meeting = event("e1", "u1@h", "Standup", 9);
         meeting.event.conferences =
             engine_core::calendar::group_flat(vec![engine_core::calendar::FlatEntry::new(
-                engine_api::ConferenceUri::parse("https://zoom.us/j/1").unwrap(),
+                engine_core::calendar::ConferenceUri::parse("https://zoom.us/j/1").unwrap(),
             )]);
         let snapshot = build(&[meeting, event("e2", "u2@h", "Lunch", 12)], &utc());
         let flags: Vec<bool> = snapshot

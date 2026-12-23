@@ -21,7 +21,7 @@ pub struct TimeZoneSnapshot {
 }
 
 /// The default reply/forward quote style, as the host renders it in settings. Mirrors the
-/// persisted `mailcal_account::QuoteStyle`, kept here so the view-model crate stays free of
+/// persisted `mailcal_account::QuoteStyle`, kept here so the crate stays free of
 /// an account-layer dependency. The host shows it as the default in app settings and seeds a
 /// new reply with it (overridable per message in the composer when the user has turned that
 /// on; see [`QuoteSettings::per_message`]).
@@ -77,7 +77,7 @@ pub struct SendAccountOption {
 }
 
 /// What a swipe across a message row does, as the host renders it in settings. Mirrors the
-/// persisted `mailcal_account::SwipeAction`, kept here so the view-model crate stays free of an
+/// persisted `mailcal_account::SwipeAction`, kept here so the crate stays free of an
 /// account-layer dependency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SwipeActionKind {
@@ -111,7 +111,7 @@ pub struct SwipeSettings {
 }
 
 /// How an account receives new mail, as the host renders it. Mirrors the persisted
-/// `mailcal_account::SyncStrategy`, kept here so the view-model crate stays free of an
+/// `mailcal_account::SyncStrategy`, kept here so the crate stays free of an
 /// account-layer dependency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncStrategyKind {

@@ -20,7 +20,7 @@ use crate::tests_fakes as fakes;
 
 /// The calendar date `offset` days from today.
 fn day_from_today(offset: i64) -> engine_api::CalendarDate {
-    mailcal_viewmodel::calendar::days::date_at(
+    mailcal_rules::calendar::days::date_at(
         i64::try_from(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

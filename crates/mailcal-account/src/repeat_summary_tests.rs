@@ -5,7 +5,7 @@
 //! refusals, which are what keeps a summary from stating a series the user does not have.
 
 use engine_core::time::CalendarDate;
-use mailcal_viewmodel::calendar::days::{date_at, from_civil};
+use mailcal_rules::calendar::days::{date_at, from_civil};
 
 use super::{RepeatRhythm, RepeatStop, summarize_repeat};
 use crate::recurrence_shape::{

@@ -12,7 +12,7 @@
 //!   there. A day and three days are anchored on the focus itself, so moving it there would move
 //!   the days shown, and they carry it as it is.
 
-use engine_api::CalendarDate;
+use engine_core::time::CalendarDate;
 
 use super::days::{date_at, day_number, from_civil, week_start};
 

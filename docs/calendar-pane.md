@@ -37,7 +37,7 @@ tri-state check on the group heading; "show only this calendar".
 
 | Rule | Core | Test |
 |---|---|---|
-| 2, 3, 4, 6 | `mini_month`, `followed_month`, `groups` (`mailcal-viewmodel/src/calendar/pane.rs`) | `pane_tests.rs` |
+| 2, 3, 4, 6 | `mini_month`, `followed_month`, `groups` (`mailcal-rules/src/calendar/pane.rs`) | `pane_tests.rs` |
 | 2 (week numbers) | `iso_week` (`calendar/days.rs`), also behind `GridDay::week` | `days_tests.rs` |
 | 5, 7 | `App::calendar_seat`, `App::set_calendar_group_expanded` (`mailcal-app/src/calendar_pane.rs`); `Preferences::calendar_group_expanded` | `calendar_pane_tests.rs`, `preferences/calendar_pane.rs` |
 | 13 | `App::redraw_listed_calendars`, `ListStored` (`mailcal-app/src/calendar_listed.rs`, a module of `calendar_refresh.rs`), driven from `refresh_account_calendar` (`calendar_refresh.rs`) | `tests_calendar_listed.rs` |

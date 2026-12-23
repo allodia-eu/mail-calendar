@@ -14,7 +14,7 @@ use engine_api::{
     AccountId, CalendarDate, Event, Horizon, InboundScheduling, Message, OccurrenceRow, Provider,
     ProviderKey, TimeZoneId, UtcDateTime, day_bounds_utc, resolve_instant_in, to_local,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     InvitationCard, InvitationKind, ResponseStatus,
     calendar::grid::{self, Occurrence, TimeGrid},
 };
@@ -284,7 +284,7 @@ impl<P: Provider> App<P> {
                 can_move: false,
                 occurrence_start: String::new(),
                 participation: *response,
-                has_conference: mailcal_viewmodel::calendar::meeting::has_conference(master),
+                has_conference: mailcal_rules::calendar::meeting::has_conference(master),
             })
             .collect();
 
@@ -313,7 +313,7 @@ impl<P: Provider> App<P> {
                 can_move: false,
                 occurrence_start: String::new(),
                 participation: mine,
-                has_conference: mailcal_viewmodel::calendar::meeting::has_conference(event),
+                has_conference: mailcal_rules::calendar::meeting::has_conference(event),
             });
         }
         (

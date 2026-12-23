@@ -227,7 +227,7 @@ pub fn mailbox_role_to_folder_role(role: &MailboxRole) -> FolderRole {
 /// Siblings are ordered the way the whole list used to be: the
 /// **special** (role-bearing) mailboxes lead, in a fixed canonical order (Inbox, Drafts,
 /// Sent, …, Trash), ahead of every other folder, which then follow by the provider's sort
-/// hint and then case-insensitive name. Ordering lives here, in the shared view-model, so the
+/// hint and then case-insensitive name. Ordering lives here, once, so the
 /// folder tree reads identically on every platform regardless of the (arbitrary) order the
 /// provider lists folders in.
 ///

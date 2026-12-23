@@ -19,8 +19,8 @@ use std::{
 };
 
 use engine_api::{AccountId, Engine};
-use mailcal_rules::ContactsSnapshot;
-use mailcal_viewmodel::{CalendarSnapshot, MailboxListSnapshot, ViewMode};
+use mailcal_rules::{CalendarSnapshot, ContactsSnapshot};
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 use tokio::sync::watch;
 
 pub mod account_links;

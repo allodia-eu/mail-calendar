@@ -26,7 +26,8 @@ pub mod pane;
 // The agenda is what this module started as; keep its types reachable at the original
 // path so every existing caller (and the FFI) still resolves.
 pub use agenda::{AccountEvent, CalendarSnapshot, EventRow, build};
-use mailcal_rules::color::CalendarColor;
+
+use crate::color::CalendarColor;
 
 /// One calendar a user can see, colour, and toggle: the row a calendar manager lists and
 /// the grid colours its blocks from.

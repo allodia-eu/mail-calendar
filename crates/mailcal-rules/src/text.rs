@@ -1,4 +1,7 @@
-//! Sanitising attacker-controlled text for display.
+//! Text a client draws: attacker-controlled values made safe to show, and the one form an instant
+//! is emitted in.
+
+use engine_core::time::UtcDateTime;
 
 /// Sanitises an attacker-controlled iCalendar text value for display, returning
 /// `(text, was_truncated)`.
@@ -58,6 +61,24 @@ pub fn preview_line(preview: Option<&str>) -> String {
     preview.map_or_else(String::new, |text| {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     })
+}
+
+/// Formats a UTC instant as a whole-second `…Z` string for a host to localise. The
+/// engine's `UtcDateTime::to_string` can carry sub-second precision (`…45.123Z`),
+/// which the native RFC 3339 date parsers reject; they would then fall through to a
+/// raw, un-localised wall-clock. Display granularity is minutes, so the sub-second
+/// component is dropped here and every emitted instant parses reliably.
+#[must_use]
+pub fn format_instant(instant: UtcDateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        instant.year(),
+        instant.month(),
+        instant.day(),
+        instant.hour(),
+        instant.minute(),
+        instant.second(),
+    )
 }
 
 #[cfg(test)]

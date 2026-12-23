@@ -1,6 +1,6 @@
 [package]
 name = "mailcal-viewmodel"
-description = "Pure view-models for Allodia Mail & Calendar over the engine's store: the mailbox list, the calendar, the outbox and the reading snapshot, projected from engine-api types for every native renderer."
+description = "Pure view-models for Allodia Mail & Calendar over the engine's store: the mailbox list, the outbox, queued folder changes and the scheduling assistant, projected from engine-api types for every native renderer."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

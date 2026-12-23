@@ -7,7 +7,7 @@
 //! exercised through a live provider and an open message would be a rule nothing verifies.
 
 use engine_api::{Participant, ParticipantRole, ParticipationStatus, ScheduleMethod};
-use mailcal_viewmodel::{InvitationKind, ResponseStatus};
+use mailcal_rules::{InvitationKind, ResponseStatus};
 
 use crate::{
     invitations::{

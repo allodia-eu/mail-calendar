@@ -12,7 +12,7 @@ use std::{
 };
 
 use engine_api::RawMime;
-use mailcal_viewmodel::ReadingSnapshot;
+use mailcal_rules::ReadingSnapshot;
 
 use crate::{AppObserver, Surface, surfaced::SurfacedMap};
 

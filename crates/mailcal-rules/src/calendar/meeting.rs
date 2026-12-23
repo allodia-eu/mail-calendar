@@ -1,7 +1,9 @@
 //! Which of an event's conferences a person can act on: the one rule behind the detail view's
 //! meetings and the grid's camera glyph, so the two cannot disagree (`docs/conferencing.md`).
 
-use engine_api::{Conference, ConferenceOrigin, EntryKind, Event, NativeState, UriScheme};
+use engine_core::calendar::{
+    Conference, ConferenceOrigin, EntryKind, Event, NativeState, UriScheme,
+};
 
 /// Whether `conference` is shown: it can be joined over `https`, dialled, or is a meeting the
 /// calendar server is still making or could not make. A meeting whose only way in is a plain
@@ -31,7 +33,7 @@ pub fn has_conference(event: &Event) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use engine_api::{ConferenceKey, ConferenceUri, EntryPoint};
+    use engine_core::calendar::{ConferenceKey, ConferenceUri, EntryPoint};
 
     use super::*;
 

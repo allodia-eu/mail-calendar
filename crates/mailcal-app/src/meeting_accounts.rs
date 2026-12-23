@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use engine_api::{AccountId, MeetingService, Provider};
-use mailcal_viewmodel::calendar::ServiceAccount;
+use mailcal_rules::calendar::ServiceAccount;
 
 use crate::{App, Surface, accounts::MeetingAccount};
 

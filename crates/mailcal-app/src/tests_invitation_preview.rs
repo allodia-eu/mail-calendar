@@ -12,7 +12,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{EVENT_KEY, InvitationFake, MESSAGE_KEY, invitation_app};
-use mailcal_viewmodel::ResponseStatus;
+use mailcal_rules::ResponseStatus;
 
 use super::{Intent, MessageRef, ReaderId};
 use crate::tests_fakes as fakes;
@@ -25,7 +25,7 @@ fn invite() -> MessageRef {
 }
 
 /// Boots an app over `provider`, syncs both sides, opens the invitation and returns its card.
-async fn card(provider: InvitationFake) -> mailcal_viewmodel::InvitationCard {
+async fn card(provider: InvitationFake) -> mailcal_rules::InvitationCard {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = invitation_app(provider, &surfaces);
     app.dispatch(Intent::RefreshMail).await;

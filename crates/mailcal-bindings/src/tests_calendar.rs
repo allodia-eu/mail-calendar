@@ -18,7 +18,7 @@ fn today() -> String {
     // The seed's own clock, read at its pinned morning hour, which falls on the same date in UTC.
     let seeded = crate::showcase_data::seeded_now(&crate::device_zone(ZONE.to_owned()));
     let days = seeded.unix_timestamp().div_euclid(86_400);
-    mailcal_viewmodel::calendar::days::date_at(days).to_string()
+    mailcal_rules::calendar::days::date_at(days).to_string()
 }
 
 /// A client asks for a page and gets a drawable grid: day columns, positioned blocks,

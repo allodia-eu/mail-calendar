@@ -12,7 +12,7 @@
 //! question of how tall a cell is on this screen (a client concern, like the hour height) so the
 //! client caps and counts the remainder. The core does not guess at a phone's row height.
 
-use engine_api::{CalendarDate, TimeZoneId};
+use engine_core::time::{CalendarDate, TimeZoneId};
 
 use super::{
     days::{date_at, day_number, from_civil, weekday},

@@ -7,7 +7,7 @@
 
 use engine_api::{CalendarDate, Provider};
 use mailcal_account::CalendarLayout;
-use mailcal_viewmodel::calendar::{
+use mailcal_rules::calendar::{
     focus::{self, Stride},
     pane::{self, CalendarGroup, MiniMonth, NewEventCalendars, PaneView},
 };

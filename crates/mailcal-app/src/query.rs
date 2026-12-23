@@ -26,8 +26,8 @@
 //! sorting all come from the same functions the UI uses, so an agent and a person are never
 //! shown the same mailbox in two different orders.
 
-use engine_api::{AccountId, Provider, SystemKeyword, UtcDateTime};
-use mailcal_rules::{FlatRow, FolderRow, sorted_folder_rows};
+use engine_api::{AccountId, Provider, SystemKeyword};
+use mailcal_rules::{FlatRow, FolderRow, sorted_folder_rows, text::format_instant};
 use mailcal_viewmodel::{AccountRow, SearchHorizon};
 
 use crate::{App, reference::MessageRef};
@@ -170,18 +170,4 @@ impl<P: Provider> App<P> {
             load_error: snapshot.load_error,
         })
     }
-}
-
-/// Formats a UTC instant as a whole-second `…Z` string, matching what the mailbox-list rows
-/// carry so a client's date parser sees one shape from both surfaces.
-pub(crate) fn format_instant(instant: UtcDateTime) -> String {
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        instant.year(),
-        instant.month(),
-        instant.day(),
-        instant.hour(),
-        instant.minute(),
-        instant.second(),
-    )
 }

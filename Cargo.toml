@@ -308,6 +308,8 @@ mapi-autodiscover = { git = "https://github.com/allodia-eu/mapi-client-rs", rev 
 # Re-pin: bump `rev` on every line below to the new engine commit (keep them identical).
 engine-api = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 engine-core = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
+# Zones and recurrence, over the bundled tz database: what places an instant on a day.
+engine-recurrence = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "81925a7b918e8fe4ed47714356ab36d087d5c0c6" }
 # A message's HTML made safe to render: the sanitiser, the strict-CSP reading document, the print
 # page and the one link-scheme policy. The engine has hosts depend on it beside `engine-api`,

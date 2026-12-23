@@ -23,7 +23,7 @@
 //! finds nothing says nothing; otherwise a quiet account would blink a hint on a timer forever.
 //!
 //! Projected from the engine's per-scope reports, which the app aggregates across the folders and
-//! accounts it is syncing. Lives here, in the shared view-model, so every platform renders the
+//! accounts it is syncing. Lives here, once, so every platform renders the
 //! same shape.
 
 /// An immutable snapshot of mail-sync progress for a host to render.

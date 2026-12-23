@@ -93,8 +93,8 @@ flowchart TD
 
     subgraph CORE["Product core crates (crates/)"]
         APP["<b>mailcal-app</b><br/>the command surface:<br/>dispatch(Intent) →<br/>Surface snapshots"]
-        VM["<b>mailcal-viewmodel</b><br/>pure, immutable snapshots<br/>of the engine's store:<br/>mail list · reading<br/>calendar · outbox"]
-        RULES["<b>mailcal-rules</b><br/>the rules, pure functions:<br/>folders · row menu · moves<br/>search · contacts · settings<br/>native and wasm32"]
+        VM["<b>mailcal-viewmodel</b><br/>pure, immutable snapshots<br/>of the engine's store:<br/>mail list · outbox<br/>scheduling"]
+        RULES["<b>mailcal-rules</b><br/>the rules, pure functions:<br/>folders · row menu · moves<br/>search · reading · calendar<br/>contacts · settings<br/>native and wasm32"]
         ACC["<b>mailcal-account</b><br/>account config →<br/>connected providers,<br/>reconnect + token refresh"]
         OAUTH["<b>mailcal-oauth</b><br/>OAuth 2.0 PKCE client<br/>Microsoft first"]
         COMP["<b>mailcal-composer</b><br/>ComposerDocument →<br/>deterministic HTML + text<br/>+ attachment/CID manifest"]
@@ -141,19 +141,21 @@ Reading the map:
 - **`mailcal-app`** owns one `engine_api::Engine` shared across accounts and is the only place
   behaviour "happens". Everything it exposes is a snapshot; everything it accepts is an `Intent`.
 - **`mailcal-rules`** holds the product's rules as pure functions: folder order, what a row, a
-  selection and the command bar offer, what a move takes and where it lands, the reading pane's
-  next stop, search scope and order, contacts and their address books, labels, what a signature may
-  hold, and the settings with their bounds. It is given facts and returns an answer, with no store,
+  selection and the command bar offer, what a move takes and where it lands, the reading pane and
+  its next stop, search scope and order, the calendar's agenda, grids and steps, invitations and
+  who answered them, contacts and their address books, labels, what a signature may hold, and the
+  settings with their bounds. It is given facts and returns an answer, with no store,
   no runtime, no clock and no engine facade beneath it, so a host without any of those calls the
   same function the native app does: it builds for `wasm32-unknown-unknown`, and
-  `cargo xtask check-rules-crate` holds its dependency tree to the engine's I/O-free crates. It
+  `cargo xtask check-rules-crate` holds its dependency tree to the engine's I/O-free crates, but
+  for `engine-store`'s contract types, which `engine-recurrence` names one row of. It
   reads those directly rather than through `engine-api`, which brings the store and the runtime. A
   host stores what a rule validates its own way (`mailcal-account` in files, a web host in its own
   store). A new rule starts here; it goes in a crate above only when it cannot be stated without
   what that crate has.
 - **`mailcal-viewmodel`** is pure projection of what the engine's store returns: the mailbox list
-  over stored rows, the outbox and the folder changes still queued, the calendar, the reading
-  snapshot. It has no runtime and no FFI, consumes the engine through `engine-api`, and asks
+  over stored rows, the outbox and the folder changes still queued, and the scheduling
+  assistant over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through `engine-api`, and asks
   `mailcal-rules` for every decision.
 - **`mailcal-account`** deliberately reaches the concrete `provider-*` crates: the engine's facade
   design has the *host* construct providers and hand them in.

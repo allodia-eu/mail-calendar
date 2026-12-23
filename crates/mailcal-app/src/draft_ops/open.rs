@@ -250,7 +250,7 @@ pub(super) fn quote_headers(original: &engine_api::Message) -> QuoteSource {
         date: original
             .sent_at
             .or(original.received_at)
-            .map_or_else(String::new, crate::query::format_instant),
+            .map_or_else(String::new, mailcal_rules::text::format_instant),
         to: crate::reading::format_addresses(&envelope.to),
         cc: crate::reading::format_addresses(&envelope.cc),
         subject: envelope.subject.clone().unwrap_or_default(),

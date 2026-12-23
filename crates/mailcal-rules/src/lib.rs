@@ -4,9 +4,11 @@
 //! and the command bar offer ([`row_menu_over`], [`row_hover`], [`command_bar_over`]), what a move
 //! takes and where it lands ([`conversation_move_to_role`], [`move_target`]), where the reading
 //! pane goes next ([`stop_after_removing_from`]), what a search covers and its order ([`searched`],
-//! [`search_order`]), how people and their address books are listed ([`contacts`],
-//! [`contacts_pane`]), what a signature may hold ([`signature_name`], [`signature_image`],
-//! [`body_images`]), and the settings and their bounds ([`WeekStart`], [`Appearance`]).
+//! [`search_order`]), where a day, week or month draws its events and which days a step lands on
+//! ([`calendar`]), who answered an invitation ([`effective_response`]), how people and their
+//! address books are listed ([`contacts`], [`contacts_pane`]), what a signature may hold
+//! ([`signature_name`], [`signature_image`], [`body_images`]), and the settings and their bounds
+//! ([`WeekStart`], [`Appearance`]).
 //!
 //! A rule is given facts and returns an answer a client draws. Nothing here does I/O, reads a
 //! clock, waits, or holds state between calls, and the crate depends on no store, no async runtime
@@ -19,8 +21,10 @@
 //!
 //! The `serde` feature derives `Serialize` and `Deserialize` on the types a host sends or stores.
 
+pub mod attendee;
 pub mod automatic_replies;
 pub mod avatar;
+pub mod calendar;
 pub mod color;
 mod command_bar;
 pub mod connectivity;
@@ -30,6 +34,7 @@ mod conversation_move;
 mod display_values;
 mod folder_actions;
 mod folders;
+pub mod invitation;
 mod label_name;
 mod label_picker;
 mod label_rows;
@@ -41,6 +46,7 @@ pub mod mail_rules;
 mod more_on_server;
 mod pictures;
 mod places;
+pub mod reading;
 mod reading_stop;
 mod row_hover;
 mod row_menu;
@@ -58,7 +64,9 @@ pub mod sync_progress;
 pub mod text;
 pub mod writing_style;
 
+pub use attendee::{EventAttendee, EventAttendeeRole, effective_response, event_attendees};
 pub use avatar::Avatar;
+pub use calendar::{CalendarSnapshot, EventRow};
 pub use command_bar::{Command, CommandBar, CommandItem, command_bar_offering, command_bar_over};
 pub use connectivity::ConnectivitySnapshot;
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
@@ -81,6 +89,7 @@ pub use folders::{
     AccountFolderRow, FolderDelete, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
     mailbox_role_to_folder_role, sorted_folder_rows,
 };
+pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
 pub use label_picker::{
     LabelPicker, LabelState, NewLabel, PickerLabel, check_new_label, label_picker,
 };
@@ -93,6 +102,10 @@ pub use list_view::{
 pub use more_on_server::{FolderCounts, HeldCount, MoreOnServer, server_holds_more};
 pub use pictures::{decode_data_image, raster_media_type};
 pub use places::{account_places, move_source, move_target, sent_ids, sent_mailboxes};
+pub use reading::{
+    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingOrigin, ReadingSnapshot,
+    importance_banner, people_fold, reading_date,
+};
 pub use reading_stop::{conversation_opens, stop_after_removing_from};
 pub use row_hover::row_hover;
 pub use row_menu::{

@@ -1,6 +1,6 @@
 //! The pane crosses the FFI intact: the weekday order, the band and the groups.
 
-use mailcal_viewmodel::calendar::pane::{self, PaneView};
+use mailcal_rules::calendar::pane::{self, PaneView};
 
 use super::{CalendarGroup, MiniMonth, ShownSpan};
 use crate::RecurrenceWeekday;
