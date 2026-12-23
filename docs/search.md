@@ -76,7 +76,8 @@ the newest 100.
 A search is a full-text query per account plus a store read per hit: on a real five-account device
 roughly a second. Every client therefore **debounces** the query, 250 ms after typing stops,
 rather than dispatching per keystroke; clearing and leaving search stay immediate, being
-navigation rather than a query. Dispatching per keystroke stacked seven concurrent searches to
+navigation rather than a query. A debounce that runs out for text the field no longer holds asks
+nothing. Dispatching per keystroke stacked seven concurrent searches to
 type "monitor", each slowing the others: the same query measured ~2.0–2.5 s per rebuild stacked,
 ~0.86 s debounced.
 

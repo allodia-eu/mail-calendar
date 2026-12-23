@@ -225,6 +225,9 @@ that same file.
 
 ## Windows
 
+- **A `DispatcherTimer` can tick after `Stop()`.** A tick already queued is delivered, so work that
+  the stop was meant to call off still runs. The tick checks that what it was started for still
+  holds ([`SearchField.Settled`](../clients/windows/Mailcal/Services/SearchField.cs)).
 - **A keyboard accelerator names its key in a tooltip over its owner.** With
   `KeyboardAcceleratorPlacementMode` left at Auto, resting the pointer on the element that owns a
   `KeyboardAccelerator` raises the framework's word for the key ("Delete", "Ctrl+,") wherever no
