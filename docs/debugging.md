@@ -820,9 +820,10 @@ A worktree hits only with:
 - **The same cargo configuration**: a worktree under `.claude/worktrees/` also reads the main
   checkout's `.cargo/config.toml`, so an array there is passed twice and nothing matches;
   [`.cargo/config.toml`](../.cargo/config.toml) keeps every value a string.
-- **Cacheable units**: on Windows kache caches no link (the `mailcal-ffi` cdylib, about a minute of
-  the 102 s, test binaries, executables) and MSVC's `cl.exe` passes through (`ring`'s C compiles every
-  time). macOS and Linux cache executables and build scripts too.
+- **Cacheable units**: Windows caches a DLL (the `mailcal-ffi` cdylib), but an executable or a test
+  binary only with `cache_executables = true` under `[cache]` in kache's configuration, and MSVC's
+  `cl.exe` passes through (`ring`'s C compiles every time). macOS and Linux cache executables and
+  build scripts too.
 
 When a result cannot be squared with the diff, rerun that build with `RUSTC_WRAPPER=` set to
 nothing; `kache explain <crate>` says why a crate missed.
