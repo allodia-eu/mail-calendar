@@ -116,7 +116,8 @@ internal sealed partial class CredentialVault(
         configs.All(config => config.Length == 0 || isReservedConfig(config));
 
     /// <summary>Stores <paramref name="config"/> as account <paramref name="id"/>'s value, or throws with the
-    /// earlier one whole, as far as <see cref="OldCredentialEntries.Write"/> can.</summary>
+    /// earlier one whole, as far as <see cref="OldCredentialEntries.Write"/> can. Where Credential Manager
+    /// refuses to read back what was written, it throws and either one may be the value.</summary>
     internal void Save(string id, string config)
     {
         using var held = storeLock.Enter();
@@ -155,8 +156,9 @@ internal sealed partial class CredentialVault(
         }
     }
 
-    /// <summary>Erases account <paramref name="id"/>, or throws with its value whole. Erasing what is absent
-    /// is a success.</summary>
+    /// <summary>Erases account <paramref name="id"/>, or throws with its value whole. Where Credential
+    /// Manager refuses to read back the delete, it throws and the value may be gone. Erasing what is absent is
+    /// a success.</summary>
     internal void Remove(string id)
     {
         using var held = storeLock.Enter();

@@ -36,6 +36,9 @@ internal sealed class FakeCredentialManager : ICredentialManager
     /// nothing. Credential Manager can, where several processes write at once.</summary>
     internal int? LoseAt { get; init; }
 
+    /// <summary>With <see cref="LoseAt"/>: that write leaves nothing under its target, not what was there.</summary>
+    internal bool LosesWhatWasThere { get; init; }
+
     internal Func<string, bool> CannotDelete { get; set; } = _ => false;
     internal Func<string, bool> CannotRead { get; set; } = _ => false;
     internal bool CannotList { get; set; }
@@ -85,6 +88,10 @@ internal sealed class FakeCredentialManager : ICredentialManager
         var change = _changes++;
         if (change == LoseAt)
         {
+            if (LosesWhatWasThere)
+            {
+                _stored.Remove(target);
+            }
             return;
         }
         if (change == KillAt)
