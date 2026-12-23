@@ -65,17 +65,29 @@ classify() {
   while IFS= read -r path; do
     [[ -n "$path" ]] || continue
     case "$path" in
+      # Prose that a test reads: mailcal-oauth holds the scopes this contract lists to the ones it
+      # asks for.
+      docs/provider-oauth.md) rust=true ;;
       # Prose, agent guidance, submodule pointers: nothing is compiled from these.
       *.md | .gitignore | .gitmodules | docs/* | .agents/* | .claude/*) ;;
       # Renovate's own config decides when dependency PRs are opened; nothing builds from it. The
       # PRs it opens are classified by the manifests they touch, like any other change.
       renovate.json) ;;
       # The headless compositor the Linux job's widget tests run on: the job starts it through
-      # these (and the `lib.sh` helpers they source), so a change to them is a change to that job,
-      # not to a script run by hand.
-      scripts/dev/with-headless-session.sh | scripts/dev/linux_session.sh | scripts/dev/lib.sh)
+      # these, so a change to them is a change to that job, not to a script run by hand.
+      scripts/dev/with-headless-session.sh | scripts/dev/linux_session.sh) linux=true ;;
+      # What those two source, and so do the Apple job with its build scripts, and the Rust jobs'
+      # live and native-fault suites. lib.sh sources brand.sh in turn.
+      scripts/dev/lib.sh | scripts/dev/brand.sh)
+        rust=true
+        apple=true
         linux=true
         ;;
+      # Run by the Apple build and by its UI suite: the check that the committed editor bundle is
+      # current, and the switch for the simulator's on-screen keyboard.
+      scripts/dev/composer-bundle.sh | scripts/dev/sim-keyboard.swift) apple=true ;;
+      # Runs the live suites in the Rust job, and a live test calls it to deliver a message.
+      scripts/dev/harness.sh) rust=true ;;
       # The other dev harness scripts are run by hand; nothing here is a *platform build* input, so
       # no area is turned on. Their own unit tests are not skipped by that: the `dev-scripts` job is
       # ungated and runs on every push, precisely because this arm would otherwise mean a change
@@ -87,6 +99,18 @@ classify() {
       # that trigger a build. Only the art: `branding/*.env` carries the application id, which every
       # client builds against, and falls through to the catch-all that turns on everything.
       branding/*.png) ;;
+      # Files under one area that another area's tests read, before the directories they are in. The
+      # editor's fixtures are read by its own suite, which always runs, and by mailcal-composer and
+      # mailcal-app; they are not in the bundle.
+      clients/composer/tests/fixtures/*) rust=true ;;
+      clients/android/app/src/main/res/xml/data_extraction_rules.xml)
+        rust=true
+        android=true
+        ;;
+      docker/stalwart/seed/mail/04-attachment.eml)
+        rust=true
+        linux=true
+        ;;
       # The Android job runs the client's JVM unit suite (Robolectric + Compose), no emulator.
       clients/android/*) android=true ;;
       clients/apple/*) apple=true ;;
@@ -100,13 +124,9 @@ classify() {
         android=true
         linux=true
         ;;
-      # Every native client generates its localised strings from the shared inlang catalog.
-      messages/* | project.inlang/*)
-        apple=true
-        windows=true
-        android=true
-        linux=true
-        ;;
+      # Every native client generates its localised strings from the shared inlang catalog, and
+      # tests in mailcal-bindings and mailcal-l10n read it.
+      messages/* | project.inlang/*) enable_all ;;
       # The seeded Stalwart server the gated JMAP live test runs against.
       docker/*) rust=true ;;
       # The nightly rustfmt pin. Its only readers are the `lint` job's fmt step and
@@ -135,7 +155,10 @@ classify() {
 # Resolve the change set from the event payload rather than from git, so the checkout can stay
 # shallow. Prints one path per line; a non-zero exit means "cannot tell", and the caller fails open.
 changed_files() {
-  local before
+  local before green
+  # A tag builds everything, a tag that was moved included: its `before` names a commit, and an
+  # earlier green run of the same tag would otherwise leave out the release builds.
+  [[ "${GITHUB_REF:-}" == refs/tags/* ]] && return 1
   case "${GITHUB_EVENT_NAME:-}" in
     pull_request | pull_request_target)
       gh api --paginate \
@@ -146,7 +169,17 @@ changed_files() {
       before=$(jq -r '.before' "$GITHUB_EVENT_PATH")
       # An all-zero `before` means the branch was just created; there is no diff base.
       [[ "$before" =~ ^0+$ ]] && return 1
-      gh api "repos/$GITHUB_REPOSITORY/compare/$before...$GITHUB_SHA" --jq '.files[]?.filename'
+      # Everything since the last push that ended green, not since the last push. A run waiting
+      # behind another is replaced when a newer push arrives, and a failed one has proved nothing,
+      # so either's changes are still untested and are this run's to test.
+      green=$(gh api \
+        "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+        --jq '.workflow_runs[0].head_sha // empty') || return 1
+      [[ -n "$green" ]] || return 1
+      # Only a comparison that runs forward lists what this push adds. After a force push, or when
+      # an old run is started again, it lists something else or nothing.
+      gh api "repos/$GITHUB_REPOSITORY/compare/$green...$GITHUB_SHA" \
+        --jq 'if .status == "ahead" then .files[]?.filename else error("not ahead") end'
       ;;
     *) return 1 ;;
   esac

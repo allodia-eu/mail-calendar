@@ -57,7 +57,18 @@ therefore made while the change is in the author's head, not reconstructed weeks
 
 Committing and tagging are left to you: a `vX.Y.Z` tag is the input the store packaging builds
 take, so you tag when you mean to release. Those builds are not in this repository; what they need
-from it is this tag and the tree under it.
+from it is this tag, the tree under it, and a verdict on it:
+
+```sh
+scripts/dev/release_verdict.py v0.3.0     # exits 0 when the tag may be packaged
+```
+
+**No release is packaged from a tag this refuses.** The tag starts a CI run of its own, which adds
+the release builds and the iOS simulator suite
+([`ios-simulator.yml`](../.github/workflows/ios-simulator.yml)) to what every push runs. On `main`
+that suite reports outside `CI OK`, so a commit whose `CI OK` is green can still be broken on an
+iPhone; at a tag it is one of `CI OK`'s jobs, and the script also refuses a run in which any job was skipped. A
+red job that passes when re-run clears the tag.
 
 **Dev builds carry no suffix.** A build off `main` reports the last released marketing version, and
 what distinguishes it is its **build number**, which is derived fresh and uncommitted on every
@@ -145,7 +156,7 @@ the guard instead asserts each still *reads* `/VERSION` and that no literal has 
   App Store Connect record and uploading a build (see [`store-listing.md`](store-listing.md)).
 - **No git tag is auto-created.** `release.py` prints the `git tag vX.Y.Z` command and
   `bump-version.sh` edits files, but neither commits or tags, on purpose (a tag triggers a release
-  build). Tagging discipline is manual.
+  build). Tagging discipline is manual, and so is running `release_verdict.py` before packaging.
 - **Nothing proves a user-facing change wrote a fragment.** `version-sync` now proves `/VERSION`
   names a release that has a note in `docs/changelog/released/`, and that no note claims a version
   above it, but a PR that ships a visible fix and writes no fragment is invisible to every machine
