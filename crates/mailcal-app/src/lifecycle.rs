@@ -19,9 +19,9 @@ use tokio::sync::watch;
 
 use crate::{
     Account, App, AppObserver, CalendarWriteStatus, MailboxConnector, PAGE, Surface, Telemetry,
-    TimeZoneInit, background_sync::NotifyMarksState, calendar_cache,
-    calendar_prefs::CalendarPrefsState, display_settings::DisplaySettingsState,
-    draft_ops::DraftState, folder_pane, load_view_mode, mcp_settings::McpSettingsState,
+    TimeZoneInit, calendar_cache, calendar_prefs::CalendarPrefsState,
+    display_settings::DisplaySettingsState, draft_ops::DraftState, folder_pane, load_view_mode,
+    mcp_settings::McpSettingsState, notify_marks::NotifyMarksState,
     preferences_file::PreferencesFile, quote_settings::QuoteSettingsState, scope::Scope,
     send_settings::SendSettingsState, sender_names, signatures::SignatureState, surfaced::Surfaced,
     swipe_settings::SwipeSettingsState, sync_progress::SyncProgressState,

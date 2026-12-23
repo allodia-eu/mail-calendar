@@ -9,18 +9,20 @@
 //! [`App::refresh_mail`] for the sync itself and the snapshot's own message cache for
 //! detection, so it needs no extra store I/O and no engine change.
 //!
-//! Dedupe is a **persisted per-account high-water-mark** (the newest inbound-Inbox instant
-//! already reported), kept in the shared `preferences.toml`. The first run per account seeds
-//! the mark and reports nothing, so enabling the feature never notifies the existing inbox.
+//! Dedupe is a **persisted per-account high-water-mark** (`NotifyMark`: the newest
+//! inbound-Inbox instant already seen, and the messages seen with it), kept in the shared
+//! `preferences.toml`. The first run per account seeds the mark and reports nothing, so enabling
+//! the feature never notifies the existing inbox.
 //! This same entry point is what a future push handler will call (`docs/background-sync.md`).
 
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
 use engine_api::{MailListRow, UtcDateTime};
-use time::OffsetDateTime;
 
 use crate::{
-    App, Event, Feature, Surface, preferences_file::PreferencesFile, snapshot::is_outgoing,
+    App, Event, Feature, Surface,
+    notify_marks::{NotifyMark, now_utc},
+    snapshot::is_outgoing,
     sync::RefreshProgress,
 };
 
@@ -119,8 +121,8 @@ impl<P: engine_api::Provider> App<P> {
         }
     }
 
-    /// Scans each account's freshly-synced Inbox for messages newer than its persisted
-    /// high-water-mark, advances the mark, and returns the previews. The first run per account
+    /// Scans each account's freshly-synced Inbox for messages its persisted high-water-mark does
+    /// not cover, advances the mark, and returns the previews. The first run per account
     /// (no mark) seeds the mark to the newest existing message (or "now" over an empty inbox)
     /// and reports nothing, so enabling notifications never floods the existing inbox.
     ///
@@ -153,35 +155,31 @@ impl<P: engine_api::Provider> App<P> {
                 .await
                 .unwrap_or_default();
             let mark = self.mark_for(id.as_str());
-            let scan = newly_arrived(&rows, &inbox, Some(owner), mark, session_floor);
-            if mark.is_none() {
-                // First run: seed and report nothing.
-                self.set_mark(id.as_str(), scan.high_water.unwrap_or_else(now_utc));
+            let scan = newly_arrived(&rows, &inbox, Some(owner), mark.as_ref(), session_floor);
+            // The advance is not conditional on having reported anything: mail withheld by
+            // `session_floor` is mail the user can already see in the list, so it counts as seen
+            // and must not be announced by a later pass either. A first run seeds the mark here,
+            // and its scan reports nothing.
+            let next = match (mark.clone(), scan.high_water) {
+                (Some(mark), Some(newest)) => mark.advanced(newest),
+                (Some(mark), None) => mark,
+                (None, Some(newest)) => newest,
+                (None, None) => NotifyMark::new(now_utc(), []),
+            };
+            if mark.as_ref() != Some(&next) {
+                self.set_mark(id.as_str(), next);
                 marks_changed = true;
-            } else {
-                // Established mark: report only strictly-newer mail, advancing the mark to the
-                // newest inbound message this pass saw (so nothing is ever reported twice).
-                //
-                // The advance is not conditional on having reported anything: mail withheld by
-                // `session_floor` is mail the user can already see in the list, so it counts as
-                // seen and must not be announced by a later pass either.
-                if let Some(high) = scan.high_water
-                    && Some(high) > mark
-                {
-                    self.set_mark(id.as_str(), high);
-                    marks_changed = true;
-                }
-                if scan.previews.is_empty() || !announce {
-                    continue;
-                }
-                let new_count = u32::try_from(scan.previews.len()).unwrap_or(u32::MAX);
-                out.push(AccountNewMail {
-                    account_id: id.as_str().to_owned(),
-                    account_label: owner.to_owned(),
-                    new_count,
-                    messages: scan.previews.into_iter().take(MAX_PREVIEWS).collect(),
-                });
             }
+            if scan.previews.is_empty() || !announce {
+                continue;
+            }
+            let new_count = u32::try_from(scan.previews.len()).unwrap_or(u32::MAX);
+            out.push(AccountNewMail {
+                account_id: id.as_str().to_owned(),
+                account_label: owner.to_owned(),
+                new_count,
+                messages: scan.previews.into_iter().take(MAX_PREVIEWS).collect(),
+            });
         }
         if marks_changed {
             self.persist_marks();
@@ -224,7 +222,7 @@ impl<P: engine_api::Provider> App<P> {
     }
 
     /// The account's stored high-water-mark, if any.
-    fn mark_for(&self, id: &str) -> Option<UtcDateTime> {
+    fn mark_for(&self, id: &str) -> Option<NotifyMark> {
         self.notify_marks
             .lock()
             .expect("notify-marks mutex poisoned")
@@ -233,7 +231,7 @@ impl<P: engine_api::Provider> App<P> {
 
     /// Advances the account's high-water-mark **in memory**. Call
     /// [`persist_marks`](Self::persist_marks) once after a pass to write the batch.
-    fn set_mark(&self, id: &str, mark: UtcDateTime) {
+    fn set_mark(&self, id: &str, mark: NotifyMark) {
         self.notify_marks
             .lock()
             .expect("notify-marks mutex poisoned")
@@ -250,16 +248,17 @@ impl<P: engine_api::Provider> App<P> {
 }
 
 /// The outcome of scanning one account's windowed messages: the new inbound-Inbox previews
-/// (newest first; empty when `mark` is `None`) and the newest inbound-Inbox instant overall
-/// (`high_water`, `None` when the inbox has no dated mail): the value to seed/advance the mark to.
+/// (newest first; empty when `mark` is `None`) and the newest inbound-Inbox instant overall with
+/// its messages (`high_water`, `None` when the inbox has no dated mail): what to seed or advance
+/// the mark to.
 struct NewMailScan {
     previews: Vec<NewMailPreview>,
-    high_water: Option<UtcDateTime>,
+    high_water: Option<NotifyMark>,
 }
 
 /// Finds the `candidates` that are inbound (the `owner` did not send them), belong to the
-/// account's `inbox`, and were received strictly after `mark`. Newest first. Undated messages
-/// are skipped; they can't be ordered against the mark. With `mark` `None` (a first run) no
+/// account's `inbox`, and that `mark` does not cover. Newest first. Undated messages are
+/// skipped; they can't be ordered against the mark. With `mark` `None` (a first run) no
 /// previews are returned, only `high_water`, so the caller seeds the mark without notifying
 /// the existing inbox.
 ///
@@ -269,7 +268,7 @@ fn newly_arrived(
     candidates: &[MailListRow],
     inbox: &str,
     owner: Option<&str>,
-    mark: Option<UtcDateTime>,
+    mark: Option<&NotifyMark>,
     session_floor: Option<UtcDateTime>,
 ) -> NewMailScan {
     let mut inbound: Vec<&MailListRow> = candidates
@@ -288,7 +287,12 @@ fn newly_arrived(
     inbound.sort_by_key(|row| std::cmp::Reverse(row.mail.date_utc));
     // With the sort above, the first element carries the newest instant (undated sinks last, so a
     // `None` here means every message was undated): no second pass needed.
-    let high_water = inbound.first().and_then(|row| row.mail.date_utc);
+    let high_water = inbound.first().and_then(|row| row.mail.date_utc).map(|at| {
+        let newest = inbound
+            .iter()
+            .take_while(|row| row.mail.date_utc == Some(at));
+        NotifyMark::new(at, newest.copied())
+    });
     let previews = match mark {
         None => Vec::new(),
         // Past the mark, which a pass already saw, and not before the session. The floor is
@@ -299,7 +303,8 @@ fn newly_arrived(
             .iter()
             .filter(|row| {
                 row.mail.date_utc.is_some_and(|received| {
-                    received > mark && session_floor.is_none_or(|floor| received >= floor)
+                    !mark.covers(row, received)
+                        && session_floor.is_none_or(|floor| received >= floor)
                 })
             })
             .map(|row| preview_of(row))
@@ -323,87 +328,6 @@ fn preview_of(row: &MailListRow) -> NewMailPreview {
             .date_utc
             .map_or_default(|received| received.to_string()),
         message_key: row.mail.key.as_str().to_owned(),
-    }
-}
-
-/// The current wall-clock instant as a [`UtcDateTime`] (whole seconds), matching the engine's
-/// own `SystemClock`. Seeds a first background pass over an **empty** inbox, so the next arrival
-/// notifies rather than being swallowed as the seed, and stamps the session start a desktop
-/// scan floors its reports at.
-fn now_utc() -> UtcDateTime {
-    let now = OffsetDateTime::now_utc();
-    UtcDateTime::new(
-        now.year(),
-        u8::from(now.month()),
-        now.day(),
-        now.hour(),
-        now.minute(),
-        now.second(),
-    )
-    .expect("a civil UTC time from the system clock is always representable")
-}
-
-/// The persisted per-account new-mail high-water-marks, and whether a pass announces what it
-/// finds. Stored in the shared `preferences.toml` (read-modify-write, preserving sibling settings)
-/// exactly like [`SyncSettingsState`](crate::sync_settings); RFC3339 on disk, parsed to
-/// [`UtcDateTime`] here.
-pub(crate) struct NotifyMarksState {
-    marks: BTreeMap<String, UtcDateTime>,
-    announce: bool,
-    prefs: PreferencesFile,
-    /// When this state was built, which is when the core was: the floor a desktop cached scan
-    /// reports above. It lives beside the marks because it is the same bookkeeping, one instant
-    /// per session rather than one per account.
-    session_start: UtcDateTime,
-}
-
-impl NotifyMarksState {
-    /// Loads the stored marks from the preferences file (dropping any that fail to parse; a
-    /// corrupt entry simply re-seeds that account on the next pass).
-    pub(crate) fn new(prefs: PreferencesFile) -> Self {
-        let stored = prefs.load();
-        let announce = stored.new_mail_notifications;
-        let marks = stored
-            .notify_marks
-            .into_iter()
-            .filter_map(|(id, raw)| raw.parse::<UtcDateTime>().ok().map(|mark| (id, mark)))
-            .collect();
-        Self {
-            marks,
-            announce,
-            prefs,
-            session_start: now_utc(),
-        }
-    }
-
-    /// Sets whether a pass announces new mail, and writes it behind.
-    fn set_announce(&mut self, on: bool) {
-        self.announce = on;
-        self.prefs
-            .edit(move |prefs| prefs.new_mail_notifications = on);
-    }
-
-    /// The account's mark, if one is stored.
-    fn get(&self, id: &str) -> Option<UtcDateTime> {
-        self.marks.get(id).copied()
-    }
-
-    /// Advances one account's mark in memory. [`persist`](Self::persist) writes the batch.
-    fn set(&mut self, id: &str, mark: UtcDateTime) {
-        self.marks.insert(id.to_owned(), mark);
-    }
-
-    /// Hands every in-memory mark to the preferences file, which writes it behind. A failed
-    /// write keeps the marks for this session. Call once per pass, not per account, so a
-    /// multi-account pass rewrites the file once.
-    fn persist(&self) {
-        let marks: BTreeMap<String, String> = self
-            .marks
-            .iter()
-            .map(|(id, mark)| (id.clone(), mark.to_string()))
-            .collect();
-        self.prefs
-            .edit(move |prefs| prefs.notify_marks.clone_from(&marks));
     }
 }
 

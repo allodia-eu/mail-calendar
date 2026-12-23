@@ -49,6 +49,7 @@ mod default_mail_app;
 mod dispatch;
 mod display_settings;
 mod draft_ops;
+mod fingerprint;
 mod folder_pane;
 mod folder_pane_snapshot;
 mod form_factor;
@@ -91,6 +92,7 @@ mod mcp_settings;
 mod message_attachment;
 pub mod message_file;
 mod message_size;
+mod notify_marks;
 mod preferences_file;
 mod prefetch;
 mod protocol;
@@ -136,7 +138,6 @@ mod window;
 mod zones;
 
 pub use accounts::{Account, SharedStoreLookup, SharedStoreOffer, Unanswered, UsesReplaced};
-use background_sync::NotifyMarksState;
 pub use background_sync::{AccountNewMail, BackgroundNewMail, NewMailPreview};
 pub use calendar_cache::{CalendarPage, MonthPage};
 use calendar_prefs::CalendarPrefsState;
@@ -156,6 +157,7 @@ pub use invitations_rsvp::InvitationResponse;
 pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
 pub use mailcal_account::EventDetail;
 use mcp_settings::McpSettingsState;
+use notify_marks::NotifyMarksState;
 pub use prefetch::default_prefetch_size_limit;
 pub use protocol::{
     AppObserver, BulkAction, CalendarWriteStatus, ComposerBlob, CompositionId, ContactWriteStatus,
@@ -297,7 +299,7 @@ pub struct App<P> {
     mcp_settings: Mutex<McpSettingsState>,
     /// The persisted per-account new-mail high-water-marks driving background-sync
     /// notifications ([`background_sync`](crate::background_sync)): the newest inbound-Inbox
-    /// instant already reported per account, so a background pass notifies only newer mail.
+    /// instant already seen per account, so a background pass notifies only what came after.
     notify_marks: Mutex<NotifyMarksState>,
     /// Consented product analytics ([`telemetry`](crate::telemetry)): the persisted consent
     /// decision, the install id that consent licenses, the host's device facts, and the sink

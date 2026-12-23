@@ -154,11 +154,15 @@ pub struct Preferences {
     #[serde(default)]
     pub accounts: BTreeMap<String, AccountSyncSettings>,
     /// Per-account new-mail notification high-water-marks (RFC3339 `…Z`), keyed by account
-    /// id: the newest inbound-Inbox instant a background sync has already reported (or
-    /// seeded on first run), so a later pass raises a notification only for strictly-newer
-    /// mail. The product core writes these; a [`BTreeMap`] keeps the serialized order stable.
+    /// id: the newest inbound-Inbox instant a background sync has already seen, so a later pass
+    /// raises a notification only for what came after. The product core writes these; a
+    /// [`BTreeMap`] keeps the serialized order stable.
     #[serde(default)]
     pub notify_marks: BTreeMap<String, String>,
+    /// The messages seen at each [`Preferences::notify_marks`] instant, as fingerprints: another
+    /// may arrive in that second. No entry means all of that second's mail counts as seen.
+    #[serde(default)]
+    pub notify_seen: BTreeMap<String, Vec<String>>,
     /// The automatic reply whose standing notice each account's person dismissed, as a
     /// fingerprint of the reply keyed by account id, never its words
     /// (`docs/automatic-replies.md`). A reply that changes has another fingerprint.
@@ -357,6 +361,7 @@ impl Default for Preferences {
             default_meetings: BTreeMap::new(),
             accounts: BTreeMap::new(),
             notify_marks: BTreeMap::new(),
+            notify_seen: BTreeMap::new(),
             dismissed_automatic_replies: BTreeMap::new(),
             new_mail_notifications: true,
             analytics_consent: None,
