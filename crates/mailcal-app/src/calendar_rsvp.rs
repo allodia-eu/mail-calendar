@@ -12,12 +12,12 @@
 //! **Privacy.** A meeting's title, organiser and attendees are content; nothing here logs them.
 
 use engine_api::{AccountId, Event, EventRsvp, ParticipantRole, Provider, resolve_instant_in};
-use mailcal_rules::ResponseStatus;
+use mailcal_rules::{ResponseStatus, invitation::matched_attendee};
 
 use crate::{
     App, CalendarWriteStatus,
     helpers::generated_idempotency,
-    invitations::{Delivery, matched_attendee, may_edit_roster, my_response},
+    invitations::{Delivery, may_edit_roster, my_response},
     invitations_imip::{ReplyLetter, ReplySource, attendee_name},
     invitations_rsvp::InvitationResponse,
     reference::EventRef,

@@ -7,8 +7,7 @@
 //! source asked and the only one that must name a single attendee (`docs/invitations.md` §4).
 
 use engine_api::{Event, InboundScheduling, ParticipantRole, addresses_match};
-
-use crate::invitations::matched_attendee;
+use mailcal_rules::invitation::matched_attendee;
 
 /// The attendee `scheduling` invited on this account, verbatim as the invitation wrote it.
 ///

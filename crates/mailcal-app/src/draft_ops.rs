@@ -39,7 +39,7 @@ mod state;
 
 pub use open::{ComposeOrigin, ComposePrefill};
 use state::Composition;
-pub(crate) use state::{DraftState, Threading, UnansweredCopy};
+pub(crate) use state::{DraftState, UnansweredCopy};
 
 /// How long a composer sits untouched before its draft is saved.
 ///

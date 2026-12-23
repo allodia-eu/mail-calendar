@@ -24,6 +24,7 @@ mod state;
 
 pub(crate) use event::EventKind;
 pub use event::{DurationBucket, Event, Feature, Protocol};
+use mailcal_rules::compose::ComposeKind;
 use payload::AccountMix;
 pub use payload::{
     Batch, Context, DeviceClass, DeviceInfo, PROPERTY_KEYS, Platform, SCHEMA, WireEvent,
@@ -343,11 +344,9 @@ impl<P: Provider> App<P> {
                 blobs, composition, ..
             } => {
                 let feature = match self.composition_kind(composition.as_ref()) {
-                    crate::ComposeKind::New => Feature::ComposerNew,
-                    crate::ComposeKind::Reply | crate::ComposeKind::ReplyAll => {
-                        Feature::ComposerReply
-                    }
-                    crate::ComposeKind::Forward => Feature::ComposerForward,
+                    ComposeKind::New => Feature::ComposerNew,
+                    ComposeKind::Reply | ComposeKind::ReplyAll => Feature::ComposerReply,
+                    ComposeKind::Forward => Feature::ComposerForward,
                 };
                 (feature, Some(blobs))
             }

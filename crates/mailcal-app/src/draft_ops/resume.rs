@@ -11,9 +11,12 @@
 //! to replace would leave the user two drafts and no way to tell which one they are editing.
 
 use engine_api::{InlinePart, Message, MessageBody, MessageIdHeader, Provider};
-use mailcal_rules::join_emails;
+use mailcal_rules::{
+    compose::{kind_of, threading_of},
+    join_emails,
+};
 
-use super::reopen::{Opening, kind_of, threading_of};
+use super::reopen::Opening;
 use crate::{App, QuoteSource, reference::MessageRef};
 
 impl<P: Provider> App<P> {

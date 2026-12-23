@@ -110,7 +110,8 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
 - **A rule is decided once, in the core.** The check that refuses a change and the screen that
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
-  Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host hand in;
+  Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host
+  hand in;
   `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no runtime and
   no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`); and
   `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,

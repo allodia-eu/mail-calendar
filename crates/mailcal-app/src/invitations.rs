@@ -1,18 +1,19 @@
 //! Turning an inbound iTIP message into an [`InvitationCard`]: the **pure** half.
 //!
 //! Everything here is a function of its arguments: no engine, no store, no I/O. That is
-//! deliberate. The RSVP gate is the contract this feature is judged on
-//! (`docs/invitations.md`), and a contract enforced inside an async method that needs a live
-//! provider to exercise is a contract with no test that can fail. The impure half; reading the
-//! account's calendar to count conflicts, and building the preview grid; lives in
-//! [`crate::invitations_build`].
+//! deliberate. These rules, and the RSVP gate they follow (`mailcal_rules::invitation::classify`),
+//! are the contract this feature is judged on (`docs/invitations.md`), and a contract enforced
+//! inside an async method that needs a live provider to exercise is a contract with no test that
+//! can fail. The impure half; reading the account's calendar to count conflicts, and building the
+//! preview grid; lives in [`crate::invitations_build`].
 //!
 //! **Privacy.** Nothing here logs. A meeting's title, its organiser and its attendee addresses
 //! are exactly the content `docs/logging.md` forbids in the diagnostic log.
 
-use engine_api::{Event, ParticipationStatus, ScheduleMethod, UtcDateTime, addresses_match};
+use engine_api::{Event, ParticipationStatus, UtcDateTime, addresses_match};
 use mailcal_rules::{
-    AttendeeTally, InvitationKind, ResponseStatus, effective_response, plain_text,
+    AttendeeTally, InvitationKind, ResponseStatus, effective_response,
+    invitation::matched_attendee, plain_text,
 };
 
 /// The longest `SUMMARY` / `LOCATION` we pass to a client.
@@ -28,37 +29,6 @@ const TEXT_LIMIT: usize = 200;
 /// description; passing it through would push the message body off screen. The client says the
 /// text was cut (`description_truncated`) rather than implying it ends here.
 const DESCRIPTION_LIMIT: usize = 500;
-
-/// Whether an inbound scheduling message gets a card, and which affordances it carries.
-///
-/// This is the **two-condition RSVP gate** of `docs/invitations.md`, as a table. Both
-/// conditions are load-bearing and neither is sufficient:
-///
-/// - **A scheduling `METHOD`.** `PUBLISH` means "informational copy, no reply expected" (RFC 5546
-///   §1.4): a published `.ics` newsletter, a room booking someone shared. It gets no card at all,
-///   and keeps its attachment chip, because there is no organiser waiting on an answer. This is why
-///   attendee-matching alone cannot be the rule: a `PUBLISH` that happens to list your address must
-///   still not offer RSVP.
-/// - **An `ATTENDEE` that is one of the account's own addresses**, alias included (§4). A `REQUEST`
-///   for somebody else's meeting (a forwarded invitation) shows the details and offers no response,
-///   because answering it would send a reply the organiser never asked this account for.
-///
-/// `REPLY` (an attendee answering *us*), `COUNTER`/`DECLINECOUNTER` (proposed new times, not in
-/// v1), `ADD` and `REFRESH` produce no card: each needs its own UI to mean anything, and a card
-/// that showed a meeting without saying what just happened to it would mislead.
-// The arms are written out one per gate row even where two share a body: this function *is* the
-// contract, and collapsing `(Request, false)` with `(Cancel, false)` would hide which of the two
-// conditions each row turns on. Readability of the rule beats brevity here.
-#[allow(clippy::match_same_arms)]
-pub(crate) fn classify(method: &ScheduleMethod, i_am_an_attendee: bool) -> Option<InvitationKind> {
-    match (method, i_am_an_attendee) {
-        (ScheduleMethod::Request, true) => Some(InvitationKind::Rsvp),
-        (ScheduleMethod::Request, false) => Some(InvitationKind::Informational),
-        (ScheduleMethod::Cancel, true) => Some(InvitationKind::Cancelled),
-        (ScheduleMethod::Cancel, false) => Some(InvitationKind::Informational),
-        _ => None,
-    }
-}
 
 /// Downgrades an answerable invitation to [`InvitationKind::Superseded`] when the calendar
 /// already holds a **newer revision of the same meeting**.
@@ -122,27 +92,6 @@ pub(crate) fn proposed_hold(
     stored.is_none()
         && matches!(kind, InvitationKind::Rsvp | InvitationKind::Informational)
         && mine != ResponseStatus::Declined
-}
-
-/// Finds the `ATTENDEE` on `event` that is this account; matching against the whole address
-/// **set**, not one identity, and returns that address verbatim.
-///
-/// Returning the *matched* address, rather than a bool, is what makes an alias RSVP work: the
-/// CalDAV write primitive patches the `PARTSTAT` of a named `ATTENDEE` line, so it has to be
-/// handed the address the invitation actually used (`info@…`), not the account's primary
-/// (`alice@…`). Passing the primary finds no attendee line and the RSVP fails (D4).
-///
-/// Comparison is the engine's `addresses_match`; case-insensitive and `mailto:`-insensitive.
-/// Never `==`: iCalendar cases domains freely and writes the scheme inconsistently, and a
-/// missed match here silently means "you are not invited to this".
-pub(crate) fn matched_attendee(event: &Event, my_addresses: &[String]) -> Option<String> {
-    event.participants.iter().find_map(|participant| {
-        let attendee = participant.email.as_deref()?;
-        my_addresses
-            .iter()
-            .any(|mine| addresses_match(attendee, mine))
-            .then(|| attendee.to_owned())
-    })
 }
 
 /// How an answer would actually reach the organiser on this account.

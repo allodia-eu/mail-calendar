@@ -20,6 +20,11 @@
 //! `use_markup(false)` on any row showing them: a localised ampersand or a subject containing
 //! `<b>` is otherwise parsed as Pango markup (`AGENTS.md`, and `docs/rendering-security.md`).
 
+use engine_core::{
+    calendar::Event,
+    scheduling::{ScheduleMethod, addresses_match},
+};
+
 use crate::calendar::grid::TimeGrid;
 
 /// What a reading view may offer for an invitation: the outcome of the two-condition RSVP gate.
@@ -183,3 +188,61 @@ pub struct InvitationCard {
     /// tick that emails them anyway is worse than no tick.
     pub can_choose_notify: bool,
 }
+
+/// Whether an inbound scheduling message gets a card, and which affordances it carries.
+///
+/// This is the **two-condition RSVP gate** of `docs/invitations.md`, as a table. Both
+/// conditions are load-bearing and neither is sufficient:
+///
+/// - **A scheduling `METHOD`.** `PUBLISH` means "informational copy, no reply expected" (RFC 5546
+///   §1.4): a published `.ics` newsletter, a room booking someone shared. It gets no card at all,
+///   and keeps its attachment chip, because there is no organiser waiting on an answer. This is why
+///   attendee-matching alone cannot be the rule: a `PUBLISH` that happens to list your address must
+///   still not offer RSVP.
+/// - **An `ATTENDEE` that is one of the account's own addresses**, alias included (§4). A `REQUEST`
+///   for somebody else's meeting (a forwarded invitation) shows the details and offers no response,
+///   because answering it would send a reply the organiser never asked this account for.
+///
+/// `REPLY` (an attendee answering *us*), `COUNTER`/`DECLINECOUNTER` (proposed new times, not in
+/// v1), `ADD` and `REFRESH` produce no card: each needs its own UI to mean anything, and a card
+/// that showed a meeting without saying what just happened to it would mislead.
+// The arms are written out one per gate row even where two share a body: this function *is* the
+// contract, and collapsing `(Request, false)` with `(Cancel, false)` would hide which of the two
+// conditions each row turns on. Readability of the rule beats brevity here.
+#[allow(clippy::match_same_arms)]
+#[must_use]
+pub fn classify(method: &ScheduleMethod, i_am_an_attendee: bool) -> Option<InvitationKind> {
+    match (method, i_am_an_attendee) {
+        (ScheduleMethod::Request, true) => Some(InvitationKind::Rsvp),
+        (ScheduleMethod::Request, false) => Some(InvitationKind::Informational),
+        (ScheduleMethod::Cancel, true) => Some(InvitationKind::Cancelled),
+        (ScheduleMethod::Cancel, false) => Some(InvitationKind::Informational),
+        _ => None,
+    }
+}
+
+/// Finds the `ATTENDEE` on `event` that is this account; matching against the whole address
+/// **set**, not one identity, and returns that address verbatim.
+///
+/// Returning the *matched* address, rather than a bool, is what makes an alias RSVP work: the
+/// CalDAV write primitive patches the `PARTSTAT` of a named `ATTENDEE` line, so it has to be
+/// handed the address the invitation actually used (`info@…`), not the account's primary
+/// (`alice@…`). Passing the primary finds no attendee line and the RSVP fails (D4).
+///
+/// Comparison is the engine's `addresses_match`; case-insensitive and `mailto:`-insensitive.
+/// Never `==`: iCalendar cases domains freely and writes the scheme inconsistently, and a
+/// missed match here silently means "you are not invited to this".
+#[must_use]
+pub fn matched_attendee(event: &Event, my_addresses: &[String]) -> Option<String> {
+    event.participants.iter().find_map(|participant| {
+        let attendee = participant.email.as_deref()?;
+        my_addresses
+            .iter()
+            .any(|mine| addresses_match(attendee, mine))
+            .then(|| attendee.to_owned())
+    })
+}
+
+#[cfg(test)]
+#[path = "invitation_tests.rs"]
+mod tests;

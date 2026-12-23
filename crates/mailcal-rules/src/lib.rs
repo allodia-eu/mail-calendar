@@ -27,6 +27,7 @@ pub mod avatar;
 pub mod calendar;
 pub mod color;
 mod command_bar;
+pub mod compose;
 pub mod connectivity;
 pub mod contacts;
 pub mod contacts_pane;

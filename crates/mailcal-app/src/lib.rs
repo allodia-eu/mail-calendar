@@ -143,7 +143,7 @@ use background_sync::NotifyMarksState;
 pub use background_sync::{AccountNewMail, BackgroundNewMail, NewMailPreview};
 pub use calendar_cache::{CalendarPage, MonthPage};
 use calendar_prefs::CalendarPrefsState;
-pub use compose_request::{ComposeKind, ComposeOpening, QuoteSource};
+pub use compose_request::{ComposeOpening, QuoteSource};
 pub use composer_image::{
     MAX_INLINE_IMAGE_BYTES, image_data_url, image_data_url_from_bytes, is_raster_picture,
 };

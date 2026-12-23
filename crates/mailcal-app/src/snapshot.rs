@@ -15,9 +15,7 @@ use std::{
     time::Instant,
 };
 
-use engine_api::{
-    AccountId, CanonicalEmail, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword,
-};
+use engine_api::{AccountId, CanonicalEmail, MailListRow, MailboxRole, Provider};
 use mailcal_rules::search_scope_menu;
 use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, view};
 
@@ -437,10 +435,7 @@ pub(crate) fn is_outgoing(row: &MailListRow, owner: Option<&str>) -> bool {
 /// Whether the account owner sent `row`: their own mail, and not a draft, which carries their
 /// address but has not gone anywhere. Drives the conversation's "Sent" badge.
 pub(crate) fn is_sent(row: &MailListRow, owner: Option<&str>) -> bool {
-    is_outgoing(row, owner)
-        && !row
-            .keywords
-            .contains(&Keyword::system(SystemKeyword::Draft))
+    is_outgoing(row, owner) && !mailcal_rules::is_draft(&row.keywords)
 }
 
 #[cfg(test)]

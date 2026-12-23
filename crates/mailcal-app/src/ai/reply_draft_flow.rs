@@ -6,12 +6,13 @@ use engine_api::{AccountId, Draft, Provider};
 use mailcal_account::drafted_reply_keyword;
 use mailcal_ai::{TaskKind, tasks_done};
 use mailcal_composer::ReplyDraftReport;
+use mailcal_rules::compose::ComposeKind;
 
 use super::{
     AiFailure, AiQueued, AiWork, AiWorkKey,
     reply_draft::{HeldDraft, Phase, asks_again},
 };
-use crate::{App, ComposeKind, CompositionId, Surface};
+use crate::{App, CompositionId, Surface};
 
 /// What a press of Draft asks for.
 #[derive(Clone, PartialEq, Eq)]
