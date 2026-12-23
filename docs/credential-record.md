@@ -455,7 +455,7 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | macOS | `NSApplication.willTerminateNotification` | the main thread: nothing started there would run to its end |
   | iOS, iPadOS | the scene enters the background | off the main thread, in a `beginBackgroundTask` that ends with the answer |
   | Android | the activity's `onStop` | off the main thread; nobody waits for it |
-  | Linux | the component's `shutdown` | the main thread, as on macOS |
+  | Linux | the component's `shutdown`, which follows the main window's close, SIGTERM, SIGINT and SIGHUP | the main thread, as on macOS |
   | Windows | the main window's `Closed` | the UI thread, as on macOS |
 
   It returns at once, and does not ask the store, while nothing is unsaved. Otherwise it waits for two seconds at

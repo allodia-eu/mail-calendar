@@ -18,7 +18,7 @@ use super::{
     preferences, runtime_timers, search::SearchState, selection::Selection, send_toast, settings,
     setup_onboarding, sync_line, time_zone, welcome,
 };
-use crate::{appearance, boot, boot::BootedApp, crash, l10n, logger};
+use crate::{appearance, boot, boot::BootedApp, closing, crash, l10n, logger};
 
 impl SimpleComponent for AppWindow {
     type Init = ();
@@ -103,13 +103,12 @@ impl SimpleComponent for AppWindow {
         widgets.render(self);
     }
 
-    /// The app is quitting: a change to the settings still being written is written first
-    /// (`docs/waiting.md`, rule 7).
+    /// The app is quitting: what is not stored yet is stored first (`docs/waiting.md`, rule 7).
     fn shutdown(&mut self, _widgets: &mut Self::Widgets, _output: relm4::Sender<()>) {
         if let Self::Open(model) = self
             && let Some(app) = &model.app
         {
-            app.finish_saving_settings();
+            closing::store_what_is_unsaved(app);
         }
     }
 }
