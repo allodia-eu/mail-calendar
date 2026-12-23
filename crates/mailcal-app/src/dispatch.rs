@@ -161,15 +161,11 @@ impl<P: Provider> App<P> {
             Intent::Drafts(drafts) => self.dispatch_drafts(drafts).await,
             Intent::Folders(folders) => self.dispatch_folders(folders).await,
             Intent::DismissComposeRequest => self.dismiss_compose_request(),
-            // The mail-mutation handlers report whether the edit applied, for the agent adapter
-            // (`mail_ops::result`). An intent stays fire-and-forget: the interactive surface
-            // learns the outcome from the optimistic hide being undone and the re-sync, not from
-            // a return value, so the result is deliberately discarded here.
             Intent::MarkRead { message, read } => {
-                let _ = self.mark_read(message, read).await;
+                self.mark_read(message, read).await;
             }
             Intent::SetFlagged { message, flagged } => {
-                let _ = self.set_flagged(message, flagged).await;
+                self.set_flagged(message, flagged).await;
             }
             Intent::SetLabels { rows, add, remove } => {
                 self.set_labels(
@@ -182,23 +178,23 @@ impl<P: Provider> App<P> {
             Intent::SearchLabel { account, label } => self.search_label(account, label).await,
             Intent::NewLabelOn { rows, name } => self.new_label_on(rows, name).await,
             Intent::Delete { message } => {
-                let _ = self.delete(message).await;
+                self.delete(message).await;
             }
             Intent::PermanentlyDelete { message } => {
-                let _ = self.permanently_delete(message).await;
+                self.permanently_delete(message).await;
             }
             Intent::Archive { message } => {
-                let _ = self.archive(message).await;
+                self.archive(message).await;
             }
             Intent::ArchiveThread { thread } => self.archive_thread(thread).await,
             Intent::ActOnSelection { rows, action } => {
                 self.act_on_selection(rows, action).await;
             }
             Intent::MarkAsSpam { message } => {
-                let _ = self.mark_as_spam(message).await;
+                self.mark_as_spam(message).await;
             }
             Intent::MarkAsNotSpam { message } => {
-                let _ = self.mark_as_not_spam(message).await;
+                self.mark_as_not_spam(message).await;
             }
             Intent::Events(EventIntent::Create {
                 title,
@@ -226,7 +222,7 @@ impl<P: Provider> App<P> {
                 // drives `CalendarWriteStatus` to `Failed` for the host to surface; logging
                 // it as well is the least this can do until the write becomes durable.
                 if let Err(err) = self.update_event(&event, &edit).await {
-                    log::error!("update_event: the edit was not saved: {err}");
+                    log::error!("update_event failed: {err}");
                 }
             }
             Intent::Events(EventIntent::Respond {
@@ -241,7 +237,7 @@ impl<P: Provider> App<P> {
                 if let Err(err) =
                     Box::pin(self.respond_to_event(&event, response, reply_subject)).await
                 {
-                    log::warn!("respond_to_event: the answer was not sent: {err}");
+                    log::warn!("respond_to_event failed: {err}");
                 }
             }
             Intent::Events(EventIntent::Move { event, drag }) => {
@@ -251,7 +247,7 @@ impl<P: Provider> App<P> {
                 // when the refusal came *before* the write (an event that is not
                 // ours to move), which no client that honours `can_move` can reach.
                 if let Err(err) = self.move_event(&event, &drag).await {
-                    log::error!("move_event: the drag was not saved: {err}");
+                    log::error!("move_event failed: {err}");
                 }
             }
             Intent::RespondToInvitation {
@@ -274,7 +270,7 @@ impl<P: Provider> App<P> {
                 ))
                 .await
                 {
-                    log::error!("respond_to_invitation: the answer was not sent: {err}");
+                    log::error!("respond_to_invitation failed: {err}");
                 }
             }
             Intent::AnswerReplyPrompt {

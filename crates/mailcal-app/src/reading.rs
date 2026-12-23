@@ -140,7 +140,7 @@ impl<P: Provider> App<P> {
                 .await
                 .is_some_and(|m| m.has_system_keyword(SystemKeyword::Seen));
             if !is_read {
-                let _ = self.mark_read(message, true).await;
+                self.mark_read(message, true).await;
             }
         }
     }

@@ -49,6 +49,29 @@ This is the opposite of [`sending.md`](sending.md)'s rule, and the two must not 
 send that reached the server is final and is never repeated. A save is repeated every time the
 user pauses.
 
+**A save whose answer was lost is held, not repeated and not failed.** It may be on the server or
+not, and on most transports saving again by itself would store a second copy. `DraftStatus` is
+`Unconfirmed` and the composer says the draft may not have been saved; the row in the Outbox offers
+**Save Again** and **Discard** ([`sending.md`](sending.md)). Nobody has to answer it: a save of
+other words takes its place, as does the composition's send, and a draft nobody goes on writing
+keeps its row, since that may be the only copy of the words. A save of the **same** words, from the
+idle timer, Save as draft or a composer that closes, changes nothing: the row stays and the status
+stays `Unconfirmed`, because only the person can ask for those words to be stored a second time.
+
+If the lost save did store a copy, the next sync lists it as a draft of its own: its key was in the
+answer that never came, so no save can name it as the one to replace. Once the Outbox has taken the
+message, or the draft is discarded in its composer, the core syncs and removes the drafts that carry
+the composition's `Message-ID`, which every save of it has and the sent message does not. IMAP, JMAP
+and Graph keep that header on a stored draft. The copy stays in Drafts, for the person to delete,
+when the account is a Gmail one, which writes a `Message-ID` of its own; when that sync did not
+list it, as without a network; and when the composer was closed or the app restarted between the
+lost save and the send.
+
+**A save that waits is worded as waiting**, whether the server is out of reach or an older save of
+the same draft is still on its way. The newer one goes out after it, and was queued before the older
+one had a key, so both copies are in Drafts until a send or a discard removes them as above. A send
+takes the waiting saves of its own draft out of the queue.
+
 **A send the Outbox holds takes the stored draft away.** Once Send is pressed the Outbox is
 the message's one place ([`sending.md`](sending.md)), whether it has gone out, is waiting,
 awaits confirmation or was refused, and a copy left in Drafts is a second one: the user would
@@ -100,7 +123,7 @@ value is not an edit, including one the toolkit raises after the composer has st
 **An unchanged draft costs no write.** The core compares what it is given, with the keywords it
 asks for, against what it last put on the server and returns without calling the provider when
 they match. Pressing "Save as draft" twice, or an idle timer firing on a composer nobody touched,
-reaches no server. A composition with a save still queued never matches: the drain is on its way
+reaches no server. A composition with a save still waiting never matches: the drain is on its way
 to change what the server holds, so nothing there is settled enough to compare against.
 
 **Two saves of one composition never overlap.** A composer has two triggers, the idle timer and

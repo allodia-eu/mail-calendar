@@ -18,7 +18,8 @@ use crate::reference::QueuedRef;
 pub enum OutboxIntent {
     /// Show the Outbox: the sends that have not gone, across every account.
     Show,
-    /// Withdraw a queued send so it is never delivered, or dismiss one that was not sent.
+    /// Withdraw a queued send so it is never delivered, dismiss one that was not sent, or give up
+    /// a draft's save that was never confirmed.
     ///
     /// Refused by the store while the send is actually in flight, because stopping
     /// something already on its way is not a promise this app can keep, and while it awaits
@@ -52,5 +53,7 @@ pub enum OutboxIntent {
     ///
     /// Refused by the store on a send that is not awaiting confirmation, so this is the one
     /// way a message that may have been delivered is ever attempted again.
+    ///
+    /// On a draft whose save was never confirmed it saves the draft again.
     ConfirmNotSent(QueuedRef),
 }

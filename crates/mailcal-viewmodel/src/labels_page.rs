@@ -135,6 +135,9 @@ pub enum LabelsResult {
     NameTaken,
     /// The label is gone or was changed elsewhere meanwhile.
     ChangedElsewhere,
+    /// The account may have made it, and did not say so. It is not repeated: the list, read
+    /// again, says which.
+    MayHaveSaved,
     /// The account's answer, other than the above.
     Failed(LabelsFailure),
     /// The account was removed, or is no longer used for mail, before the change was made.

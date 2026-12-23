@@ -77,7 +77,8 @@ extension CommandItem {
     var menuItem: RowMenuItem? {
         guard case .act(let action) = command else { return nil }
         return RowMenuItem(
-            action: action, enabled: enabled, target: target, confirm: confirm, submenu: submenu)
+            action: action, enabled: enabled, target: target, confirm: confirm, submenu: submenu,
+            staysElsewhere: staysElsewhere)
     }
 
     /// The label on the bar: the menu's words, except Move, which on a bar opens the picker
@@ -100,9 +101,18 @@ extension CommandItem {
 }
 
 /// What a question before deleting for good says about `rows`: one message, one conversation,
-/// or how many of either (`docs/command-bar.md`, rule 6).
+/// or how many of either, and that a message in another folder too stays there. One such message
+/// is not deleted at all, so nothing says it is (`docs/command-bar.md`, rule 6).
 enum PurgeWording {
-    static func message(for rows: [SelectedRow]) -> String {
+    static func message(for rows: [SelectedRow], staysElsewhere: Bool) -> String {
+        if staysElsewhere, rows.count == 1, case .message = rows[0] {
+            return L10n.delete_permanently_message_elsewhere()
+        }
+        let goes = whatGoes(rows)
+        return staysElsewhere ? "\(goes) \(L10n.delete_permanently_also_elsewhere())" : goes
+    }
+
+    private static func whatGoes(_ rows: [SelectedRow]) -> String {
         let threads = rows.filter { if case .thread = $0 { return true } else { return false } }
         switch (rows.count, threads.count) {
         case (1, 1): return L10n.delete_permanently_conversation()

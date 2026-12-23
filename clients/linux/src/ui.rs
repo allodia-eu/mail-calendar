@@ -219,7 +219,7 @@ use host_tasks::HostTasks;
 pub(crate) use input::AppInput;
 pub(crate) use launch::AppWindow;
 pub(crate) use launcher_badge::clear as clear_launcher_badge;
-use mail_actions::DeleteTarget;
+use mail_actions::PendingDelete;
 use mailbox::ThreadKey;
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 use model::OpenedMessage;
@@ -306,7 +306,7 @@ pub(crate) struct AppModel {
     /// Counts the signals an open composer's Draft a reply reads again on
     /// (`Surface::ReplyDraft` and `Surface::WritingStyle`).
     reply_draft_read: u64,
-    pending_mail_delete: Option<DeleteTarget>,
+    pending_mail_delete: Option<PendingDelete>,
     composer: Option<ComposeContext>,
     composer_generation: u64,
     /// The drafts being written in windows of their own, and the counter each is named by. Host

@@ -69,6 +69,7 @@ internal sealed class LabelsWords(LabelsCatalog say)
             _ => say.OutcomeDeleted,
         },
         LabelsResult.Queued => say.OutcomeQueued,
+        LabelsResult.MayHaveSaved => say.OutcomeMayHaveSaved,
         LabelsResult.Refused refused => Problem(refused.Problem),
         LabelsResult.NameTaken => say.NameTaken,
         LabelsResult.ChangedElsewhere => say.OutcomeChangedElsewhere,

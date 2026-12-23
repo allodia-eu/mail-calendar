@@ -55,6 +55,11 @@ pub(crate) struct PassClock {
 }
 
 impl PassClock {
+    /// When the pass started, on the monotonic clock.
+    pub(crate) fn began(&self) -> Instant {
+        self.awake
+    }
+
     /// Whether the device slept during the pass, judged against `wakes` now.
     fn slept(&self, wakes: u64) -> bool {
         wakes != self.wakes

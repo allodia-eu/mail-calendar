@@ -2,7 +2,7 @@
 //! without the `engine` feature.
 
 use engine_core::{
-    ids::{MailboxId, ProviderKey},
+    ids::{AccountId, MailboxId, ProviderKey},
     mail::{Mailbox, MailboxRole},
 };
 
@@ -10,6 +10,7 @@ use super::{
     ConversationMessage, ConversationMove, MoveRole, NoMove, conversation_move_to_role,
     conversation_moves, stays_put,
 };
+use crate::{AccountPlaces, account_places};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
@@ -54,12 +55,17 @@ fn account() -> Vec<Mailbox> {
     ]
 }
 
+/// Where the moves of the account with `mailboxes` land.
+fn places(mailboxes: &[Mailbox]) -> AccountPlaces {
+    account_places(&AccountId::try_from("a").unwrap(), mailboxes, Some(false))
+}
+
 /// The archive of `messages` on `mailboxes`, as `(target, keys)`.
 fn archive(
     messages: &[ConversationMessage],
     mailboxes: &[Mailbox],
 ) -> Result<(String, Vec<String>), NoMove> {
-    conversation_move_to_role(messages, mailboxes, MoveRole::Archive).map(
+    conversation_move_to_role(messages, &places(mailboxes), MoveRole::Archive).map(
         |ConversationMove { target, messages }| {
             (
                 target.key().as_str().to_owned(),
@@ -201,9 +207,25 @@ fn delete_follows_the_same_rules_to_trash() {
         filed("r2", &["bin"]),
         filed("s1", &["sent"]),
     ];
-    let moved = conversation_move_to_role(&conversation, &account(), MoveRole::Trash).unwrap();
+    let moved =
+        conversation_move_to_role(&conversation, &places(&account()), MoveRole::Trash).unwrap();
     assert_eq!(moved.target.key().as_str(), "bin");
     assert_eq!(moved.messages, [ProviderKey::new("r1").unwrap()]);
+}
+
+#[test]
+fn delete_takes_a_message_in_trash_that_another_folder_still_holds() {
+    let conversation = [filed("r1", &["bin", "in"]), filed("r2", &["bin"])];
+    let places = places(&account());
+    let moved = conversation_move_to_role(&conversation, &places, MoveRole::Trash).unwrap();
+    assert_eq!(moved.messages, [ProviderKey::new("r1").unwrap()]);
+    // An archive leaves the message where it is filed beside Archive, so there it has nowhere to
+    // go.
+    let archived = [filed("r1", &["arc", "in"])];
+    assert_eq!(
+        conversation_move_to_role(&archived, &places, MoveRole::Archive),
+        Err(NoMove::NothingQualifies)
+    );
 }
 
 #[test]
@@ -214,7 +236,7 @@ fn a_purge_leaves_only_sent_copies_and_drafts() {
         draft("d1", &["bin"]),
     ];
     assert_eq!(
-        conversation_moves(&conversation, &[MailboxId::try_from("sent").unwrap()], None),
+        conversation_moves(&conversation, &places(&account()), None),
         [ProviderKey::new("r1").unwrap()],
     );
 }

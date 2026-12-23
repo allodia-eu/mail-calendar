@@ -153,7 +153,8 @@ private fun QueuedSendRow(
                     text = "${row.stateText} · ${row.accountText}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    // A state can be a sentence, and the account follows it.
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

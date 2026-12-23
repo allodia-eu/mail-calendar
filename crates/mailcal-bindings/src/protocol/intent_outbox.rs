@@ -18,7 +18,8 @@ use uniffi::Enum;
 pub enum OutboxIntent {
     /// Show the Outbox: every account's unsent messages, in one list.
     Show,
-    /// Withdraw a queued send so it is never delivered, or dismiss one that was not sent.
+    /// Withdraw a queued send so it is never delivered, dismiss one that was not sent, or give up
+    /// a held draft (`QueuedState::DraftUnconfirmed`).
     ///
     /// Refused while the send is actually in flight, or awaiting confirmation; the app says so
     /// and the row stays.
@@ -66,6 +67,8 @@ pub enum OutboxIntent {
     /// The user's own answer, after checking; it may deliver the message a second time if
     /// they were wrong, which is why no client offers it on any other state and the app
     /// refuses it on one.
+    ///
+    /// On a held draft (`QueuedState::DraftUnconfirmed`) it saves the draft again.
     ConfirmNotSent {
         /// The account whose outbox holds it.
         account: String,

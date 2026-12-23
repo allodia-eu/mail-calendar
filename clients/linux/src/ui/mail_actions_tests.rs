@@ -8,7 +8,10 @@ use mailcal_bindings::{
     SelectedRow,
 };
 
-use super::{ActionKind, DeleteTarget, MailActionRequest, MessageTarget, PermanentDeleteDialog};
+use super::{
+    ActionKind, DeleteTarget, MailActionRequest, MessageTarget, PendingDelete,
+    PermanentDeleteDialog, purge_sentence,
+};
 use crate::{
     l10n,
     ui::{
@@ -114,6 +117,7 @@ fn item(action: RowAction, enabled: bool, target: Option<MenuMessage>) -> RowMen
         confirm: action == RowAction::PermanentlyDelete,
         target,
         submenu: None,
+        stays_elsewhere: false,
     }
 }
 
@@ -291,12 +295,62 @@ fn children(root: &gtk::Box) -> Vec<gtk::Widget> {
     found
 }
 
+fn asked(target: DeleteTarget) -> PendingDelete {
+    PendingDelete {
+        target,
+        stays_elsewhere: false,
+    }
+}
+
+/// The question names what goes and counts it, and says when a message stays in another folder.
+#[test]
+fn the_question_names_what_goes_and_what_stays_in_another_folder() {
+    let message = || SelectedRow::Message {
+        account: "account-a".to_owned(),
+        key: "m".to_owned(),
+    };
+    let thread = || SelectedRow::Thread {
+        account: "account-a".to_owned(),
+        thread_id: "t".to_owned(),
+    };
+    for (target, expected) in [
+        (
+            DeleteTarget::Message(target()),
+            l10n::delete_permanently_message().to_owned(),
+        ),
+        (
+            DeleteTarget::Rows(vec![thread()]),
+            l10n::delete_permanently_conversation().to_owned(),
+        ),
+        (
+            DeleteTarget::Rows(vec![message(), message()]),
+            l10n::delete_permanently_message_many(2),
+        ),
+        (
+            DeleteTarget::Rows(vec![thread(), message()]),
+            l10n::delete_permanently_conversations(2),
+        ),
+    ] {
+        assert_eq!(purge_sentence(&target, false), expected);
+        let both = if expected == l10n::delete_permanently_message() {
+            l10n::delete_permanently_message_elsewhere().to_owned()
+        } else {
+            format!("{expected} {}", l10n::delete_permanently_also_elsewhere())
+        };
+        assert_eq!(purge_sentence(&target, true), both);
+    }
+}
+
 pub(crate) fn permanent_delete_is_confirmed_before_it_dispatches() {
     let parent = gtk::Window::new();
     parent.present();
     let (sender, receiver) = relm4::channel::<AppInput>();
     let mut confirmation = PermanentDeleteDialog::default();
-    confirmation.render(Some(&DeleteTarget::Message(target())), &parent, &sender);
+    confirmation.render(
+        Some(&asked(DeleteTarget::Message(target()))),
+        &parent,
+        &sender,
+    );
     let window = confirmation.window.as_ref().expect("confirmation window");
     assert!(
         labels(window.upcast_ref::<gtk::Widget>())
@@ -324,7 +378,11 @@ pub(crate) fn permanent_delete_is_confirmed_before_it_dispatches() {
     }];
     let (sender, receiver) = relm4::channel::<AppInput>();
     let mut confirmation = PermanentDeleteDialog::default();
-    confirmation.render(Some(&DeleteTarget::Rows(rows.clone())), &parent, &sender);
+    confirmation.render(
+        Some(&asked(DeleteTarget::Rows(rows.clone()))),
+        &parent,
+        &sender,
+    );
     let window = confirmation.window.as_ref().expect("confirmation window");
     button(
         window.upcast_ref::<gtk::Widget>(),
@@ -346,7 +404,7 @@ pub(crate) fn permanent_delete_is_confirmed_before_it_dispatches() {
         source: ReadingSource::Window("window-a".to_owned()),
         message: target(),
     };
-    confirmation.render(Some(&opened), &parent, &sender);
+    confirmation.render(Some(&asked(opened)), &parent, &sender);
     let window = confirmation.window.as_ref().expect("confirmation window");
     assert!(
         labels(window.upcast_ref::<gtk::Widget>())

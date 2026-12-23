@@ -308,7 +308,7 @@ async fn the_agent_path_reports_what_the_account_cannot_hold() {
         rig.app
             .act_set_labels(&msg("m1"), &[category("Work")], &[])
             .await,
-        Ok(())
+        Ok(crate::ActionOutcome::Done)
     );
     assert_eq!(
         rig.app
@@ -437,7 +437,7 @@ async fn a_label_from_the_agent_path_shows_while_the_server_is_still_answering()
         "drawn before the server answers"
     );
     gate.release_one();
-    assert_eq!(labelling.await.unwrap(), Ok(()));
+    assert_eq!(labelling.await.unwrap(), Ok(crate::ActionOutcome::Done));
 }
 
 #[tokio::test]

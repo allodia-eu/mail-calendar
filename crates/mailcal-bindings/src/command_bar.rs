@@ -44,6 +44,10 @@ pub struct CommandItem {
     /// What it opens beside it, as the row menu item's `submenu` does.
     #[uniffi(default = None)]
     pub submenu: Option<RowSubmenu>,
+    /// On Delete permanently: something it takes is also in a folder other than Trash. It leaves
+    /// Trash and stays there, so the question says that instead of promising it is gone.
+    #[uniffi(default = false)]
+    pub stays_elsewhere: bool,
 }
 
 /// One group of the bar: the items between two dividers.
@@ -90,6 +94,7 @@ impl From<AppCommandItem> for CommandItem {
             target: item.target.map(MenuMessage::from),
             confirm,
             submenu: item.submenu.map(RowSubmenu::from),
+            stays_elsewhere: item.stays_elsewhere,
         }
     }
 }

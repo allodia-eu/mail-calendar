@@ -9,14 +9,14 @@ use std::sync::{
 use engine_api::EmailAddress;
 use engine_core::{
     error::FailureClass,
-    ids::{AccountId, MailboxId, MessageId, MessageIdHeader},
+    ids::{AccountId, MailboxId, MessageId, MessageIdHeader, ProviderKey},
     mail::{Message, MessageMetadata},
     membership::Memberships,
     sync::SyncWindow,
 };
 use engine_provider::{
-    Credential, CredentialSource, CredentialSubject, Draft, FixedCredential, HandOver, MailboxEdit,
-    MailboxWrites, Provider, Unrecorded,
+    Credential, CredentialSource, CredentialSubject, Draft, FixedCredential, HandOver, MailEdit,
+    MailboxEdit, MailboxWrites, Provider, Unrecorded,
 };
 use engine_tls::{TlsClientConfig, TlsPolicy};
 use futures::StreamExt;
@@ -231,9 +231,9 @@ async fn a_batch_without_a_token_answers_each_message_with_the_credential_failur
     assert!(received.lock().unwrap().is_empty(), "nothing was sent");
 }
 
-/// A send, a saved draft and a new label may each have been applied before the connection died,
-/// so each is sent once and never again by the wrapper; the dead client is still replaced for
-/// the next request.
+/// A write may have been applied before the connection died, so each is sent once and is the
+/// outbox's to settle, never the wrapper's to repeat; the dead client is still replaced for the
+/// next request.
 #[tokio::test]
 async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
     let draft = Draft::new(
@@ -246,7 +246,8 @@ async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
         "Body ".repeat(100_000),
     );
     let label = MailboxEdit::create("Receipts".to_owned(), None);
-    for write in ["send", "draft", "label"] {
+    let read = MailEdit::mark_seen(ProviderKey::new("m1").unwrap(), true);
+    for write in ["send", "draft", "label", "edit"] {
         let (tokens, _) = tokens(vec![http_fake::minted(1)]);
         let (base, received) =
             http_fake::serve(vec![Reply::HangUp, Reply::Json(LABELS.to_owned())]);
@@ -261,16 +262,15 @@ async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
                 .put_draft(&account(), &draft, None, &MessageMetadata::default())
                 .await
                 .map(|_| ()),
-            _ => provider.edit_mailbox(&account(), &label).await.map(|_| ()),
+            "label" => provider.edit_mailbox(&account(), &label).await.map(|_| ()),
+            _ => provider.edit_mail(&account(), &read).await.map(|_| ()),
         }
         .unwrap_err();
 
         assert_eq!(received.lock().unwrap().len(), 1, "{write}");
-        eprintln!(
-            "{write}: {:?} {}",
-            failed.class(),
-            failed.requires_confirmation()
-        );
+        // A new label starts by reading the labels, so nothing had been asked for yet.
+        let left = write != "label";
+        assert_eq!(failed.requires_confirmation(), left, "{write}: {failed}");
         assert_eq!(provider.client.generation(), 1, "{write}: a new client");
     }
 }

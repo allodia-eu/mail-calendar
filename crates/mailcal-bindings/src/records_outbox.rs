@@ -26,6 +26,10 @@ pub enum QueuedState {
     /// The server refused it, and nothing will try again on its own. It stays until the user
     /// sends it again (`SendNow`), edits it or discards it (`Cancel`).
     NotSent,
+    /// Not a send: a **draft** that may or may not have been saved on the server, whose words
+    /// only this row holds for certain. A host offers exactly two answers: save it again
+    /// (`OutboxIntent::ConfirmNotSent`) and give it up (`OutboxIntent::Cancel`).
+    DraftUnconfirmed,
 }
 
 /// The state of the most recent outgoing send (pulled after a `Surface::Sending` signal).
@@ -97,6 +101,7 @@ impl From<AppQueuedState> for QueuedState {
             AppQueuedState::Sending => Self::Sending,
             AppQueuedState::Unconfirmed => Self::Unconfirmed,
             AppQueuedState::NotSent => Self::NotSent,
+            AppQueuedState::DraftUnconfirmed => Self::DraftUnconfirmed,
         }
     }
 }

@@ -15,6 +15,7 @@ use engine_api::{AccountId, MeetingService};
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::Account;
+use crate::calendar_ops::unanswered_meetings::UnansweredMeetings;
 
 /// One account as the copy keeps it.
 #[derive(Debug, Clone)]
@@ -53,6 +54,8 @@ pub(crate) struct AccountList<P> {
     /// The accounts used for video meetings alone, in the order they were connected. Held apart,
     /// behind a lock nothing holds across an `.await`.
     meeting_only: Mutex<Vec<MeetingAccount>>,
+    /// The meetings asked of any of them, or of an account here, that were not made.
+    pub(crate) unanswered_meetings: UnansweredMeetings,
 }
 
 impl<P> AccountList<P> {
@@ -62,6 +65,7 @@ impl<P> AccountList<P> {
             live: RwLock::new(accounts),
             listed,
             meeting_only: Mutex::default(),
+            unanswered_meetings: UnansweredMeetings::default(),
         }
     }
 

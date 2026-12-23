@@ -76,7 +76,7 @@ impl AppModel {
             RowPick::Answer(kind, message) => self.answer(kind, message, sender),
             RowPick::Message(request) => self.perform_mail_action(request),
             RowPick::DeleteMessage(target) => {
-                self.pending_mail_delete = Some(DeleteTarget::Message(target));
+                self.ask_before_deleting(DeleteTarget::Message(target));
             }
             // The rows the menu was opened on, the selection or its own row alone, as they were
             // when it opened (`docs/list-selection.md`, rule 12).

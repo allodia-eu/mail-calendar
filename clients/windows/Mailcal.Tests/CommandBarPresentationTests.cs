@@ -14,13 +14,13 @@ public class CommandBarPresentationTests
 {
     private static readonly MenuMessage Newest = new("acc-1", "m-3", MessageKind.Received);
 
-    private static CommandItem Act(RowAction action, bool enabled = true, MenuMessage? target = null, bool confirm = false) =>
-        new(new Command.Act(action), enabled, target, confirm, null);
+    private static CommandItem Act(RowAction action, bool enabled = true, MenuMessage? target = null, bool confirm = false, bool staysElsewhere = false) =>
+        new(new Command.Act(action), enabled, target, confirm, null, staysElsewhere);
 
     private static CommandBar Bar(RowAction delete) => new(
         [
             new CommandSection([Act(delete), Act(RowAction.Archive), Act(RowAction.MoveToFolder), Act(RowAction.Flag), Act(RowAction.MarkRead)]),
-            new CommandSection([new CommandItem(new Command.Sync(), true, null, false, null)]),
+            new CommandSection([new CommandItem(new Command.Sync(), true, null, false, null, false)]),
         ],
         [Act(RowAction.MarkAsSpam, enabled: false)]);
 
@@ -46,10 +46,11 @@ public class CommandBarPresentationTests
     public void APickIsTheRowMenuItemWithTheCoresTargetAndQuestion()
     {
         var flag = CommandBarPresentation.MenuItem(Act(RowAction.Flag, target: Newest));
-        Assert.Equal(new RowMenuItem(RowAction.Flag, true, Newest, false, null), flag);
-        var purge = CommandBarPresentation.MenuItem(Act(RowAction.PermanentlyDelete, confirm: true));
+        Assert.Equal(new RowMenuItem(RowAction.Flag, true, Newest, false, null, false), flag);
+        var purge = CommandBarPresentation.MenuItem(Act(RowAction.PermanentlyDelete, confirm: true, staysElsewhere: true));
         Assert.True(purge?.Confirm, "a delete for good asks first, from the bar as from the menu");
-        Assert.Null(CommandBarPresentation.MenuItem(new CommandItem(new Command.Sync(), true, null, false, null)));
+        Assert.True(purge?.StaysElsewhere, "and says a message stays in another folder");
+        Assert.Null(CommandBarPresentation.MenuItem(new CommandItem(new Command.Sync(), true, null, false, null, false)));
     }
 
     /// <summary>Rules 6 and 8: the Delete key and the reading pane's Delete run whatever stands in

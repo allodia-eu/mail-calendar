@@ -269,6 +269,7 @@ extension RichComposeView {
         case .saving: return L10n.compose_draft_saving()
         case .saved: return L10n.compose_draft_saved()
         case .queued: return L10n.compose_draft_queued()
+        case .unconfirmed: return L10n.compose_draft_unconfirmed()
         case .failed: return L10n.compose_draft_failed()
         }
     }

@@ -97,7 +97,9 @@ core, the bindings, and the native host land in one stream.
   line for its outcome, naming the queued send's number when the Outbox kept it. A drain pass
   logs `outbox[a0]: retrying queued send 12, attempt 2` before it runs and one line per write it
   attempted afterwards (went through, stays queued, not sent, may have been delivered), with the
-  server's own detail. Each action a person takes on a queued send (send now, withdraw, edit, an
+  server's own detail. The words are those of the write it was: only a send is *sent* or *delivered*, a
+  draft is *saved*, and any other change is *made*. A queued write that another took the place of
+  (a send over its draft's saves) has a line naming both. Each action a person takes on a queued send (send now, withdraw, edit, an
   answer to an unconfirmed send) logs what it did or why it was refused, and start-up logs what
   the last run left unfinished and what each account's Outbox holds. None carries anything of
   the message: no subject, address or `Message-ID`. Gated by

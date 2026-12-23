@@ -73,7 +73,8 @@ selection itself is the client's, and rule 1 says why.
 6. **Archive and delete ask nothing; a permanent delete always asks.** Both are recoverable, and a
    confirmation over fifty rows the user deliberately picked is a dialog they will learn to dismiss
    unread. Deleting for good is offered only where Delete has nowhere else to go, in Trash
-   ([`command-bar.md`](command-bar.md), rule 6), and every platform asks first, naming the count.
+   ([`command-bar.md`](command-bar.md), rule 6), and every platform asks first, naming the count
+   and saying when a message stays in another folder.
 
 7. **A move clears the selection; a keyword edit keeps it.** After archive or delete the rows are
    gone, so there is nothing to keep selected. After mark-read or flag the same rows are still

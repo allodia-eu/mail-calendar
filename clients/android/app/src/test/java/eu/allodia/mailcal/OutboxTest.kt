@@ -104,6 +104,13 @@ class OutboxTest {
             ),
             actions(QueuedState.NOT_SENT),
         )
+        assertEquals(
+            listOf(
+                L10n.action_save_again(ctx()) to QueuedAction.SAVE_AGAIN,
+                L10n.action_discard(ctx()) to QueuedAction.CANCEL,
+            ),
+            actions(QueuedState.DRAFT_UNCONFIRMED, editable = false),
+        )
     }
 
     /**
@@ -160,6 +167,7 @@ class OutboxTest {
         assertEquals(QueuedStateMark.NONE, queuedStateMark(QueuedState.SENDING))
         assertEquals(QueuedStateMark.WARNING, queuedStateMark(QueuedState.UNCONFIRMED))
         assertEquals(QueuedStateMark.ERROR, queuedStateMark(QueuedState.NOT_SENT))
+        assertEquals(QueuedStateMark.WARNING, queuedStateMark(QueuedState.DRAFT_UNCONFIRMED))
     }
 
     @Test
@@ -170,6 +178,7 @@ class OutboxTest {
             QueuedAction.CANCEL to OutboxIntent.Cancel("work", 3uL),
             QueuedAction.CONFIRM_SENT to OutboxIntent.ConfirmSent("work", 3uL),
             QueuedAction.CONFIRM_NOT_SENT to OutboxIntent.ConfirmNotSent("work", 3uL),
+            QueuedAction.SAVE_AGAIN to OutboxIntent.ConfirmNotSent("work", 3uL),
         )
         assertEquals(QueuedAction.entries.toSet(), expected.keys)
         expected.forEach { (action, intent) ->

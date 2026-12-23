@@ -203,6 +203,7 @@ pub(crate) fn draft_hint_text(status: Option<DraftStatus>) -> Option<&'static st
         DraftStatus::Saving => Some(l10n::compose_draft_saving()),
         DraftStatus::Saved => Some(l10n::compose_draft_saved()),
         DraftStatus::Queued => Some(l10n::compose_draft_queued()),
+        DraftStatus::Unconfirmed => Some(l10n::compose_draft_unconfirmed()),
         DraftStatus::Failed => Some(l10n::compose_draft_failed()),
     }
 }

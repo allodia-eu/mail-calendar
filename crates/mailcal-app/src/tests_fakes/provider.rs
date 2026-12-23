@@ -29,6 +29,8 @@ use tokio::sync::Notify;
 
 use super::message;
 
+#[path = "provider_answers.rs"]
+mod answers;
 #[path = "provider_builders.rs"]
 mod builders;
 #[path = "provider_chunks.rs"]
@@ -78,6 +80,10 @@ pub(crate) struct FakeProvider {
     fail: Arc<AtomicBool>,
     /// When on, every edit is refused for good ([`refusal_switch`](Self::refusal_switch)).
     refuse_edits: Arc<AtomicBool>,
+    /// When on, no change is answered ([`unanswered_switch`](Self::unanswered_switch)).
+    unanswered: Arc<AtomicBool>,
+    /// Set by [`that_cannot_purge`](Self::that_cannot_purge).
+    cannot_purge: bool,
     /// How many times the app has asked this provider to stream email; i.e. how many syncs it
     /// has driven. Shared ([`syncs`](Self::syncs)) so a test can assert that a *burst* of writes
     /// coalesced into one account-wide re-sync rather than one per message.
@@ -291,13 +297,8 @@ impl Provider for FakeProvider {
         _account: &AccountId,
         edit: &MailEdit,
     ) -> ProviderResult<MailEditReceipt> {
-        // A downed provider refuses an edit for now; one refusing edits refuses it for good.
-        if self.fail.load(Ordering::SeqCst) {
-            return Err(ProviderError::retryable("account unreachable"));
-        }
-        if self.refuse_edits.load(Ordering::SeqCst) {
-            return Err(ProviderError::permanent("edit refused"));
-        }
+        self.answers_change()?;
+        self.answers_purge(edit)?;
         if let Some(gate) = &self.edit_gate {
             gate.entered.notify_one();
             gate.release.notified().await;
@@ -373,11 +374,7 @@ impl Provider for FakeProvider {
         _account: &AccountId,
         report: &MessageReport,
     ) -> ProviderResult<ReportReceipt> {
-        // A downed provider can't report either, so a test can prove a refused report
-        // surfaces as `MailActionError::Rejected` rather than a silent success.
-        if self.fail.load(Ordering::SeqCst) {
-            return Err(ProviderError::retryable("fake provider is down"));
-        }
+        self.answers_change()?;
         // The same refusal a real adapter makes for a verdict its transport lacks; the
         // capability is what a caller must read, and this proves it did.
         self.caps
@@ -414,9 +411,7 @@ impl engine_api::MailboxWrites for FakeProvider {
         _account: &AccountId,
         edit: &MailboxEdit,
     ) -> ProviderResult<MailboxEditReceipt> {
-        if self.fail.load(Ordering::SeqCst) {
-            return Err(ProviderError::retryable("account unreachable"));
-        }
+        self.answers_change()?;
         let Some(tree) = &self.tree else {
             return Err(ProviderError::invalid_state("no folder writes"));
         };

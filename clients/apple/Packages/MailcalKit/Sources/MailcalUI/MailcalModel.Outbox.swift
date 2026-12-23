@@ -27,8 +27,10 @@ enum OutboxRowAction: Hashable {
     case confirmNotSent
     /// Send a message the server refused once more.
     case sendAgain
-    /// Drop a message the server refused.
+    /// Drop a message the server refused, or give a held draft up.
     case discard
+    /// Save a held draft again.
+    case saveAgain
 
     /// What `row` offers, in the order it shows them.
     static func offered(for row: QueuedRow) -> [OutboxRowAction] {
@@ -39,7 +41,8 @@ enum OutboxRowAction: Hashable {
     ///
     /// A message on its way offers nothing: it cannot be called back. One whose delivery was
     /// not confirmed may already be with its recipients, so it offers only the two answers and
-    /// never Send Now, Edit or Cancel. A send no composer can hold (an invitation's answer) is
+    /// never Send Now, Edit or Cancel. A held draft was never a send: it is saved again or given
+    /// up. A send no composer can hold (an invitation's answer) is
     /// never offered Edit.
     static func offered(for state: QueuedState, editable: Bool) -> [OutboxRowAction] {
         let actions: [OutboxRowAction] = switch state {
@@ -47,6 +50,7 @@ enum OutboxRowAction: Hashable {
         case .sending: []
         case .unconfirmed: [.markSent, .confirmNotSent]
         case .notSent: [.sendAgain, .edit, .discard]
+        case .draftUnconfirmed: [.saveAgain, .discard]
         }
         return editable ? actions : actions.filter { $0 != .edit }
     }
@@ -55,7 +59,7 @@ enum OutboxRowAction: Hashable {
     var isDestructive: Bool {
         switch self {
         case .cancelSend, .discard: true
-        case .sendNow, .edit, .markSent, .confirmNotSent, .sendAgain: false
+        case .sendNow, .edit, .markSent, .confirmNotSent, .sendAgain, .saveAgain: false
         }
     }
 
@@ -64,7 +68,7 @@ enum OutboxRowAction: Hashable {
     var needsConfirmation: Bool {
         switch self {
         case .confirmNotSent: true
-        case .sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard: false
+        case .sendNow, .edit, .cancelSend, .markSent, .sendAgain, .discard, .saveAgain: false
         }
     }
 
@@ -76,7 +80,7 @@ enum OutboxRowAction: Hashable {
         case .edit: .edit(account: account, op: op, stagingDirectory: stagingDirectory)
         case .cancelSend, .discard: .cancel(account: account, op: op)
         case .markSent: .confirmSent(account: account, op: op)
-        case .confirmNotSent: .confirmNotSent(account: account, op: op)
+        case .confirmNotSent, .saveAgain: .confirmNotSent(account: account, op: op)
         }
     }
 }

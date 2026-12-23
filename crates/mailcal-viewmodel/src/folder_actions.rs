@@ -149,8 +149,8 @@ pub fn check_folder_name(
     }
 }
 
-/// A folder change the server refused, standing on the pane until the user dismisses it or
-/// makes another change.
+/// A folder change the server refused or never confirmed, standing on the pane until the user
+/// dismisses it or makes another change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderNotice {
     /// The account whose folder it was.
@@ -159,7 +159,7 @@ pub struct FolderNotice {
     pub folder: String,
     /// What the user asked for.
     pub action: FolderAction,
-    /// Why it did not happen.
+    /// Why it did not happen, or that nobody knows whether it did.
     pub problem: FolderProblem,
 }
 
@@ -176,7 +176,7 @@ pub enum FolderAction {
     Delete,
 }
 
-/// Why a folder change did not happen.
+/// Why a folder change did not happen, or is not known to have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderProblem {
     /// The folder was changed, moved or removed elsewhere since this device last saw it, so
@@ -184,6 +184,9 @@ pub enum FolderProblem {
     ChangedElsewhere,
     /// The server refused it.
     Refused,
+    /// The server may have made it, and did not say so. It is not repeated; the folder list, read
+    /// again, shows what became of it.
+    Unconfirmed,
 }
 
 #[cfg(test)]

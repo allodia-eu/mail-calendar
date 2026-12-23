@@ -147,6 +147,10 @@ pub enum DraftStatus {
     /// Not [`Self::Failed`]: the words are not lost, and the queued save goes out by itself.
     /// The distinction is the one [`SendStatus::Queued`] draws, for the same reason.
     Queued,
+    /// The server may have the draft, and did not say so. The words are held in the Outbox until
+    /// the next save or a send takes their place, or the person answers there; nothing saves them
+    /// again on its own.
+    Unconfirmed,
     /// The save did not reach the server and nothing will retry it.
     Failed,
 }

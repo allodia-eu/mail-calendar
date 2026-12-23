@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use mailcal_app::{MailActionError, SendActionError};
+use mailcal_app::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
 use serde_json::Value;
 
 use super::{ToolContext, ToolFailure};
@@ -48,13 +48,15 @@ enum Action {
 async fn mark_read(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure> {
     let args: MarkReadArgs = parse(args)?;
     ctx.require_exposed(&args.account)?;
-    ctx.backend
+    let end = ctx
+        .backend
         .mark_read(&args.account, &args.key, args.read)
         .await
         .map_err(action_failure)?;
-    done(
+    acted(
         &args.account,
-        Some(args.key),
+        args.key,
+        end,
         if args.read {
             "marked read"
         } else {
@@ -66,13 +68,15 @@ async fn mark_read(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure>
 async fn set_flagged(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure> {
     let args: SetFlaggedArgs = parse(args)?;
     ctx.require_exposed(&args.account)?;
-    ctx.backend
+    let end = ctx
+        .backend
         .set_flagged(&args.account, &args.key, args.flagged)
         .await
         .map_err(action_failure)?;
-    done(
+    acted(
         &args.account,
-        Some(args.key),
+        args.key,
+        end,
         if args.flagged { "flagged" } else { "unflagged" },
     )
 }
@@ -80,11 +84,12 @@ async fn set_flagged(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailur
 async fn set_labels(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure> {
     let args: SetLabelsArgs = parse(args)?;
     ctx.require_exposed(&args.account)?;
-    ctx.backend
+    let end = ctx
+        .backend
         .set_labels(&args.account, &args.key, &args.add, &args.remove)
         .await
         .map_err(action_failure)?;
-    done(&args.account, Some(args.key), "labels changed")
+    acted(&args.account, args.key, end, "labels changed")
 }
 
 async fn act(
@@ -100,8 +105,8 @@ async fn act(
         Action::Trash => ctx.backend.trash(&args.account, &args.key).await,
         Action::Spam => ctx.backend.spam(&args.account, &args.key).await,
     };
-    result.map_err(action_failure)?;
-    done(&args.account, Some(args.key), outcome)
+    let end = result.map_err(action_failure)?;
+    acted(&args.account, args.key, end, outcome)
 }
 
 // `async` with no inner `await` on purpose: every tool handler shares one shape so the
@@ -171,7 +176,8 @@ async fn send_message(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailu
     if config.require_known_recipient {
         ctx.check_recipients(&args).await?;
     }
-    ctx.backend
+    let end = ctx
+        .backend
         .send_plain(
             args.account.as_deref(),
             &args.to,
@@ -182,7 +188,18 @@ async fn send_message(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailu
         )
         .await
         .map_err(send_failure)?;
-    done(args.account.as_deref().unwrap_or_default(), None, "sent")
+    let outcome = match end {
+        SendActionOutcome::Sent => "sent",
+        SendActionOutcome::Queued => {
+            "not sent yet: it waits in the user's Outbox and goes out on its own as soon as the \
+             server answers; do not send it again"
+        }
+        SendActionOutcome::Unconfirmed => {
+            "it may have been delivered: the server did not confirm it; the user says in their \
+             Outbox whether it arrived, so do not send it again"
+        }
+    };
+    done(args.account.as_deref().unwrap_or_default(), None, outcome)
 }
 
 impl ToolContext {
@@ -225,6 +242,27 @@ fn join(addresses: &[String]) -> String {
         .filter(|address| !address.is_empty())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The result of a change to a message: what was done, or that it waits or was never confirmed.
+fn acted(
+    account: &str,
+    key: String,
+    end: ActionOutcome,
+    outcome: &str,
+) -> Result<Value, ToolFailure> {
+    let outcome = match end {
+        ActionOutcome::Done => outcome.to_owned(),
+        ActionOutcome::Queued => format!(
+            "queued ({outcome}): the app makes this change as soon as the mail server answers; do \
+             not repeat it"
+        ),
+        ActionOutcome::Unconfirmed => format!(
+            "not confirmed ({outcome}): the mail server did not say whether it made this change; \
+             do not repeat it, and read the message again later to see"
+        ),
+    };
+    done(account, Some(key), &outcome)
 }
 
 /// The successful result every action returns.

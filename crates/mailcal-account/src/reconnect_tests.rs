@@ -49,6 +49,10 @@ impl FakeDelegate {
         self.calls.fetch_add(1, Ordering::SeqCst);
         match self.outcome {
             None => Ok(()),
+            // How a change whose answer was lost reports itself.
+            Some(FailureClass::InvalidState) => {
+                Err(ProviderError::needs_confirmation("scripted lost answer"))
+            }
             Some(class) => Err(ProviderError::new(class, "scripted failure")),
         }
     }
@@ -440,6 +444,25 @@ async fn a_draft_removal_is_retried_on_a_fresh_session() {
         )
         .await
         .expect("an absent draft is success, so a repeat is safe");
+    assert_eq!(redials.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_change_that_may_have_been_made_drops_the_session_and_is_not_repeated() {
+    let redials = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let initial = FakeDelegate::arc(Arc::clone(&calls), Some(FailureClass::InvalidState));
+    let provider =
+        ReconnectingImapProvider::adopt(initial, mailbox(), healthy_redial(Arc::clone(&redials)));
+    let key = ProviderKey::new("Drafts:1:7").expect("valid key");
+
+    let failed = provider.delete_draft(&account(), &key).await.unwrap_err();
+    assert!(failed.requires_confirmation(), "{failed}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(redials.load(Ordering::SeqCst), 0);
+
+    let next = provider.delete_draft(&account(), &key).await;
+    next.expect("the next change goes out on a fresh session");
     assert_eq!(redials.load(Ordering::SeqCst), 1);
 }
 

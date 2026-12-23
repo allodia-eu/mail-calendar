@@ -10,17 +10,18 @@
 use std::time::Duration;
 
 use engine_api::{
-    AccountId, Draft, EmailAddress, MailEdit, MailEditSent, MailboxRole, Message, MessageIdHeader,
-    MessageReport, PendingOpId, Provider, ProviderKey, ReportVerdict,
+    AccountId, Draft, EmailAddress, MailEdit, MailboxRole, Message, MessageIdHeader, MessageReport,
+    Provider, ReportVerdict,
 };
 
 use crate::{
     App, BulkAction,
-    helpers::{generated_idempotency, generated_message_id},
+    helpers::generated_message_id,
     reference::{MessageRef, RowRef, ThreadRef},
 };
 
 mod bulk;
+mod drained;
 mod folder_tree;
 mod message_labels;
 mod moves;
@@ -28,9 +29,13 @@ mod report;
 pub(crate) mod result;
 mod row_menu;
 mod send;
+mod write;
 
+pub(crate) use drained::queued_removals;
 use mailcal_viewmodel::move_target;
-use result::MailActionError;
+use result::{ActionOutcome, MailActionError};
+pub(crate) use send::SendOutcome;
+pub(crate) use write::WriteEnd;
 
 /// What an optimistic removal actually asks the provider to do.
 ///
@@ -83,30 +88,27 @@ impl<P: Provider> App<P> {
         self.send_draft(&account, &draft, None).await;
     }
 
-    /// Marks `message` read (`read = true`) or unread, on its owning account. Returns whether
-    /// the edit was applied: the interactive path discards it, the agent adapter reports it.
-    pub(super) async fn mark_read(&self, message: MessageRef, read: bool) -> bool {
-        self.edit_keyworded(message, WriteRefresh::Immediate, |target| {
-            MailEdit::mark_seen(target, read)
-        })
-        .await
+    /// Marks `message` read (`read = true`) or unread, on its owning account.
+    pub(super) async fn mark_read(&self, message: MessageRef, read: bool) {
+        let edit = MailEdit::mark_seen(message.key, read);
+        self.apply_edit(&message.account, edit, WriteRefresh::Immediate)
+            .await;
     }
 
-    /// Flags or unflags `message`, on its owning account. Returns whether the edit applied.
-    pub(super) async fn set_flagged(&self, message: MessageRef, flagged: bool) -> bool {
-        self.edit_keyworded(message, WriteRefresh::Immediate, |target| {
-            MailEdit::set_flagged(target, flagged)
-        })
-        .await
+    /// Flags or unflags `message`, on its owning account.
+    pub(super) async fn set_flagged(&self, message: MessageRef, flagged: bool) {
+        let edit = MailEdit::set_flagged(message.key, flagged);
+        self.apply_edit(&message.account, edit, WriteRefresh::Immediate)
+            .await;
     }
 
     /// Permanently deletes `message`, on its owning account (irreversible). Hides the row
-    /// optimistically, like a Trash move. Returns whether the edit applied.
+    /// optimistically, like a Trash move.
     ///
     /// Only a message in Trash, or on an account with no Trash, is deleted for good: anything
     /// else is refused, so no route here can lose mail that was never thrown away
-    /// (`docs/row-actions.md`, rule 6).
-    pub(super) async fn permanently_delete(&self, message: MessageRef) -> bool {
+    /// (`docs/command-bar.md`, rule 6).
+    pub(super) async fn permanently_delete(&self, message: MessageRef) {
         let mailboxes = self
             .engine
             .mailboxes(&message.account)
@@ -117,7 +119,7 @@ impl<P: Provider> App<P> {
                 "purge: account {}'s folders are not known yet; refusing",
                 message.account.as_str()
             );
-            return false;
+            return;
         }
         if let Some(trash) = move_target(&mailboxes, &MailboxRole::Trash) {
             let stored = self
@@ -134,45 +136,45 @@ impl<P: Provider> App<P> {
                     message.key.as_str(),
                     message.account.as_str(),
                 );
-                return false;
+                return;
             }
         }
         let write = MailWrite::Edit(MailEdit::delete(message.key.clone()));
         self.remove_optimistically(message, write, WriteRefresh::Immediate)
-            .await
+            .await;
     }
 
     /// Deletes `message` by moving it to **its account's** Trash folder (recoverable),
     /// resolved by role. A no-op if a Trash folder can't be resolved.
-    pub(super) async fn delete(&self, message: MessageRef) -> bool {
-        self.move_to_role(message, MailboxRole::Trash, WriteRefresh::Immediate)
-            .await
-            .is_ok()
+    pub(super) async fn delete(&self, message: MessageRef) {
+        let _ = self
+            .move_to_role(message, MailboxRole::Trash, WriteRefresh::Immediate)
+            .await;
     }
 
     /// Archives `message` by moving it to **its account's** Archive folder, resolved by
     /// role. A no-op if an Archive folder can't be resolved.
-    pub(super) async fn archive(&self, message: MessageRef) -> bool {
-        self.move_to_role(message, MailboxRole::Archive, WriteRefresh::Immediate)
-            .await
-            .is_ok()
+    pub(super) async fn archive(&self, message: MessageRef) {
+        let _ = self
+            .move_to_role(message, MailboxRole::Archive, WriteRefresh::Immediate)
+            .await;
     }
 
     /// Marks `message` as spam: **reports** it to its account's provider as junk, which files
     /// it under Junk and tells the provider to treat it as a spam sample. A provider that
     /// cannot be told files it under Junk anyway. A no-op if no Junk folder can be resolved.
-    pub(super) async fn mark_as_spam(&self, message: MessageRef) -> bool {
-        self.report(message, ReportVerdict::Junk, WriteRefresh::Immediate)
-            .await
-            .is_ok()
+    pub(super) async fn mark_as_spam(&self, message: MessageRef) {
+        let _ = self
+            .report(message, ReportVerdict::Junk, WriteRefresh::Immediate)
+            .await;
     }
 
     /// Marks `message` as not spam: reports it as not-junk, which files it back in the Inbox
     /// and tells the provider it had this one wrong. A no-op if no Inbox can be resolved.
-    pub(super) async fn mark_as_not_spam(&self, message: MessageRef) -> bool {
-        self.report(message, ReportVerdict::NotJunk, WriteRefresh::Immediate)
-            .await
-            .is_ok()
+    pub(super) async fn mark_as_not_spam(&self, message: MessageRef) {
+        let _ = self
+            .report(message, ReportVerdict::NotJunk, WriteRefresh::Immediate)
+            .await;
     }
 
     /// Moves `message` to the mailbox with `role` on its owning account (the mechanism behind
@@ -182,14 +184,14 @@ impl<P: Provider> App<P> {
     /// silent no-op). A no-op (logged) only when neither resolves.
     ///
     /// Returns [`MailActionError::NoTargetFolder`] when no destination resolves and
-    /// [`MailActionError::Rejected`] when the move itself did not apply: the two failures the
-    /// interactive path collapses into one silent no-op and the agent adapter must tell apart.
+    /// [`MailActionError::Rejected`] when the move was refused: the two failures the interactive
+    /// path collapses into one silent no-op and the agent adapter must tell apart.
     pub(super) async fn move_to_role(
         &self,
         message: MessageRef,
         role: MailboxRole,
         refresh: WriteRefresh,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         let mailboxes = self
             .engine
             .mailboxes(&message.account)
@@ -212,11 +214,9 @@ impl<P: Provider> App<P> {
             )
             .await;
         let write = MailWrite::Edit(edits.into_iter().next().expect("one edit for one key"));
-        if self.remove_optimistically(message, write, refresh).await {
-            Ok(())
-        } else {
-            Err(MailActionError::Rejected)
-        }
+        self.remove_optimistically(message, write, refresh)
+            .await
+            .reported()
     }
 
     /// Archives the whole conversation `thread`: moves **every** message on it to the Archive
@@ -234,39 +234,6 @@ impl<P: Provider> App<P> {
     pub(super) async fn archive_thread(&self, thread: ThreadRef) {
         self.act_on_selection(vec![RowRef::Thread(thread)], BulkAction::Archive)
             .await;
-    }
-
-    /// Removes `message` from the list **optimistically**: hides the row now (so the list
-    /// updates the instant the user archives/deletes), applies `write` (a Trash/Archive move, a
-    /// permanent delete, or a report) through the outbox, then re-syncs. The hide persists
-    /// across that re-sync (even when the server hasn't reflected the expunge yet) and
-    /// self-prunes once the store agrees the message is gone (see `cached_messages`). A
-    /// rejected write drops the hide so the row comes back. Returns whether the write applied.
-    pub(super) async fn remove_optimistically(
-        &self,
-        message: MessageRef,
-        write: MailWrite,
-        refresh: WriteRefresh,
-    ) -> bool {
-        self.hide_rows(&message.account, std::slice::from_ref(&message.key))
-            .await;
-        // Republish immediately so the row leaves the list before the network round-trip.
-        self.rebuild_snapshot().await;
-        let applied = self.apply_only(&message.account, &write).await;
-        if !applied {
-            // The write didn't apply (no provider, or a rejected/stale write); undo the hide
-            // so the row returns on the re-sync below.
-            log::warn!(
-                "remove: write didn't apply for key {} on account {}; restoring the row",
-                message.key.as_str(),
-                message.account.as_str(),
-            );
-            self.restore_row(&message.account, &message.key);
-        }
-        if refresh == WriteRefresh::Immediate {
-            self.refresh_after_write(&message.account).await;
-        }
-        applied
     }
 
     /// Finds the synced [`Message`] named by `message` **within its account**, or `None`.
@@ -313,141 +280,6 @@ impl<P: Provider> App<P> {
             .find(|a| &a.id == account)
             .map(|a| a.identity.clone())
     }
-
-    /// Builds a keyword/permanent edit for `message` and applies it to its owning account.
-    /// Used by mark-read/flag/permanent-delete. The engine scopes the edit to that account
-    /// and selects the message's own mailbox by key, so the edit is a no-op when the key
-    /// isn't in the account; it can never reach another account.
-    async fn edit_keyworded(
-        &self,
-        message: MessageRef,
-        refresh: WriteRefresh,
-        build: impl FnOnce(ProviderKey) -> MailEdit,
-    ) -> bool {
-        self.apply_edit(&message.account, build(message.key), refresh)
-            .await
-    }
-
-    /// Applies a [`MailEdit`] to `account` through the durable outbox, then re-syncs. Used by
-    /// the in-place edits (mark-read/flag) that keep the message in view. Returns whether the
-    /// edit applied.
-    async fn apply_edit(&self, account: &AccountId, edit: MailEdit, refresh: WriteRefresh) -> bool {
-        let applied = self.edit_only(account, &edit).await;
-        if refresh == WriteRefresh::Immediate {
-            self.refresh_after_write(account).await;
-        }
-        applied
-    }
-
-    /// Applies `write` without touching the list: the shared tail of every optimistic
-    /// removal. Returns whether it landed.
-    pub(super) async fn apply_only(&self, account: &AccountId, write: &MailWrite) -> bool {
-        match write {
-            MailWrite::Edit(edit) => self.edit_only(account, edit).await,
-            MailWrite::Report(report) => self.report_only(account, report).await,
-        }
-    }
-
-    /// Queues `edit` for `account` and sends it, **without** the re-sync. A keyword, label or
-    /// category change is redrawn the moment it is queued, before the server answers, because the
-    /// store shows it from then on.
-    ///
-    /// Returns whether the edit will happen: the server has it, or it is still queued (offline, a
-    /// rate limit, a backoff) and the outbox drain sends it. `false` only when it could not be
-    /// queued or the server refused it for good, so an optimistic caller undoes its hide then
-    /// and only then.
-    async fn edit_only(&self, account: &AccountId, edit: &MailEdit) -> bool {
-        let Some(op) = self.queue_edit(account, edit).await else {
-            return false;
-        };
-        // Keywords, label mailboxes and categories are what the store shows from the moment they
-        // are queued: a label put on a message is drawn before the server answers.
-        let shown = matches!(
-            edit,
-            MailEdit::SetKeywords { .. }
-                | MailEdit::SetMailboxes { .. }
-                | MailEdit::SetCategories { .. }
-        );
-        if shown {
-            self.redraw_list().await;
-        }
-        let lands = self.send_edit(account, op, edit).await;
-        if shown && !lands {
-            // Refused for good: the store has taken the change back.
-            self.redraw_list().await;
-        }
-        lands
-    }
-
-    /// Queues `edit` in `account`'s outbox, which shows a keyword change in the store. Needs no
-    /// connection. `None` when it could not be queued.
-    pub(super) async fn queue_edit(
-        &self,
-        account: &AccountId,
-        edit: &MailEdit,
-    ) -> Option<PendingOpId> {
-        match self
-            .engine
-            .queue_mail_edit(account, &generated_idempotency(), edit)
-            .await
-        {
-            Ok(op) => Some(op),
-            Err(err) => {
-                log::warn!("edit: mail edit could not be queued: {err}");
-                None
-            }
-        }
-    }
-
-    /// Sends queued edit `op` on `account`'s provider. Returns whether the edit will happen;
-    /// `false` only when the server refused it for good.
-    ///
-    /// An account with no provider (offline, not yet reconnected) leaves the op queued: the drain
-    /// on reconnect sends it, and a keyword change stays shown meanwhile.
-    pub(super) async fn send_edit(
-        &self,
-        account: &AccountId,
-        op: PendingOpId,
-        edit: &MailEdit,
-    ) -> bool {
-        // Clone the account handle, then send with the read guard released: the IMAP
-        // round-trip must not hold the lock.
-        let Some(acct) = self.account_handle(account).await else {
-            return true;
-        };
-        let Some(provider) = acct.providers.first() else {
-            return true;
-        };
-        match self
-            .engine
-            .send_mail_edit(provider, account, op, edit)
-            .await
-        {
-            Ok(MailEditSent::Applied(_)) => {
-                // The write went through, so the grant carries the mail-write scope; clear any
-                // standing "reconnect to manage mail" prompt for this account.
-                self.clear_mail_reauth_required(account);
-                true
-            }
-            Ok(MailEditSent::Queued { .. }) => true,
-            Err(err) => {
-                // Log the refusal so it is discoverable; e.g. a Graph `403 ErrorAccessDenied`
-                // when the OAuth grant lacks `Mail.ReadWrite`. The error is a class + protocol
-                // detail, never message content or addresses. An access-denied refusal
-                // additionally raises the account's mail re-consent prompt.
-                log::warn!("edit: mail edit failed: {err}");
-                self.note_mail_write_error(account, &err);
-                false
-            }
-        }
-    }
-
-    /// Rebuilds the list from the store, past the row cache: what a write the store applied
-    /// itself needs, since no sync reported it.
-    pub(crate) async fn redraw_list(&self) {
-        self.invalidate_list_cache();
-        self.rebuild_snapshot().await;
-    }
 }
 
 /// Builds a plain-text draft from `identity` to `to`. Shared by the plain composer intent and
@@ -465,3 +297,6 @@ fn plain_draft(
 #[cfg(test)]
 #[path = "mail_ops/moves_tests.rs"]
 mod moves_tests;
+#[cfg(test)]
+#[path = "mail_ops/write_tests.rs"]
+mod write_tests;

@@ -3,18 +3,19 @@
 //! Every change goes through the engine's outbox (`Engine::edit_mailbox`), which reads the
 //! server's folder list before it sends anything and refuses a change whose folder has moved
 //! since the user saw it. So a change made offline waits in the outbox, drawn in the pane as
-//! pending ([`App::queued_folder_changes`]), and one the server refuses stands on the pane as a
-//! [`FolderNotice`] rather than vanishing.
+//! pending ([`App::queued_folder_changes`]), and one the server refuses or never confirms stands
+//! on the pane as a [`FolderNotice`] rather than vanishing.
 
 use engine_api::{
     AccountId, ApiError, DrainOutcome, DrainReport, FailureClass, Mailbox, MailboxChange,
-    MailboxId, MailboxPlace, MailboxRole, PendingOpKind, Provider, SyncError,
+    MailboxId, MailboxPlace, MailboxRole, PendingOpKind, Provider,
 };
 use mailcal_viewmodel::{
     FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
     check_folder_name, move_target, with_folder_changes,
 };
 
+use super::WriteEnd;
 use crate::{
     App, FolderIntent, Surface, helpers::generated_idempotency, reference::FolderRef, scope::Scope,
 };
@@ -107,7 +108,8 @@ impl<P: Provider> App<P> {
         // A label's removal takes the label, and the labels inside it, off every message and keeps
         // the mail: a message filed nowhere else is then in the account's Archive, never in Trash
         // (`docs/labels.md`, rule 2).
-        let is_label = target.role.is_none() && self.folders_are_labels(&folder.account).await;
+        let is_label =
+            target.role.is_none() && self.folders_are_labels(&folder.account).await == Some(true);
         let change = if is_label || in_trash(&stored, &target) {
             MailboxChange::Delete {
                 target: target.id.clone(),
@@ -171,12 +173,11 @@ impl<P: Provider> App<P> {
                 self.follow_open_folder(account, &change, write.outcome.mailbox)
                     .await;
             }
-            Err(err) => match refusal(&err) {
-                // Queued: the pane draws it as pending, and a drain pass sends it.
-                None => log::info!("folders: a folder change is queued until the server answers"),
-                Some(problem) => {
-                    log::warn!("folders: a folder change was refused: {err}");
-                    self.note_mail_write_error(account, &err);
+            Err(err) => {
+                if let Some(problem) = self
+                    .settle_failed_change(provider, account, &change, &err)
+                    .await
+                {
                     self.set_folder_notice(Some(FolderNotice {
                         account: account.as_str().to_owned(),
                         folder: name,
@@ -184,9 +185,49 @@ impl<P: Provider> App<P> {
                         problem,
                     }));
                 }
-            },
+            }
         }
         self.rebuild_snapshot().await;
+    }
+
+    /// What a change that failed with `err` has to tell the person, or `None` for one that waits:
+    /// the pane draws it as pending, and a drain pass sends it.
+    ///
+    /// The folder list is read again for one the server never confirmed, so the pane shows whether
+    /// it was made.
+    async fn settle_failed_change(
+        &self,
+        provider: &P,
+        account: &AccountId,
+        change: &MailboxChange,
+        err: &ApiError,
+    ) -> Option<FolderProblem> {
+        match WriteEnd::of(err) {
+            WriteEnd::Made | WriteEnd::Waits => {
+                log::info!("folders: a folder change is queued until the server answers");
+                None
+            }
+            WriteEnd::Unconfirmed => {
+                log::warn!(
+                    "folders: a folder change may have been made, but the server did not confirm \
+                     it; it is not repeated, and the folder list is read again: {err}"
+                );
+                if let Err(err) = self.engine.reconcile_folders(provider, account).await {
+                    log::warn!("folders: re-reading the folder list failed: {err}");
+                }
+                self.follow_open_folder(account, change, None).await;
+                Some(FolderProblem::Unconfirmed)
+            }
+            WriteEnd::Refused => {
+                log::warn!("folders: a folder change was refused: {err}");
+                self.note_mail_write_error(account, err);
+                Some(if err.is_conflict() {
+                    FolderProblem::ChangedElsewhere
+                } else {
+                    FolderProblem::Refused
+                })
+            }
+        }
     }
 
     /// Keeps the list on the folder the user had open when a change moved or removed it.
@@ -253,8 +294,8 @@ impl<P: Provider> App<P> {
     }
 
     /// Settles the folder changes a drain pass sent: the folder list is re-read (the drainer
-    /// does not touch the store), a refused change stands on the pane, and a folder the user had
-    /// open follows its change.
+    /// does not touch the store), a change refused or never confirmed stands on the pane, and a
+    /// folder the user had open follows its change.
     pub(crate) async fn settle_drained_folder_changes(
         &self,
         provider: &P,
@@ -278,24 +319,23 @@ impl<P: Provider> App<P> {
             let Some(change) = queued.iter().find(|q| q.op == op.id.get()) else {
                 continue;
             };
+            let say = |problem| {
+                let notice = notice_for(account, &change.change, &stored, problem);
+                self.set_folder_notice(Some(notice));
+            };
             match &op.outcome {
                 DrainOutcome::Succeeded => {
                     let resolved = op.provider_key.clone().map(MailboxId::new);
                     self.follow_open_folder(account, &change.change, resolved)
                         .await;
                 }
-                DrainOutcome::Failed { class } => {
-                    let problem = if *class == FailureClass::Conflict {
-                        FolderProblem::ChangedElsewhere
-                    } else {
-                        FolderProblem::Refused
-                    };
-                    self.set_folder_notice(Some(notice_for(
-                        account,
-                        &change.change,
-                        &stored,
-                        problem,
-                    )));
+                DrainOutcome::Failed { class } if *class == FailureClass::Conflict => {
+                    say(FolderProblem::ChangedElsewhere);
+                }
+                DrainOutcome::Failed { .. } => say(FolderProblem::Refused),
+                DrainOutcome::AwaitingConfirmation { .. } => {
+                    self.follow_open_folder(account, &change.change, None).await;
+                    say(FolderProblem::Unconfirmed);
                 }
                 // Parked for a later pass, or never readable: nothing to say yet.
                 _ => {}
@@ -350,25 +390,15 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// The folder change the server refused, standing until the user dismisses it or makes
-    /// another change; the same notice the mailbox snapshot carries, read without building one.
+    /// The folder change the server refused or never confirmed, standing until the user dismisses
+    /// it or makes another change; the same notice the mailbox snapshot carries, read without
+    /// building one.
     #[must_use]
     pub fn folder_notice(&self) -> Option<FolderNotice> {
         self.folder_pane
             .lock()
             .expect("folder-pane mutex poisoned")
             .notice()
-    }
-}
-
-/// Why a change was refused, or `None` when it is still queued and will be tried again.
-pub(crate) fn refusal(err: &ApiError) -> Option<FolderProblem> {
-    match err {
-        ApiError::Sync(SyncError::Provider(provider)) if provider.is_retryable() => None,
-        // Enqueued and not yet claimable: another change to this tree is in flight.
-        ApiError::Sync(SyncError::Outbox(_)) | ApiError::Busy => None,
-        err if err.is_conflict() => Some(FolderProblem::ChangedElsewhere),
-        _ => Some(FolderProblem::Refused),
     }
 }
 

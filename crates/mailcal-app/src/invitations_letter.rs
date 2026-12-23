@@ -13,6 +13,7 @@ use crate::{
     App,
     helpers::{generated_message_id, now_utc},
     invitations_rsvp::InvitationResponse,
+    mail_ops::SendOutcome,
     reference::{EventRef, MessageRef},
 };
 
@@ -61,6 +62,10 @@ pub(crate) struct ReplyLetter {
 impl<P: Provider> App<P> {
     /// Builds `letter` into an iTIP `REPLY` and sends it from the account.
     ///
+    /// A reply that waits in the Outbox, or may have been delivered, is sent as far as the person
+    /// is concerned: answering again would send a second one, and the Outbox says what became of
+    /// this one.
+    ///
     /// # Errors
     ///
     /// Returns why the reply was not sent; the caller must not report the answer as delivered.
@@ -79,15 +84,20 @@ impl<P: Provider> App<P> {
         });
         let draft = reply_draft(letter, document)
             .ok_or_else(|| "the reply could not be addressed".to_owned())?;
-        if self.send_draft_result(&letter.account, &draft, None).await {
-            log::info!("respond_to_invitation: the iTIP reply was submitted");
-            Ok(())
-        } else {
-            Err(
+        match self.send_draft_result(&letter.account, &draft, None).await {
+            SendOutcome::Sent | SendOutcome::SentNotFiled => {
+                log::info!("respond_to_invitation: the reply was emailed to the organizer");
+                Ok(())
+            }
+            SendOutcome::Queued | SendOutcome::Unconfirmed => {
+                log::info!("respond_to_invitation: the reply to the organizer is in the Outbox");
+                Ok(())
+            }
+            SendOutcome::NotSent | SendOutcome::Failed => Err(
                 "your answer could not be emailed to the organizer. Check the connection and \
                  try again."
                     .to_owned(),
-            )
+            ),
         }
     }
 }

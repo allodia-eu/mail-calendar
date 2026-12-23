@@ -2,8 +2,9 @@
 //! (`docs/labels.md`, "Moves keep labels").
 //!
 //! A move that names its source takes the message out of that folder only. On Gmail a label
-//! beside the folder is then kept, as Gmail's own Archive and Delete keep it; a move that names
-//! none would take the message out of every label it carries.
+//! beside the folder is then kept, as Gmail's own Archive keeps it; a move that names none would
+//! take the message out of every label it carries. A move to Trash names none: the message is
+//! thrown away, so it leaves every folder, and Gmail keeps its labels in Trash all the same.
 
 use std::collections::HashMap;
 
@@ -28,7 +29,7 @@ impl<P: Provider> App<P> {
     ///
     /// A message the store has no filing for, or one filed in no place (a Gmail message under
     /// labels alone), is moved with [`MailEdit::move_to`]: nothing says what it leaves, so it
-    /// leaves everything.
+    /// leaves everything. So is a move to Trash.
     pub(super) async fn move_edits(
         &self,
         account: &AccountId,
@@ -49,7 +50,7 @@ impl<P: Provider> App<P> {
             .map(|key| {
                 let source = filed
                     .get(key.as_str())
-                    .and_then(|filed| move_source(mailboxes, filed, shown.as_deref()));
+                    .and_then(|filed| move_source(mailboxes, filed, shown.as_deref(), destination));
                 match source {
                     Some(source) => MailEdit::move_from(key.clone(), source, destination.clone()),
                     None => MailEdit::move_to(key.clone(), destination.clone()),

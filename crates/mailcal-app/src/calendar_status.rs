@@ -90,13 +90,30 @@ impl<P: Provider> App<P> {
     /// [`Unconfirmed`](CalendarWriteStatus::Unconfirmed) where the write may have landed. The
     /// answer's own wrapper settles every other failure as not saved.
     pub(crate) fn answer_write_failed(&self, error: &ApiError) -> String {
+        self.answer_step_failed(
+            error,
+            "the answer could not be stored on the calendar",
+            "the answer may have been stored on the calendar",
+        )
+    }
+
+    /// [`Self::answer_write_failed`] for the write that puts the invitation's meeting on the
+    /// calendar before it is answered.
+    pub(crate) fn invitation_store_failed(&self, error: &ApiError) -> String {
+        self.answer_step_failed(
+            error,
+            "the meeting could not be added to your calendar",
+            "the meeting may have been added to your calendar",
+        )
+    }
+
+    fn answer_step_failed(&self, error: &ApiError, failed: &str, unsure: &str) -> String {
         if error.may_have_applied() {
             self.set_calendar_write_status(CalendarWriteStatus::Unconfirmed);
+            format!("{unsure}, but the server did not confirm it")
+        } else {
+            format!("{failed}: {}", failure_words(error))
         }
-        format!(
-            "the answer could not be stored on the calendar: {}",
-            failure_words(error)
-        )
     }
 
     /// Settles a calendar answer that did not happen: not saved, unless its write may have

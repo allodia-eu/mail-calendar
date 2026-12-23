@@ -11,6 +11,8 @@ mod meeting_accounts;
 mod meeting_defaults;
 #[path = "meeting_span.rs"]
 mod meeting_span;
+#[path = "unanswered_meetings.rs"]
+pub(crate) mod unanswered_meetings;
 #[path = "video_meeting.rs"]
 pub(crate) mod video_meeting;
 
@@ -254,7 +256,10 @@ impl<P: Provider> App<P> {
                         "create_calendar_event failed for [{}]: {err}",
                         mailcal_account::account_log_handle(account.as_str()),
                     );
-                    Self::delete_meeting(made.take()).await;
+                    // The event may be on the calendar, and on its invitees', with this link.
+                    if !err.may_have_applied() {
+                        Self::delete_meeting(made.take()).await;
+                    }
                     crate::connectivity::calendar_status(&err)
                 }
             });
@@ -359,6 +364,12 @@ impl<P: Provider> App<P> {
             Ok(write) => write,
             Err(err) => {
                 self.set_calendar_write_status(crate::connectivity::calendar_status(&err));
+                if err.may_have_applied() {
+                    // The event may carry the new meeting, so its link must go on working.
+                    return Err(format!(
+                        "the edit may have been saved, but the server did not confirm it: {err}"
+                    ));
+                }
                 Self::delete_meeting(made).await;
                 return Err(err.to_string());
             }

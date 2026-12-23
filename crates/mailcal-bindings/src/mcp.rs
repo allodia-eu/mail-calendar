@@ -25,7 +25,10 @@ mod advanced;
 
 use async_trait::async_trait;
 use engine_api::{AccountId, Provider};
-use mailcal_app::{App, MailActionError, MessageDetail, MessagePage, MessageRef, SendActionError};
+use mailcal_app::{
+    ActionOutcome, App, MailActionError, MessageDetail, MessagePage, MessageRef, SendActionError,
+    SendActionOutcome,
+};
 use mailcal_mcp::{AgentDraft, ComposerError, ListenerStatus, MailBackend, McpConfig, McpServer};
 use mailcal_viewmodel::{AccountRow, FolderRow};
 
@@ -117,7 +120,12 @@ impl MailBackend for AppBackend {
         self.app.query_message(&reference).await
     }
 
-    async fn mark_read(&self, account: &str, key: &str, read: bool) -> Result<(), MailActionError> {
+    async fn mark_read(
+        &self,
+        account: &str,
+        key: &str,
+        read: bool,
+    ) -> Result<ActionOutcome, MailActionError> {
         self.app
             .act_mark_read(&Self::message_ref(account, key)?, read)
             .await
@@ -128,7 +136,7 @@ impl MailBackend for AppBackend {
         account: &str,
         key: &str,
         flagged: bool,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.app
             .act_set_flagged(&Self::message_ref(account, key)?, flagged)
             .await
@@ -147,7 +155,7 @@ impl MailBackend for AppBackend {
         key: &str,
         add: &[String],
         remove: &[String],
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         // An id that does not parse names no label of any account.
         let ids = |ids: &[String]| -> Result<Vec<engine_api::LabelId>, MailActionError> {
             ids.iter()
@@ -159,17 +167,17 @@ impl MailBackend for AppBackend {
             .await
     }
 
-    async fn archive(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn archive(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.app
             .act_archive(&Self::message_ref(account, key)?)
             .await
     }
 
-    async fn trash(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn trash(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.app.act_trash(&Self::message_ref(account, key)?).await
     }
 
-    async fn spam(&self, account: &str, key: &str) -> Result<(), MailActionError> {
+    async fn spam(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError> {
         self.app.act_spam(&Self::message_ref(account, key)?).await
     }
 
@@ -181,7 +189,7 @@ impl MailBackend for AppBackend {
         bcc: &[String],
         subject: String,
         body: String,
-    ) -> Result<(), SendActionError> {
+    ) -> Result<SendActionOutcome, SendActionError> {
         let id = match account {
             Some(account) => {
                 Some(Self::account_id(account).ok_or(SendActionError::UnknownAccount)?)

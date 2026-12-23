@@ -40,6 +40,14 @@ pub(crate) enum DeleteTarget {
     },
 }
 
+/// A delete for good, waiting on its answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PendingDelete {
+    pub(crate) target: DeleteTarget,
+    /// Whether something in it is in another folder too, and stays there.
+    pub(crate) stays_elsewhere: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ActionKind {
     MarkRead(bool),
@@ -95,28 +103,28 @@ pub(super) fn intent_for(target: MessageTarget, action: ActionKind) -> Intent {
 
 #[derive(Default)]
 pub(super) struct PermanentDeleteDialog {
-    target: Option<DeleteTarget>,
+    asked: Option<PendingDelete>,
     window: Option<gtk::Window>,
 }
 
 impl PermanentDeleteDialog {
     pub(super) fn render(
         &mut self,
-        target: Option<&DeleteTarget>,
+        asked: Option<&PendingDelete>,
         parent: &impl IsA<gtk::Window>,
         sender: &relm4::Sender<AppInput>,
     ) {
-        if self.target.as_ref() == target {
+        if self.asked.as_ref() == asked {
             return;
         }
         if let Some(window) = self.window.take() {
             window.close();
         }
-        self.target = target.cloned();
-        let Some(target) = target.cloned() else {
+        self.asked = asked.cloned();
+        let Some(asked) = asked.cloned() else {
             return;
         };
-        let window = delete_confirmation(parent, target, sender);
+        let window = delete_confirmation(parent, asked, sender);
         window.present();
         self.window = Some(window);
     }
@@ -124,7 +132,10 @@ impl PermanentDeleteDialog {
 
 fn delete_confirmation(
     parent: &impl IsA<gtk::Window>,
-    target: DeleteTarget,
+    PendingDelete {
+        target,
+        stays_elsewhere,
+    }: PendingDelete,
     sender: &relm4::Sender<AppInput>,
 ) -> gtk::Window {
     let (window, _) =
@@ -135,13 +146,7 @@ fn delete_confirmation(
     content.set_margin_bottom(24);
     content.set_margin_start(24);
     content.set_margin_end(24);
-    let sentence = match &target {
-        DeleteTarget::Message(_) | DeleteTarget::Opened { .. } => {
-            l10n::delete_permanently_message().to_owned()
-        }
-        DeleteTarget::Rows(rows) => many(rows.len()),
-    };
-    let message = gtk::Label::new(Some(&sentence));
+    let message = gtk::Label::new(Some(&purge_sentence(&target, stays_elsewhere)));
     message.set_wrap(true);
     message.set_xalign(0.0);
     content.append(&message);
@@ -182,8 +187,31 @@ fn delete_confirmation(
     window
 }
 
-fn many(count: usize) -> String {
-    l10n::delete_permanently_message_many(i64::try_from(count).unwrap_or(i64::MAX))
+/// What the question says goes for good: one message or conversation, or how many of either, and
+/// that a message in another folder too stays there (`docs/command-bar.md`, rule 6).
+pub(super) fn purge_sentence(target: &DeleteTarget, stays_elsewhere: bool) -> String {
+    let rows: &[SelectedRow] = match target {
+        DeleteTarget::Message(_) | DeleteTarget::Opened { .. } => &[],
+        DeleteTarget::Rows(rows) => rows,
+    };
+    let conversations = rows
+        .iter()
+        .any(|row| matches!(row, SelectedRow::Thread { .. }));
+    let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
+    let sentence = match (count, conversations) {
+        (..=1, false) if stays_elsewhere => {
+            return l10n::delete_permanently_message_elsewhere().to_owned();
+        }
+        (..=1, false) => l10n::delete_permanently_message().to_owned(),
+        (..=1, true) => l10n::delete_permanently_conversation().to_owned(),
+        (_, false) => l10n::delete_permanently_message_many(count),
+        (_, true) => l10n::delete_permanently_conversations(count),
+    };
+    if stays_elsewhere {
+        format!("{sentence} {}", l10n::delete_permanently_also_elsewhere())
+    } else {
+        sentence
+    }
 }
 
 impl AppModel {
@@ -214,7 +242,7 @@ impl AppModel {
             return;
         }
         if action == BulkAction::PermanentlyDelete {
-            self.pending_mail_delete = Some(DeleteTarget::Rows(rows));
+            self.ask_before_deleting(DeleteTarget::Rows(rows));
             return;
         }
         self.perform_rows(rows, action);
@@ -300,7 +328,7 @@ impl AppModel {
         if action == ActionKind::PermanentlyDelete {
             self.pending_mail_delete = None;
         } else if action == ActionKind::MoveToTrash && self.deletes_for_good(&opened) {
-            self.pending_mail_delete = Some(DeleteTarget::Opened {
+            self.ask_before_deleting(DeleteTarget::Opened {
                 source: source.clone(),
                 message: MessageTarget {
                     account: opened.account,
@@ -326,6 +354,29 @@ impl AppModel {
             }
             ReadingSource::Window(window) => self.close_reading_window(&window.clone()),
         }
+    }
+
+    /// Raises the question before deleting `target` for good. Whether something in it stays in
+    /// another folder is the core's bar over the same rows to say.
+    pub(super) fn ask_before_deleting(&mut self, target: DeleteTarget) {
+        let rows = match &target {
+            DeleteTarget::Message(message) | DeleteTarget::Opened { message, .. } => {
+                vec![SelectedRow::Message {
+                    account: message.account.clone(),
+                    key: message.key.clone(),
+                }]
+            }
+            DeleteTarget::Rows(rows) => rows.clone(),
+        };
+        let stays_elsewhere = self
+            .app
+            .as_ref()
+            .and_then(|app| delete_item(&app.command_bar(rows)))
+            .is_some_and(|item| item.stays_elsewhere);
+        self.pending_mail_delete = Some(PendingDelete {
+            target,
+            stays_elsewhere,
+        });
     }
 
     /// Whether a reading view's Delete is, for `opened`, the bar's Delete permanently: the core's

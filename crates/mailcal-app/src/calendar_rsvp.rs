@@ -135,7 +135,7 @@ impl<P: Provider> App<P> {
                             &rsvp,
                         )
                         .await
-                        .map_err(|err| err.to_string())?;
+                        .map_err(|err| self.answer_write_failed(&err))?;
                     let status = Self::settle_calendar_write(&event.account, write.reconciled);
                     self.set_calendar_write_status(status);
                 }

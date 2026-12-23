@@ -191,6 +191,10 @@ impl ReconnectingGmailProvider {
             cached: Mutex::new(None),
             cached_reader: Mutex::new(None),
             capabilities: Capabilities::none()
+                // The delegate's transport says when a change leaves, from inside the call this
+                // wrapper forwards. Without the flag, a change cut off while it was connecting
+                // counts as one that may have been made, and is lost.
+                .with_changes_recorded()
                 .with_mail()
                 .with_mail_writes()
                 // Forwarded by this wrapper's `MailboxWrites`.
@@ -291,8 +295,8 @@ impl ReconnectingGmailProvider {
     /// the first attempt failed on a dead connection
     /// ([`should_reconnect`](crate::shared_client::should_reconnect)). A read over IMAP replaces
     /// the client too: the connection that died may be the API's, which a pass reads the labels
-    /// over, and a new client costs nothing more; the engine replaces IMAP's own connections. For
-    /// a request that repeats safely.
+    /// over, and a new client costs nothing more; the engine replaces IMAP's own connections. An
+    /// edit that may have been made is not repeated, and drops the client.
     pub(super) async fn retrying<T, F, Fut>(&self, reads: bool, call: F) -> ProviderResult<T>
     where
         F: Fn(Arc<GmailProvider>) -> Fut,
@@ -309,7 +313,13 @@ impl ReconnectingGmailProvider {
                 self.drop_client(generation);
                 call(self.built(cache, reads).await?.1).await
             }
-            result => result,
+            Err(err) => {
+                if lost_its_connection(&err) {
+                    self.drop_client(generation);
+                }
+                Err(err)
+            }
+            answered => answered,
         }
     }
 
@@ -431,6 +441,10 @@ mod tests {
         )
         .unwrap();
         assert_drafts_reach_the_delegate(provider.as_ref()).await;
+        assert!(
+            provider.connection_info().capabilities.changes_recorded(),
+            "the adapter records each change as it leaves, so one cut off before that is made again"
+        );
     }
 
     #[test]

@@ -69,7 +69,9 @@ user should never have to expand a conversation to do something to it.
    disabled when the newest message is a draft, which is not yet a message anyone sent; selecting
    another message in the conversation offers them for that one. Report as junk is disabled with
    nothing received to report. A move is disabled when it would take nothing: Archive in Archive or
-   on an account with no Archive, and every move on a conversation whose members all stay put. A disabled item keeps its place, so the menu has the same shape
+   on an account with no Archive, and every move on a conversation whose members all stay put.
+   A message in Trash and in another folder too can still be deleted out of that folder
+   ([`command-bar.md`](command-bar.md), rule 6). A disabled item keeps its place, so the menu has the same shape
    from one row to the next.
 
    An item for something the conversation is not is left out rather than disabled: Report as not

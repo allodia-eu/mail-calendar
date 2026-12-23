@@ -104,7 +104,8 @@ works out a name, a colour or a contrast.
 18. **A change is queued before it is sent**, so one the account cannot take now waits in the
     outbox and the page says so: the label's row is `waiting` and, with it, its controls are held
     and the core refuses a second change to it; a queued New label is listed by name in
-    `creating`. The account reports no progress, so waiting is the whole of "in progress" (a
+    `creating`. A change also waits behind an older one the
+    account has not taken, and that is no refusal. The account reports no progress, so waiting is the whole of "in progress" (a
     Microsoft rename tags every item again and can take a while). When the change lands the page
     reads the account again. A change the account refuses for good ends the wait and leaves the
     label as the account has it. A rename on Microsoft gives the label a new id. Where this device
@@ -119,7 +120,9 @@ works out a name, a colour or a contrast.
 20. **Each change leaves one outcome** (`LabelsOutcome`, a serial a client acts on once): done (a
     toast), waiting for the account, refused for a name (rule 16), another label has the name,
     changed elsewhere (the label is gone: the page has read the account again), the account's
-    own refusal (not answering, sign-in refused, not permitted, other) or the account gone. A
+    own refusal (not answering, sign-in refused, not permitted, other), a change that left and was
+    never confirmed (it may have been made, and the page has read the account again) or the account
+    gone. A
     client words it from the catalog (`labels_outcome_*`). Opening the page clears an outcome made
     while it was closed (rule 26's), so the page shows only what it did itself.
 
@@ -196,8 +199,10 @@ works out a name, a colour or a contrast.
     list shows if the message is filed there, else its Inbox, else the first folder it is filed
     in. A label is never the source, nor is a view over mail filed elsewhere (Important,
     Flagged, All): with one open, the Inbox is (`move_source`). A message filed under labels only
-    is moved out of everything, as the engine's move without a source does. Archive, Delete,
-    Move to folder…, a drop on a folder and the batch all do this.
+    is moved out of everything, as the engine's move without a source does. Archive,
+    Move to folder…, a drop on a folder and the batch all do this. **Delete names no source**: a
+    message thrown away leaves every folder ([`command-bar.md`](command-bar.md), rule 6), and Gmail
+    keeps its labels in Trash whether or not the move names one.
 
 ## Finding
 

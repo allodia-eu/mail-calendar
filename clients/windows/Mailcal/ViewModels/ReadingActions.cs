@@ -74,7 +74,7 @@ internal sealed record ReadingActions(
         if (item is { Command: Command.Act { Action: RowAction.PermanentlyDelete } })
         {
             if (!item.Enabled
-                || (item.Confirm && (root is null || !await PurgeQuestion.AskAsync(root, PermanentDeleteWording.Message, 1))))
+                || (item.Confirm && (root is null || !await PurgeQuestion.AskAsync(root, PermanentDeleteWording.Message, 1, item.StaysElsewhere))))
             {
                 return;
             }

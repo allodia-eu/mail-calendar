@@ -13,13 +13,15 @@
 //! A child of [`super`], reusing its fixtures; its own file to keep each test module under the
 //! 500-line limit.
 
+use std::sync::Arc;
+
 use engine_api::ProviderKey;
 
 use super::{
     Intent, SendStatus, ThreadProvider, app_and_logs, composition, dispatch_until, document,
     draft_ref, staging_dir, stored_draft,
 };
-use crate::DraftsIntent;
+use crate::{App, DraftStatus, DraftsIntent, mail_ops_tests::mail_fake::ProviderLogs};
 
 /// A send that was accepted takes the composition's stored draft away.
 ///
@@ -229,5 +231,92 @@ async fn a_refused_send_forgets_the_composition() {
         logs.draft_deletes.lock().unwrap().len(),
         1,
         "the send finished with the composition, so nothing can still be saving under it"
+    );
+}
+
+/// A composer whose one save landed without the server saying so, over a mailbox that also holds
+/// another draft.
+async fn landed_unanswered(provider: ThreadProvider) -> (Arc<App<ThreadProvider>>, ProviderLogs) {
+    let (app, logs) = app_and_logs(provider.losing_save_answers());
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::Drafts(DraftsIntent::Save {
+        composition: composition("c1"),
+        from: None,
+        to: "you@remote.test".to_owned(),
+        cc: String::new(),
+        bcc: String::new(),
+        subject: "Half a subject".to_owned(),
+        document: document("Saved, unheard"),
+        blobs: Vec::new(),
+        then_close: false,
+    }))
+    .await;
+    assert_eq!(
+        app.draft_status(&composition("c1")),
+        DraftStatus::Unconfirmed
+    );
+    (app, logs)
+}
+
+fn send() -> Intent {
+    Intent::SubmitRichMail {
+        from: None,
+        to: "you@remote.test".to_owned(),
+        cc: String::new(),
+        bcc: String::new(),
+        subject: "Half a subject".to_owned(),
+        document: document("Finished at last"),
+        blobs: Vec::new(),
+        composition: Some(composition("c1")),
+    }
+}
+
+/// The key of a copy the server never confirmed was in the answer that was lost, so the
+/// `Message-ID` every save of the composition has is what finds it once a sync has listed it.
+#[tokio::test(start_paused = true)]
+async fn a_delivered_send_takes_away_a_draft_the_server_never_confirmed() {
+    let (app, logs) = landed_unanswered(ThreadProvider::with(vec![stored_draft("other")])).await;
+
+    dispatch_until(&app, send(), SendStatus::Sent)
+        .await
+        .await
+        .expect("the send finishes");
+
+    assert_eq!(
+        logs.draft_deletes.lock().unwrap().as_slice(),
+        &[ProviderKey::new("draft-1").unwrap()],
+        "that draft and no other"
+    );
+}
+
+/// The Outbox holds the message, so its draft goes as one with a known key does.
+#[tokio::test(start_paused = true)]
+async fn a_send_that_waits_takes_away_a_draft_the_server_never_confirmed() {
+    let (app, logs) =
+        landed_unanswered(ThreadProvider::with(vec![stored_draft("other")]).queueing_send()).await;
+
+    dispatch_until(&app, send(), SendStatus::Queued)
+        .await
+        .await
+        .expect("the send finishes");
+
+    assert_eq!(
+        logs.draft_deletes.lock().unwrap().as_slice(),
+        &[ProviderKey::new("draft-1").unwrap()]
+    );
+}
+
+#[tokio::test]
+async fn a_discard_takes_away_a_draft_the_server_never_confirmed() {
+    let (app, logs) = landed_unanswered(ThreadProvider::with(vec![stored_draft("other")])).await;
+
+    app.dispatch(Intent::Drafts(DraftsIntent::Discard {
+        composition: composition("c1"),
+    }))
+    .await;
+
+    assert_eq!(
+        logs.draft_deletes.lock().unwrap().as_slice(),
+        &[ProviderKey::new("draft-1").unwrap()]
     );
 }

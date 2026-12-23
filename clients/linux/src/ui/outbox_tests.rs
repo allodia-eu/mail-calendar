@@ -55,7 +55,9 @@ fn with_outbox(outbox: Vec<QueuedRow>) -> MailboxListSnapshot {
 /// offered nothing that sends, edits or withdraws it: only the user's answer (`docs/sending.md`).
 #[test]
 fn each_state_offers_only_what_is_safe_for_it() {
-    use QueuedAction::{Cancel, ConfirmNotSent, Discard, Edit, MarkSent, SendAgain, SendNow};
+    use QueuedAction::{
+        Cancel, ConfirmNotSent, Discard, Edit, MarkSent, SaveAgain, SendAgain, SendNow,
+    };
     assert_eq!(
         actions(QueuedState::Waiting, true),
         &[SendNow, Edit, Cancel]
@@ -69,6 +71,14 @@ fn each_state_offers_only_what_is_safe_for_it() {
         actions(QueuedState::NotSent, true),
         &[SendAgain, Edit, Discard]
     );
+    for editable in [true, false] {
+        assert_eq!(
+            actions(QueuedState::DraftUnconfirmed, editable),
+            &[SaveAgain, Discard],
+            "a held draft was never a send"
+        );
+    }
+    assert!(!SaveAgain.needs_confirmation(), "nobody receives a draft");
 }
 
 /// A message a composer cannot hold (an invitation's answer) is never offered Edit: editing it
@@ -152,6 +162,7 @@ fn every_queued_state_is_written_as_itself() {
         state_label(QueuedState::Sending),
         state_label(QueuedState::Unconfirmed),
         state_label(QueuedState::NotSent),
+        state_label(QueuedState::DraftUnconfirmed),
     ];
     for (index, word) in words.iter().enumerate() {
         assert!(

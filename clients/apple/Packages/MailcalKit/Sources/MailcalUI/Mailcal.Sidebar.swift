@@ -40,7 +40,15 @@ func folderLabel(role: FolderRole?, name: String) -> String {
 /// A free function over the three values it needs, rather than a `ContentView` property, so the
 /// answer can be asserted without a window: it is one of the two places a folder is named, and
 /// the pane is the other (`docs/folder-pane.md` rule 13).
-func listTitle(selectedAccount: String?, selectedFolder: String?, folders: [FolderRow]) -> String {
+func listTitle(
+    showingOutbox: Bool,
+    selectedAccount: String?,
+    selectedFolder: String?,
+    folders: [FolderRow]
+) -> String {
+    // The Outbox selects no account and no folder, exactly as the unified list does, so only the
+    // core's own answer tells the two apart.
+    if showingOutbox { return L10n.folder_outbox() }
     // The unified list is the All Accounts group's **Inbox** row, so it is called what that row
     // is called. Naming the group here instead would put a word on the header that no row in
     // the pane carries.
@@ -269,25 +277,6 @@ extension ContentView {
         .frame(minWidth: 180)
     }
 
-    /// The **Outbox** row: every account's unsent messages, above the trees, and **only while
-    /// there are some** (`docs/folder-pane.md`, rule 18).
-    ///
-    /// Not inside a tree, because it is not a folder on anybody's server, and not per account,
-    /// because "did that go?" is not a question about a particular mailbox. It carries the
-    /// count as its badge, which is the one place in this pane a number is drawn for something
-    /// other than unread mail; at zero the row is absent rather than saying nothing.
-    @ViewBuilder private var outboxRow: some View {
-        if !model.outbox.isEmpty {
-            sidebarRow(
-                title: L10n.folder_outbox(),
-                icon: "tray.and.arrow.up",
-                unread: UInt32(model.outbox.count)
-            ) { model.showOutbox() }
-                .padding(.leading, paneRowShift)
-                .sidebarRowHighlight(showingMail && model.showingOutbox)
-        }
-    }
-
     /// The **All Accounts** group: every account's mail together, as one more tree in the pane,
     /// above the accounts it sums.
     ///
@@ -337,7 +326,9 @@ extension ContentView {
                 ) { selectAccount(nil) }
             }
             .padding(.leading, paneRowShift)
-            .sidebarRowHighlight(showingMail && model.selectedAccount == nil)
+            .sidebarRowHighlight(
+                showingMail && model.selectedAccount == nil && !model.showingOutbox
+            )
         }
     }
 
@@ -396,11 +387,15 @@ extension ContentView {
         title: String,
         icon: String,
         unread: UInt32 = 0,
+        spokenCount: String? = nil,
         titlesGroup: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            sidebarRowLabel(title: title, icon: icon, unread: unread, titlesGroup: titlesGroup)
+            sidebarRowLabel(
+                title: title, icon: icon, unread: unread,
+                spokenCount: spokenCount, titlesGroup: titlesGroup
+            )
         }
         .buttonStyle(.plain)
         #if os(macOS)
@@ -411,14 +406,16 @@ extension ContentView {
         #endif
     }
 
-    /// What a row says: its name and, at the trailing edge, its unread count.
+    /// What a row says: its name and, at the trailing edge, its unread count. `spokenCount` is what
+    /// assistive technology reads for a count that is not of unread mail.
     ///
     /// Apart from the button and the highlight, which differ between a row **in** the list and one
     /// of the destinations pinned under it: `listRowBackground` reaches only a row inside a
     /// `List`, so the pinned rows draw their own.
     @ViewBuilder
     func sidebarRowLabel(
-        title: String, icon: String, unread: UInt32, titlesGroup: Bool = false
+        title: String, icon: String, unread: UInt32,
+        spokenCount: String? = nil, titlesGroup: Bool = false
     ) -> some View {
         HStack {
             // One line, truncated at the end. An account address is as long as it is, and a
@@ -444,7 +441,7 @@ extension ContentView {
             if unread > 0 {
                 Text("\(unread)")
                     .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel(L10n.a11y_unread_count(count: Int(unread)))
+                    .accessibilityLabel(spokenCount ?? L10n.a11y_unread_count(count: Int(unread)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

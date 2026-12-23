@@ -37,6 +37,13 @@ pub struct CommandItem {
     pub enabled: bool,
     /// The one message it acts on, as a row menu item's target does; `None` acts on the rows.
     pub target: Option<MenuMessage>,
+    /// On Delete permanently, whether something it takes also stays in another folder, as the row
+    /// menu item says.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub stays_elsewhere: bool,
     /// What it opens beside it, as the row menu item's submenu does (`docs/row-actions.md`,
     /// rule 11).
     #[cfg_attr(
@@ -132,6 +139,7 @@ pub fn command_bar_offering(
         command: Command::Sync,
         enabled: true,
         target: None,
+        stays_elsewhere: false,
         submenu: None,
     };
     CommandBar {
@@ -160,12 +168,14 @@ fn pick(menu: &RowMenu, actions: &[RowAction]) -> CommandItem {
                 command: Command::Act(actions[0]),
                 enabled: false,
                 target: None,
+                stays_elsewhere: false,
                 submenu: None,
             },
             |item| CommandItem {
                 command: Command::Act(item.action),
                 enabled: item.enabled,
                 target: item.target.clone(),
+                stays_elsewhere: item.stays_elsewhere,
                 submenu: item.submenu.clone(),
             },
         )

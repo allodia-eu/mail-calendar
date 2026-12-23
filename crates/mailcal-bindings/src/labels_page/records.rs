@@ -156,6 +156,8 @@ pub enum LabelsResult {
     NameTaken,
     /// The label is gone or was changed elsewhere meanwhile.
     ChangedElsewhere,
+    /// The account may have made it, and did not say so; the list has been read again.
+    MayHaveSaved,
     Failed {
         failure: LabelsFailure,
     },

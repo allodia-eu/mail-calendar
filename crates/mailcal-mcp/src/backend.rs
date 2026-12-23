@@ -20,7 +20,9 @@
 //! `mailcal-app`, so an agent and a person are never shown two different mailboxes.
 
 use async_trait::async_trait;
-use mailcal_app::{MailActionError, MessageDetail, MessagePage, SendActionError};
+use mailcal_app::{
+    ActionOutcome, MailActionError, MessageDetail, MessagePage, SendActionError, SendActionOutcome,
+};
 use mailcal_viewmodel::{AccountRow, FolderRow};
 
 /// A draft to open, unsent, in the client's own composer.
@@ -97,7 +99,12 @@ pub trait MailBackend: Send + Sync + 'static {
     async fn message(&self, account: &str, key: &str) -> Option<MessageDetail>;
 
     /// Marks a message read or unread.
-    async fn mark_read(&self, account: &str, key: &str, read: bool) -> Result<(), MailActionError>;
+    async fn mark_read(
+        &self,
+        account: &str,
+        key: &str,
+        read: bool,
+    ) -> Result<ActionOutcome, MailActionError>;
 
     /// Flags or unflags a message.
     async fn set_flagged(
@@ -105,7 +112,7 @@ pub trait MailBackend: Send + Sync + 'static {
         account: &str,
         key: &str,
         flagged: bool,
-    ) -> Result<(), MailActionError>;
+    ) -> Result<ActionOutcome, MailActionError>;
 
     /// Puts the labels with the ids in `add` on a message and takes those in `remove` off it.
     async fn set_labels(
@@ -114,16 +121,16 @@ pub trait MailBackend: Send + Sync + 'static {
         key: &str,
         add: &[String],
         remove: &[String],
-    ) -> Result<(), MailActionError>;
+    ) -> Result<ActionOutcome, MailActionError>;
 
     /// Moves a message to its account's Archive folder.
-    async fn archive(&self, account: &str, key: &str) -> Result<(), MailActionError>;
+    async fn archive(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError>;
 
     /// Moves a message to its account's Trash folder (recoverable).
-    async fn trash(&self, account: &str, key: &str) -> Result<(), MailActionError>;
+    async fn trash(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError>;
 
     /// Moves a message to its account's Junk folder.
-    async fn spam(&self, account: &str, key: &str) -> Result<(), MailActionError>;
+    async fn spam(&self, account: &str, key: &str) -> Result<ActionOutcome, MailActionError>;
 
     /// Sends a plain-text message directly.
     async fn send_plain(
@@ -134,7 +141,7 @@ pub trait MailBackend: Send + Sync + 'static {
         bcc: &[String],
         subject: String,
         body: String,
-    ) -> Result<(), SendActionError>;
+    ) -> Result<SendActionOutcome, SendActionError>;
 
     /// The addresses the recipient index knows for `query`; people the user has actually
     /// written to (mined from Sent mail) plus any synced contacts. Backs the known-recipient
