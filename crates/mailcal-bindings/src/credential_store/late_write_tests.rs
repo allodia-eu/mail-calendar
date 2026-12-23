@@ -10,17 +10,17 @@ use engine_api::AccountId;
 use super::held_store::{HeldStore, app};
 use crate::{AccountCapability, LinkSlot, MailcalApp, account_registry::Registered};
 
-pub(super) const CLOUD: &str = r#"
+pub(crate) const CLOUD: &str = r#"
 [caldav]
 base_url = "http://127.0.0.1:1/dav"
 username = "alice"
 password = "pw"
 "#;
-pub(super) const CLOUD_ID: &str = "alice@dav:127.0.0.1:1";
-pub(super) const MAILBOX_ID: &str = "alice@example.org@localhost";
+pub(crate) const CLOUD_ID: &str = "alice@dav:127.0.0.1:1";
+pub(crate) const MAILBOX_ID: &str = "alice@example.org@localhost";
 
 /// An IMAP account signed in through its provider, whose stored refresh token is `token`.
-pub(super) fn mailbox(token: &str) -> String {
+pub(crate) fn mailbox(token: &str) -> String {
     format!(
         r#"
 [imap]
@@ -41,14 +41,14 @@ scopes = ["offline_access"]
 
 /// [`mailbox`] with a calendar of its own, which can be switched off and leaves no calendar to
 /// link.
-pub(super) fn mailbox_with_calendar(token: &str) -> String {
+pub(crate) fn mailbox_with_calendar(token: &str) -> String {
     let own = "[caldav]\nbase_url = \"http://127.0.0.1:1/own\"\nusername = \"alice@example.org\"\n";
     format!("{}\n{own}", mailbox(token))
 }
 
 /// The server's answer to a refresh of the sign-in that holds `held`, or that did before it was let
 /// go of: its token is now `new`.
-pub(super) fn rotate(app: &MailcalApp, held: &str, new: &str) {
+pub(crate) fn rotate(app: &MailcalApp, held: &str, new: &str) {
     let sink = crate::token_sink::token_sink(&app.credential_store);
     let id = AccountId::try_from(MAILBOX_ID).unwrap();
     let sign_in = app.registry.sign_in_holding(MAILBOX_ID, held);
@@ -57,7 +57,7 @@ pub(super) fn rotate(app: &MailcalApp, held: &str, new: &str) {
 }
 
 /// Registers `config` over the account there is, as a replacement does before it connects.
-pub(super) fn replacing(app: &MailcalApp, config: &str) -> Registered {
+pub(crate) fn replacing(app: &MailcalApp, config: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
     let prepared = crate::boot::prepare_stored_account(config, &sink, None)
         .expect("a well-formed config prepares");
@@ -70,7 +70,7 @@ pub(super) fn stored(store: &HeldStore) -> mailcal_account::AccountConfig {
     mailcal_account::load_str(&config).expect("a valid config")
 }
 
-pub(super) fn stored_token(store: &HeldStore) -> String {
+pub(crate) fn stored_token(store: &HeldStore) -> String {
     let grant = stored(store).oauth.expect("a grant");
     grant.refresh_token.expose().to_owned()
 }

@@ -154,6 +154,15 @@ pub enum NoticeKind {
     /// A change to the settings could not be saved: it holds until the app closes. Try again
     /// writes it.
     SettingsNotSaved,
+    /// The person declined to have the last sign-in of an account stored on this device: a mail
+    /// account's, a Zoom account's or the Allodia account's. The account works until the app
+    /// closes and may ask to be signed in again after that (`docs/credential-record.md`). Try
+    /// again asks to store it. Only a host whose store can ask a person raises it.
+    SignInNotSaved {
+        /// The account's address. The notice names no `account` for a Zoom or Allodia one, which
+        /// is in no mail account list.
+        address: String,
+    },
     /// The server refused a change to the account's folders.
     FolderChangeRefused {
         /// The folder's name as the person last saw it, or the name asked for on a create.
@@ -209,7 +218,8 @@ pub enum NoticeAction {
     /// Run Connect Zoom: `MeetingServiceIntent::ConnectZoom`, as Settings → Videoconferencing
     /// sends it. While its sign-in is out the notice is `running`.
     ConnectZoom,
-    /// Refresh what the notice's screen shows, which dials the account again.
+    /// Refresh what the notice's screen shows, which dials the account again, or store what could
+    /// not be saved. The core runs it: `NoticeIntent::Retry`.
     Retry,
     /// Ask whether to allow the account's new server, found on another site
     /// (`MailcalApp::account_server_change`, `docs/account-autodetect.md` rule 14).

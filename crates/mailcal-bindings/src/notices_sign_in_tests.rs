@@ -38,6 +38,7 @@ fn a_dead_sign_in_the_page_mends_says_where_and_the_page_offers_no_way_to_itself
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
         settings_not_saved: false,
+        sign_ins_not_saved: &[],
     };
     let notices = NoticeBook::default().snapshot(raise(&facts)).notices;
     let said: Vec<_> = notices
@@ -107,6 +108,7 @@ fn only_a_button_that_opens_the_account_page_is_left_off_it() {
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
         settings_not_saved: false,
+        sign_ins_not_saved: &[],
     };
     let notices = NoticeBook::default().snapshot(raise(&facts)).notices;
     let offered: Vec<_> = notices

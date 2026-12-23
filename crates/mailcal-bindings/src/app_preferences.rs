@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use mailcal_account::DefaultCalendar;
 
-use crate::{MailcalApp, PreferenceIntent};
+use crate::{MailcalApp, PreferenceIntent, notices::SETTINGS_NOT_SAVED};
 
 impl MailcalApp {
     /// Handles an `Intent::Preferences`.
@@ -106,7 +106,7 @@ impl MailcalApp {
         };
         std::thread::spawn(move || {
             this.app.retry_preferences_save();
-            this.settle_notice_retries();
+            this.settle_retry_of(SETTINGS_NOT_SAVED);
         });
     }
 }

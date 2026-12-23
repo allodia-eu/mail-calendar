@@ -77,6 +77,9 @@ fn every_kind() -> Vec<NoticeKind> {
             NoticeKind::Unreachable,
             NoticeKind::Offline,
             NoticeKind::SettingsNotSaved,
+            NoticeKind::SignInNotSaved {
+                address: "alice@example.com".to_owned(),
+            },
             NoticeKind::AllodiaSignInEnded {
                 address: "me@allodia.example".to_owned(),
             },
@@ -180,7 +183,7 @@ fn every_notice_message_in_the_catalog_is_one_the_core_names() {
 }
 
 #[test]
-fn an_outage_a_question_an_unsaved_setting_and_an_ended_zoom_sign_in_have_a_detail() {
+fn an_outage_a_question_what_is_not_saved_and_an_ended_zoom_sign_in_have_a_detail() {
     let details: BTreeSet<String> = every_kind()
         .iter()
         .filter_map(detail)
@@ -188,13 +191,14 @@ fn an_outage_a_question_an_unsaved_setting_and_an_ended_zoom_sign_in_have_a_deta
         .collect();
     assert_eq!(
         details.len(),
-        21,
+        22,
         "seven problems for each of two uses, where a reply's next time is chosen, how long an \
-         unsaved setting holds, what clears a server reached only over plaintext, four ways, and \
+         unsaved setting and an unsaved sign-in hold, what clears a server reached only over plaintext, four ways, and \
          what a Zoom sign-in that ended stops"
     );
     assert!(details.contains("notice_detail_reply_not_delivered"));
     assert!(details.contains("notice_detail_settings_not_saved"));
+    assert!(details.contains("notice_detail_sign_in_not_saved"));
     assert_eq!(
         detail(&NoticeKind::SignInExpired),
         None,

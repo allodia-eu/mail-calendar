@@ -67,6 +67,7 @@ mod app_settings;
 mod app_shared_stores;
 mod app_signatures;
 mod app_snapshots;
+mod app_unsaved_sign_ins;
 mod autodetect;
 mod automatic_replies;
 mod background;

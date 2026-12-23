@@ -34,6 +34,7 @@ fn a_server_reached_only_over_plaintext_blocks_the_account_and_says_what_clears_
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
         settings_not_saved: false,
+        sign_ins_not_saved: &[],
     };
     let notices = NoticeBook::default().snapshot(raise(&facts)).notices;
     let said: Vec<_> = notices

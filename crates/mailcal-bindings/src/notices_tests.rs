@@ -67,6 +67,7 @@ fn pull_with(
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
         settings_not_saved: false,
+        sign_ins_not_saved: &[],
     };
     book.snapshot(raise(&facts)).notices
 }
@@ -149,6 +150,7 @@ fn a_dead_password_sign_in_opens_settings_and_an_oauth_one_signs_in_again() {
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
         settings_not_saved: false,
+        sign_ins_not_saved: &[],
     };
     let notices = NoticeBook::default().snapshot(raise(&facts)).notices;
     let action = |account: &str| {
@@ -445,6 +447,7 @@ fn the_allodia_notice_runs_while_the_allodia_sign_in_does() {
             zoom_sign_ins_ended: &[],
             zoom_signing_in: false,
             settings_not_saved: false,
+            sign_ins_not_saved: &[],
         };
         only(&NoticeBook::default().snapshot(raise(&facts)).notices).running
     };
