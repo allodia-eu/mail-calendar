@@ -59,9 +59,33 @@ queue the engine owns, and goes out by itself when it can.
   makes the guess obsolete. Without this a person watches their mail sit for up to half an
   hour after their network returns. Attempt counts are **not** reset: one more attempt now is
   not a fresh retry bound.
-- **Only sends appear in the Outbox.** A queued archive or flag change is a write on a
-  message that already lives in a folder, and the folder is where its owner will look for it.
-  Those drain in the background and are never shown as unsent mail.
+- **Only sends appear in the Outbox, and a draft whose save was never confirmed.** A queued
+  archive or flag change is a write on a message that already lives in a folder, and the folder is
+  where its owner will look for it. Those drain in the background and are never shown as unsent
+  mail. A draft held for an answer has no such place: the row may be the only copy of its words
+  ([`drafts.md`](drafts.md)).
+
+### Queued, refused and never confirmed
+
+Every mail write ends in one of four ways: made, **queued**, **refused** or **never confirmed**.
+The core tells them apart in one place for each kind of write (`WriteEnd` for a change to a
+message, a report and a label on it), and a client is never handed an engine error to read.
+
+- **Queued is no failure.** A write waits when the server is out of reach, and also when an older
+  one on the same resource waits, which it goes out after. Nothing says it failed, on any surface:
+  a moved row stays off its list, a folder or a label is drawn as waiting
+  ([`folder-pane.md`](folder-pane.md), rule 27; [`labels.md`](labels.md), rule 18), a send and a
+  draft say they wait.
+- **Refused means nothing was changed**, so what was drawn ahead of the server is taken back: the
+  row returns to its list. That holds for a queued write refused by a later drain too. A server
+  that cannot do what was asked refuses the same way: an IMAP server that cannot expunge one
+  message by its UID deletes none for good, because its expunge would take every other message
+  marked deleted with it. The message stays in Trash.
+- **Never confirmed means it may have been made**: it left, and its answer was lost. It is never
+  repeated, never called failed, and never offered as the same thing to try again. A send and a
+  draft's save are held for the user's answer. Any other change is let go, and the next sync the
+  server answers says what became of it: a moved row stays off its list until then, and a change to
+  a folder or to the list of labels says it may have been made.
 
 ### A send survives the app ending mid-attempt
 
@@ -104,6 +128,7 @@ sent again without asking.
 | Sending | *Sending…* | nothing: it cannot be called back |
 | Awaiting confirmation | *Delivery not confirmed* | Mark as Sent · Send Again |
 | Not sent | *Not sent* | Send Again · Edit · Discard |
+| A draft's save, never confirmed | *Draft may not be saved* | Save Again · Discard |
 
 | Action | Intent | What it does | When the core refuses it |
 |---|---|---|---|
@@ -112,6 +137,8 @@ sent again without asking.
 | **Edit** | `Edit` | **Moves it back into Drafts** and opens it in the composer, files included | Same, and on a message a composer cannot hold (`QueuedRow::editable`) |
 | **Mark as Sent** | `ConfirmSent` | Settles it as delivered; it leaves the Outbox | On a send not awaiting confirmation |
 | **Send Again** on an unconfirmed send | `ConfirmNotSent` | **After the user confirms**, puts it back in the queue and drains immediately | Same |
+| **Save Again** on a held draft | `ConfirmNotSent` | Saves it again at once. It asks nothing first: the worst it leaves is a second draft | On a draft not held |
+| **Discard** on a held draft | `Cancel` | Gives the save up | On a draft being saved |
 
 **Edit saves, then withdraws, then opens.** The message is saved into Drafts first, through the
 outbox, so it is durable before it leaves the queue; then the send is withdrawn; then
@@ -139,6 +166,9 @@ its recipients, so no client offers Send Now, Edit or Cancel on it, and Send Aga
 `ConfirmNotSent`, never `SendNow`. The two Send Again items read the same because to the user they
 are the same request; the intent is what keeps the unconfirmed one from going out on any other
 path.
+
+**A held draft is not a send and is never worded as one**: no *Send*, no *delivery*, and no Edit,
+since the composer it belongs to may still be open.
 
 ## The three surfaces
 
@@ -324,6 +354,13 @@ someone their own file back is noise that repeats on every turn of a long thread
 | Windows | ✅ row menu | ✅ `ContentDialog` | ✅ row menu | ✅ | ✅ InfoBar |
 | Android | ✅ row menu | ✅ `AlertDialog` | ✅ row menu | ✅ | ✅ banner |
 | Linux | ✅ row menu | ✅ modal | ✅ row menu | ✅ | ✅ toast, with an Outbox button |
+
+| Platform | Save Again · Discard on a draft whose save was never confirmed |
+|---|---|
+| macOS / iOS / iPadOS | ✅ context menu |
+| Windows | ✅ row menu |
+| Android | ✅ row menu |
+| Linux | ✅ row menu |
 
 **Each state offers what the first table says and nothing else.** A row in flight offers nothing:
 Apple, Linux and Android leave its menu off, the latter two dropping the overflow control rather

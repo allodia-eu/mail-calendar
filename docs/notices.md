@@ -66,6 +66,8 @@ where its platform puts it. Two platforms showing the same moment show the same 
   for the service where it has one, entered in the same places. Connecting the account or
   removing it takes the notice away. A calendar's or an address book's outage says the same by
   its problem, `PlaintextAddress` or `LedToPlaintext`.
+- **A folder change whose answer was lost is the same notice with other words** (`problem` is
+  `Unconfirmed`): it may have been made, so nothing in it says refused or failed.
 - **A refused folder change is closed where it is held.** Dismissing it clears the refusal the app
   holds, so the two never disagree; but only while the app still holds that refusal. A later refusal on the same
   account is a notice with an id of its own, which a dismiss aimed at the earlier one leaves

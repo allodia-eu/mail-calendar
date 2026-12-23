@@ -49,6 +49,18 @@ This is the opposite of [`sending.md`](sending.md)'s rule, and the two must not 
 send that reached the server is final and is never repeated. A save is repeated every time the
 user pauses.
 
+**A save whose answer was lost is held, not repeated and not failed.** It may be on the server or
+not, and on most transports saving again by itself would store a second copy. `DraftStatus` is
+`Unconfirmed` and the composer says the draft may not have been saved; the row in the Outbox offers
+**Save Again** and **Discard** ([`sending.md`](sending.md)). Nobody has to answer it: the next save
+of the composition takes its place, with whatever is then in the composer, as does its send, and a
+draft nobody goes on writing keeps its row, since that may be the only copy of the words. If the
+lost save did store a copy, the next sync lists it as a draft of its own: its key was in the answer
+that never came, so nothing can name it as the one to replace.
+
+**A save that waits is worded as waiting**, whether the server is out of reach or an older save of
+the same draft is still queued. A send takes the queued saves of its own draft out of the queue.
+
 **A send the Outbox holds takes the stored draft away.** Once Send is pressed the Outbox is
 the message's one place ([`sending.md`](sending.md)), whether it has gone out, is waiting,
 awaits confirmation or was refused, and a copy left in Drafts is a second one: the user would

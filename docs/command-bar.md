@@ -85,6 +85,22 @@ know.
    selection that is partly outside Trash is Delete, and moves what is outside. An account whose
    folders are not known yet offers neither.
 
+   **Delete takes a message out of every folder it is in.** JMAP files one message in several
+   folders at once; the move to Trash names none to leave (`MailEdit::move_to`), so it is in Trash
+   and nowhere else. A message in Trash that another folder holds too is therefore not thrown away
+   yet: in that folder's list, and in every list but Trash's, it is offered Delete. Gmail's labels
+   are no folders here: a message keeps them in Trash.
+
+   **In Trash's own list such a message is offered Delete permanently, which takes it out of Trash
+   and leaves it in the other folder.** The engine decides that as the delete runs, by where the
+   server has the message then, so the question does not promise it gone: the item's
+   `stays_elsewhere` is set when anything it takes is in another folder too, and every platform adds
+   `delete_permanently_also_elsewhere` to the question.
+
+   **A server may be unable to delete one message for good** (IMAP without `UIDPLUS`). It is told
+   nothing and the message stays in Trash ([`sending.md`](sending.md), "Queued, refused and never
+   confirmed").
+
    The write holds the same line: a permanent delete takes only messages filed in Trash, or any on
    an account with no Trash, whichever path asked for it. So no route, now or later, loses mail that
    was never thrown away.
@@ -111,6 +127,7 @@ know.
 | New Mail on the full-width bar, actions over the list column (rule 2) | ✅ | ✅ | ✅ | n/a: no standing bar | n/a: no standing bar |
 | Overflow into ⋯ from the end, no wrapping or scrolling (rule 4) | ✅ | ✅ | ✅ | n/a: icons only | n/a: icons only |
 | Delete permanently only in Trash, always confirmed (rule 6) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The question says a message stays in another folder, from `stays_elsewhere` (rule 6) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Labels from the core's answer, its submenu included (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Reading pane's Delete follows the bar's (rule 8) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -126,6 +143,10 @@ reports its width, with each item in a `GtkRevealer` so it is still measured whi
   `row_menu_over` is the menu ([`row-actions.md`](row-actions.md));
   [`command_bar_tests.rs`](../crates/mailcal-viewmodel/src/command_bar_tests.rs) asserts its order,
   that each action is the row menu's own item over the same rows, and what Delete is in Trash.
+- Which Delete a message in Trash and another folder gets is `row_menu_delete.rs`, asserted in
+  `row_menu_delete_tests.rs`; what the write then sends, in `mail_ops/moves_tests.rs`. The menu and
+  the write ask one rule whether a message is already where a move leaves it
+  (`AccountPlaces::settled_in`).
 - The purge's own line is held at the write, in `bulk_move` and `permanently_delete`
   (`crates/mailcal-app`), and asserted in `tests_selection.rs`.
 - A new bar action is a `RowAction` the row menu offers and a place in rule 3, or it is neither.
