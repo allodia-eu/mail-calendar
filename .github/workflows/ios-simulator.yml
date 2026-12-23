@@ -39,26 +39,20 @@ on:
       - '!global.json'
       - '!renovate.json'
       - '!rust-nightly.toml'
-  # The `ios-simulator` label starts one run, of the pull request as it is then. A later push starts
-  # none: take the label off and put it back to run again.
-  pull_request:
-    types: [labeled]
   # What no commit moves: the runner image, its Xcode and its simulator runtime. Monday and
   # Thursday at 04:47 UTC.
   schedule:
     - cron: '47 4 * * 1,4'
   # By hand, for a branch.
   workflow_dispatch:
-  # A tag, from `ci.yml`.
+  # A tag, from `ci.yml`, and a pull request that asks, from `ios-simulator-on-request.yml`.
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  # The label is in the name because every label put on a pull request starts a run, and one that is
-  # not ours, about to skip its job, would otherwise cancel the suite.
-  group: ios-simulator-${{ github.ref }}-${{ github.event.label.name }}
+  group: ios-simulator-${{ github.ref }}
   # A run asked for again replaces the one before it, and a run on `main` is never cut off by the
   # next.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -83,10 +77,7 @@ env:
 
 jobs:
   ios-simulator:
-    # Any other label starts a run too, and GitHub reports its skipped job as a check. Under a name of
-    # its own that check does not stand in for the suite's result on the same commit.
-    name: ${{ (github.event_name != 'pull_request' || github.event.label.name == 'ios-simulator') && 'iOS simulator suite' || 'iOS simulator suite (another label)' }}
-    if: github.event_name != 'pull_request' || github.event.label.name == 'ios-simulator'
+    name: iOS simulator suite
     runs-on: xcode-27
     # Not yet measured on `main`, where it has to be. The slowest tenth of runs took 29 minutes, but
     # only runs that ended within a 30 minute limit were counted, so how long the rest needed is

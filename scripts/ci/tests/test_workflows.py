@@ -135,7 +135,7 @@ class Workflows(unittest.TestCase):
 
     @unittest.skipIf(bash_problem() != "", bash_problem())
     def test_the_simulator_ignores_only_what_cannot_reach_the_ios_app(self) -> None:
-        push = block(SIMULATOR, "on").split("pull_request:")[0]
+        push = block(SIMULATOR, "on").split("schedule:")[0]
         excluded = re.findall(r"- '!(.+)'", push)
         self.assertIn("docs/**", excluded)
         for pattern in excluded:
