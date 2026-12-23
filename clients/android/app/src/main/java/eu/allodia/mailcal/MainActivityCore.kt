@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
-import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 import uniffi.mailcal_bindings.AccountCredentialStore
 import uniffi.mailcal_bindings.CredentialStoreException
@@ -97,62 +96,75 @@ internal fun MainActivity.engineDataDir(dataSubdir: String?): String =
     }
 
 // The launch over the stored (or dev-override) accounts. The `devMode` that selected the accounts
-// picks the store's subdirectory too, so harness data and real accounts never mix.
-internal fun MainActivity.launchOver(plan: MainActivityBootPlan) = Launch(
-    background = { work -> thread(name = "mailcal-connect", block = work) },
-    main = { work -> mainHandler.post(work) },
-    read = plan.accounts,
-    onRead = { firstRun -> needsSetup = firstRun },
-    open = { configs -> connect(configs, devDataSubdir(plan.devMode), plan.devMode) },
-)
+// picks the store's subdirectory too, so harness data and real accounts never mix. On the main
+// thread, so the core signals to the activity that was made last.
+internal fun MainActivity.launchOver(plan: MainActivityBootPlan): Launch {
+    MailcalApplication.interactiveCore.signals.reach(observer)
+    return Launch(
+        background = { work -> thread(name = "mailcal-connect", block = work) },
+        main = { work -> mainHandler.post(work) },
+        read = plan.accounts,
+        onRead = { firstRun -> needsSetup = firstRun },
+        open = { configs -> connect(configs, devDataSubdir(plan.devMode), plan.devMode) },
+    )
+}
 
-// Build the app over every stored account's config, on the caller's background thread; IMAP login
-// blocks. Throws when the core cannot be opened.
-private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, devMode: String?) {
-    val activity = this
-    val deviceZone = deviceTimeZone()
-    val dataDir = engineDataDir(dataSubdir)
-    val connected = MailcalApp.newAccounts(
-        activity.observer,
+// Opens the core over [configs]. Blocks; throws when it cannot be opened.
+private fun MainActivity.openCore(
+    configs: List<String>,
+    dataSubdir: String?,
+    devMode: String?,
+    deviceZone: String,
+): MailcalApp =
+    MailcalApp.newAccounts(
+        MailcalApplication.interactiveCore.signals,
         // The core's log sink, shared with the background-sync worker (CoreLogger).
         CoreLogger,
         // INFO by default keeps the rotating file log useful over a long window; the
         // Diagnostics screen's "include more detail" toggle persists DEBUG and this
         // re-applies the choice at boot (the live toggle uses setLogLevel).
-        DiagnosticsPrefs.bootLogLevel(activity),
+        DiagnosticsPrefs.bootLogLevel(this),
         configs,
-        dataDir,
+        engineDataDir(dataSubdir),
         deviceZone,
         // Reported raw; the core coarsens them, and sends nothing until the user opts in.
-        DeviceFacts.of(activity),
+        DeviceFacts.of(this),
         // The secure-store writer, handed over HERE rather than set on the returned core.
         // This constructor starts dialing before it returns, and the first OAuth refresh
         // followed 6 ms later on a real launch, while this thread was still inside the
         // call. The setters this replaces ran in the mainHandler.post below, so whether a
         // rotation half a second later was saved came down to whether the main thread got
         // a turn first (docs/provider-oauth.md rule 5).
-        if (devMode == DEV_LINKED) DevLinkedCredentialStore else SecureStoreCredentialStore(activity),
+        if (devMode == DEV_LINKED) DevLinkedCredentialStore else SecureStoreCredentialStore(this),
     ).readiedBy { core ->
         // The notifications choice an older install kept on its own, handed to the core before
         // any pass of this core can announce mail. Only into the real store: a dev account's
         // isolated one is not where the person's choice belongs.
-        if (dataSubdir == null) NotificationsChoiceImport.run(activity) { core.setPreference(it) }
+        if (dataSubdir == null) NotificationsChoiceImport.run(this) { core.setPreference(it) }
         // The DNS setup uses, so a calendar server found through an SRV record can be looked
         // for again when it stops answering. Until it is set, the core does not look again.
-        core.setDnsResolver(AndroidMxResolver(activity))
+        core.setDnsResolver(AndroidMxResolver(this))
         // Where this device remembers what it has synced with the account service, which is
         // what lets the core run a pass. None in a dev-account launch, whose accounts are
         // canned harness ones: sending those up would put a harness mailbox on the
         // developer's own phone.
         val allodiaSyncAllowed = dataSubdir == null
-        if (allodiaSyncAllowed) activity.installAllodiaSyncStore(core)
+        if (allodiaSyncAllowed) installAllodiaSyncStore(core)
+    }
+
+// Puts the process's core on screen, on the caller's background thread. The first activity opens it
+// over every stored account's config, and IMAP login blocks; one made anew in the same process
+// takes the core there is. Throws when the core cannot be opened.
+private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, devMode: String?) {
+    val activity = this
+    val deviceZone = deviceTimeZone()
+    val connected = MailcalApplication.interactiveCore.over(engineDataDir(dataSubdir)) {
+        openCore(configs, dataSubdir, devMode, deviceZone)
     }
     activity.mainHandler.post {
         activity.app = connected
-        // Expose the live core to the background-sync worker so it reuses this instance
-        // instead of opening a second store/runtime while the app is merely backgrounded
-        // (docs/background-sync.md).
-        MailcalApplication.liveCore = WeakReference(connected)
+        // This activity's search is closed, and the one before it may have left one running.
+        connected.dispatch(Intent.Search(null))
         // A boot outage keeps the failed accounts as placeholders, and the core says it as
         // a notice, pulled once below so it shows before any surface signal fires.
         connected.dispatch(Intent.ReportDeviceTimeZone(deviceZone))

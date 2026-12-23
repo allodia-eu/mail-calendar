@@ -75,7 +75,7 @@ class MailSyncWorker(context: Context, params: WorkerParameters) :
             return@withContext Result.success()
         }
         try {
-            val live = MailcalApplication.liveCore?.get()
+            val live = MailcalApplication.interactiveCore.current()
             if (live != null) {
                 // Backgrounded but the process is still alive: reuse the live core rather than
                 // opening a SECOND core over the same store (two SQLite/IMAP handles). A pass is

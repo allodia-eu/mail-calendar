@@ -196,8 +196,8 @@ capturing the redirect), because that is inherently platform-specific.
      single-flight above serializes refreshes because the folder providers share one *source*. It
      stops working the instant there are two sources for one account; and a host produces those
      routinely: on Android a one-time `MailSyncWorker` and the periodic one are different unique-work
-     chains and can overlap, and `MailcalApplication.liveCore` is a `WeakReference`, so a worker can
-     miss a warm core and build a cold one beside it. Two cold cores 6 ms apart, measured:
+     chains and can overlap, and the app can open its own core while a worker's is still running. Two
+     cold cores 6 ms apart, measured:
 
      ```text
      10:58:26.473  oauth: jmap [acct:05f4]: refreshed in 307ms; ... the server ROTATED the refresh token

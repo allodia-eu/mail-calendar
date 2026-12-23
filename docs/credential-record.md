@@ -484,6 +484,10 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | macOS | `errSecUserCanceled`. A Keychain that is locked and did not ask is `Store` |
   | Linux | a Secret Service prompt that was dismissed (`oo7`'s `Dismissed`). A keyring that is locked and did not ask is `Store`. The keyring file of a sandbox asks nobody once it is open |
   | iOS, iPadOS, Android, Windows | never: nobody is asked |
+- **Android stores every account in one sealed vault**, under one key of the Keystore. When that key is lost while the
+  app runs, nothing can open the vault any more: the next save lets go of it and stores its own account alone. The
+  others work until the process ends and are gone at the next launch. The core is not told, because to it that save
+  succeeded.
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone. A write
   or an erase of it that is refused is reported to the person and not made again: the key there was stays in use.
@@ -539,7 +543,9 @@ Android needs no such count: an account is removed there only through the core, 
 that it was erased when the pass hands in what it read before.
 
 Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
-Allodia grant. A background core drops that grant when it opens
+Allodia grant. Android makes its activity anew in a living process, for a language chosen in Settings among others, so
+there the core is the process's and each activity takes the one there is (`InteractiveCore`). A background core drops
+the grant when it opens
 ([`entitlement.md`](../allodia_license/entitlement.md)).
 
 ### Several processes

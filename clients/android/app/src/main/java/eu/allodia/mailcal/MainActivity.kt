@@ -467,6 +467,7 @@ class MainActivity : AppCompatActivity() {
             "activity destroyed (finishing=$isFinishing, changing_config=$isChangingConfigurations)",
         )
         closeAllodiaPurchases()
+        MailcalApplication.interactiveCore.signals.leave(observer)
         super.onDestroy()
     }
 

@@ -13,7 +13,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import uniffi.mailcal_bindings.MailcalApp
 
@@ -43,14 +42,11 @@ class MailcalApplication : Application() {
         var isForeground: Boolean = false
             internal set
 
-        /// A **weak** handle to the foreground live core. The sync worker reuses it while the
-        /// process is still alive (backgrounded but not yet killed) instead of opening a SECOND
-        /// core over the same store (two SQLite/IMAP handles). Weak so it clears once the Activity's
-        /// core is gone, a cold process (killed while backgrounded) then builds a headless core.
-        /// Set by `MainActivity.connect`. See docs/background-sync.md.
-        @Volatile
-        var liveCore: WeakReference<MailcalApp>? = null
-            internal set
+        /// The core the app's screens use, from the first activity until the process ends. The
+        /// sync worker reuses it instead of opening a SECOND core over the same store (two
+        /// SQLite/IMAP handles); a process started for the worker has none, and builds a headless
+        /// one. Opened by `MainActivity.connect`. See docs/background-sync.md.
+        internal val interactiveCore = InteractiveCore<MailcalApp>()
     }
 }
 
