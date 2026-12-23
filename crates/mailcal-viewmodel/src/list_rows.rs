@@ -25,6 +25,9 @@ pub struct ListedRows<'s> {
     /// Whether the list is of Drafts, where a conversation row opens the draft it summarises
     /// ([`conversation_opens`](crate::conversation_opens)).
     pub showing_drafts: bool,
+    /// Whether the list is of an account's Trash, where Delete takes a message out of Trash for
+    /// good whatever other folder holds it too.
+    pub showing_trash: bool,
 }
 
 /// One mailbox-list row: a single message (flat) or a conversation (threaded).

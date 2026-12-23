@@ -188,3 +188,26 @@ async fn a_waiting_move_whose_answer_was_lost_is_settled_by_the_next_sync() {
     app.dispatch(Intent::RefreshMail).await;
     assert_eq!(listed(&app), 2);
 }
+
+#[tokio::test]
+async fn a_delete_for_good_the_server_cannot_do_puts_the_message_back() {
+    let thrown = vec![message("m1", "trash", "First")];
+    let (app, server) = mailbox(FakeProvider::with_trash(thrown).that_cannot_purge()).await;
+    app.dispatch(Intent::SelectFolder {
+        folder: crate::reference::FolderRef::from_parts(ACCOUNT, "trash".to_owned()).unwrap(),
+    })
+    .await;
+    assert_eq!(listed(&app), 1);
+
+    app.dispatch(Intent::PermanentlyDelete {
+        message: msg(ACCOUNT, "m1"),
+    })
+    .await;
+    assert_eq!(listed(&app), 1, "it is still in Trash");
+
+    app.flush_outboxes().await;
+    assert!(
+        server.edits.lock().unwrap().is_empty(),
+        "nothing waits to be tried again"
+    );
+}

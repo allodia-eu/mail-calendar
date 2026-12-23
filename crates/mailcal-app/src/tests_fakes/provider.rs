@@ -78,6 +78,8 @@ pub(crate) struct FakeProvider {
     refuse_edits: Arc<AtomicBool>,
     /// When on, no change is answered ([`unanswered_switch`](Self::unanswered_switch)).
     unanswered: Arc<AtomicBool>,
+    /// Set by [`that_cannot_purge`](Self::that_cannot_purge).
+    cannot_purge: bool,
     /// How many times the app has asked this provider to stream email; i.e. how many syncs it
     /// has driven. Shared ([`syncs`](Self::syncs)) so a test can assert that a *burst* of writes
     /// coalesced into one account-wide re-sync rather than one per message.
@@ -326,6 +328,7 @@ impl Provider for FakeProvider {
         edit: &MailEdit,
     ) -> ProviderResult<MailEditReceipt> {
         self.answers_change()?;
+        self.answers_purge(edit)?;
         if let Some(gate) = &self.edit_gate {
             gate.entered.notify_one();
             gate.release.notified().await;

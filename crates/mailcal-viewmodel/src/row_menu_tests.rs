@@ -75,6 +75,9 @@ pub(crate) fn places() -> AccountPlaces {
         trash: Some(MailboxId::try_from("trash").unwrap()),
         junk: Some(MailboxId::try_from("junk").unwrap()),
         kept: vec![MailboxId::try_from("sent").unwrap()],
+        beside_trash: ["inbox", "archive", "junk", "sent", "work"]
+            .map(|key| MailboxId::try_from(key).unwrap())
+            .to_vec(),
     }
 }
 

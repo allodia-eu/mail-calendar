@@ -75,6 +75,7 @@ pub(crate) fn labels_item<'a>(
         action: RowAction::Labels,
         enabled: true,
         target,
+        stays_elsewhere: false,
         submenu: Some(labels_submenu(account, listed, &carried)),
     }
 }

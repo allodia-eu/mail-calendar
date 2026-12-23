@@ -98,6 +98,10 @@ pub struct RowMenuItem {
     /// cannot nest a menu opens the label picker instead.
     #[uniffi(default = None)]
     pub submenu: Option<RowSubmenu>,
+    /// On Delete permanently: something it takes is also in a folder other than Trash. It leaves
+    /// Trash and stays there, so the question says that instead of promising it is gone.
+    #[uniffi(default = false)]
+    pub stays_elsewhere: bool,
 }
 
 /// One section of a row menu: the items between two separators.
@@ -219,6 +223,7 @@ impl From<AppRowMenuItem> for RowMenuItem {
             target: item.target.map(MenuMessage::from),
             confirm: asks_first(item.action),
             submenu: item.submenu.map(RowSubmenu::from),
+            stays_elsewhere: item.stays_elsewhere,
         }
     }
 }

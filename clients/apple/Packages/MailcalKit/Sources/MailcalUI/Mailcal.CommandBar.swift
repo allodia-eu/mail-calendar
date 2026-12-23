@@ -67,9 +67,10 @@ extension ContentView {
             }
             settleReadingPane(next)
         }
-        if item?.confirm == true {
-            guard item?.enabled == true else { return }
-            pendingPurge = PurgeRequest(message: PurgeWording.message(for: [row]), run: remove)
+        if let item, item.confirm {
+            guard item.enabled else { return }
+            let question = PurgeWording.message(for: [row], staysElsewhere: item.staysElsewhere)
+            pendingPurge = PurgeRequest(message: question, run: remove)
         } else {
             remove()
         }

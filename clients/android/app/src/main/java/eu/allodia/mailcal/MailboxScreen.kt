@@ -181,7 +181,7 @@ internal fun MailboxScreen(
     asking?.let { ask ->
         ConfirmDialog(
             title = L10n.delete_permanently_title(ctx),
-            message = purgeMessage(ctx, ask.rows),
+            message = purgeMessage(ctx, ask.rows, ask.staysElsewhere),
             action = L10n.action_delete_permanently(ctx),
             tag = "purge",
         ) { yes ->

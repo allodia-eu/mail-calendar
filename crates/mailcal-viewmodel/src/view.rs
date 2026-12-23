@@ -256,7 +256,18 @@ impl MailboxListSnapshot {
             rows: &self.rows,
             places: &self.places,
             showing_drafts: self.showing_drafts,
+            showing_trash: self.showing_trash(),
         }
+    }
+
+    fn showing_trash(&self) -> bool {
+        self.places.iter().any(|places| {
+            Some(&places.account) == self.selected_account.as_ref()
+                && places
+                    .trash
+                    .as_ref()
+                    .is_some_and(|trash| Some(trash.key().as_str()) == self.selected.as_deref())
+        })
     }
 }
 

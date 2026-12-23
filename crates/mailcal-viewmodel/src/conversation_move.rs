@@ -7,12 +7,9 @@
 //! Pure over `engine-core` types, so a host without the engine facade decides it exactly as the
 //! native app does.
 
-use engine_core::{
-    ids::{MailboxId, ProviderKey},
-    mail::{Mailbox, MailboxRole},
-};
+use engine_core::ids::{MailboxId, ProviderKey};
 
-use crate::places::{move_target, sent_ids};
+use crate::row_reach::AccountPlaces;
 
 /// One message of a conversation, as much of it as deciding its move needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,17 +48,6 @@ pub enum MoveRole {
     Trash,
 }
 
-impl MoveRole {
-    /// The SPECIAL-USE role of the folder the move lands in.
-    #[must_use]
-    pub fn mailbox_role(self) -> MailboxRole {
-        match self {
-            Self::Archive => MailboxRole::Archive,
-            Self::Trash => MailboxRole::Trash,
-        }
-    }
-}
-
 /// A conversation's move: the messages it takes and the folder they go to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -77,7 +63,7 @@ pub struct ConversationMove {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum NoMove {
-    /// The account has no folder for the role ([`move_target`] finds none).
+    /// The account has no folder for the role.
     NoFolder,
     /// Every message stays put: a Sent copy, a draft, or already in the folder.
     NothingQualifies,
@@ -111,42 +97,43 @@ fn stays_put_by_key<'a>(
 /// Whether a move to `destination` takes one message, filed in the folders keyed `folders`.
 ///
 /// A conversation's member that stays put ([`stays_put`]) does not move; a message row the user
-/// named does, wherever it is. Either way a message already in `destination` has nowhere to go.
-/// A permanent delete has no destination (`None`). The one rule the row menu and the write share.
+/// named does, wherever it is. Either way a message already where the move leaves it has nowhere to
+/// go: in `destination`, and for Trash in no other folder. A permanent delete has no destination
+/// (`None`). The one rule the row menu and the write share.
 pub(crate) fn moves<'a>(
     conversation: bool,
     draft: bool,
-    mut folders: impl Iterator<Item = &'a str> + Clone,
-    kept: &[MailboxId],
+    folders: impl Iterator<Item = &'a str> + Clone,
+    places: &AccountPlaces,
     destination: Option<&MailboxId>,
 ) -> bool {
-    !(conversation && stays_put_by_key(draft, folders.clone(), kept))
-        && destination
-            .is_none_or(|destination| !folders.any(|folder| folder == destination.key().as_str()))
+    !(conversation && stays_put_by_key(draft, folders.clone(), &places.kept))
+        && destination.is_none_or(|destination| !places.settled_in(folders, destination))
 }
 
 /// The messages of a conversation a move to `destination` takes: all of them except drafts,
-/// anything filed in one of the `kept` folders (the account's Sent), and anything already in
-/// `destination`. The row menu enables a move by the same rule. Keeps the order of `messages`.
+/// anything filed in the account's Sent, and anything already where the move leaves it: in
+/// `destination`, and for Trash in no other folder. `places` is the account's
+/// ([`account_places`](crate::account_places)). The row menu enables a move by the same rule. Keeps
+/// the order of `messages`.
 #[must_use]
 pub fn conversation_moves(
     messages: &[ConversationMessage],
-    kept: &[MailboxId],
+    places: &AccountPlaces,
     destination: Option<&MailboxId>,
 ) -> Vec<ProviderKey> {
     messages
         .iter()
         .filter(|message| {
             let folders = message.mailboxes.iter().map(|id| id.key().as_str());
-            moves(true, message.draft, folders, kept, destination)
+            moves(true, message.draft, folders, places, destination)
         })
         .map(|message| message.key.clone())
         .collect()
 }
 
-/// A conversation's Archive or Delete: the folder [`move_target`] resolves for `role` from
-/// `mailboxes`, and the messages [`conversation_moves`] takes there, the account's Sent folders
-/// ([`sent_ids`](crate::sent_ids)) kept.
+/// A conversation's Archive or Delete: the folder of `places` for `role`, and the messages
+/// [`conversation_moves`] takes there.
 ///
 /// # Errors
 ///
@@ -154,16 +141,20 @@ pub fn conversation_moves(
 /// when every message stays put.
 pub fn conversation_move_to_role(
     messages: &[ConversationMessage],
-    mailboxes: &[Mailbox],
+    places: &AccountPlaces,
     role: MoveRole,
 ) -> Result<ConversationMove, NoMove> {
-    let target = move_target(mailboxes, &role.mailbox_role()).ok_or(NoMove::NoFolder)?;
-    let moving = conversation_moves(messages, &sent_ids(mailboxes), Some(&target.id));
+    let target = match role {
+        MoveRole::Archive => places.archive.as_ref(),
+        MoveRole::Trash => places.trash.as_ref(),
+    }
+    .ok_or(NoMove::NoFolder)?;
+    let moving = conversation_moves(messages, places, Some(target));
     if moving.is_empty() {
         return Err(NoMove::NothingQualifies);
     }
     Ok(ConversationMove {
-        target: target.id.clone(),
+        target: target.clone(),
         messages: moving,
     })
 }

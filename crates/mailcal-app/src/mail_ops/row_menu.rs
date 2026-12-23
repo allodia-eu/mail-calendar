@@ -7,7 +7,7 @@
 //! things only the app knows, which folders each account's moves land in and which kind of
 //! device this is.
 
-use engine_api::{AccountId, Provider};
+use engine_api::{AccountId, Mailbox, Provider};
 use mailcal_viewmodel::{
     AccountOffers, AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu,
     account_places,
@@ -94,9 +94,18 @@ impl<P: Provider> App<P> {
                 continue;
             };
             let mailboxes = self.engine.mailboxes(&account).await.unwrap_or_default();
-            places.push(account_places(&account, &mailboxes));
+            places.push(self.places_of(&account, &mailboxes).await);
         }
         places
+    }
+
+    /// Where `account`'s moves land among `mailboxes`: what the menu and the writes both ask.
+    pub(super) async fn places_of(
+        &self,
+        account: &AccountId,
+        mailboxes: &[Mailbox],
+    ) -> AccountPlaces {
+        account_places(account, mailboxes, self.folders_are_labels(account).await)
     }
 }
 

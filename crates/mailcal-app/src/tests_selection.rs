@@ -125,7 +125,7 @@ async fn deleting_a_selection_moves_it_to_trash_rather_than_destroying_it() {
 #[tokio::test]
 async fn permanently_deleting_a_selection_deletes_only_what_is_in_trash() {
     // m1 is in Trash and goes for good; m2 is still in the Inbox, so no purge reaches it however
-    // it was asked for (`docs/row-actions.md`, rule 6).
+    // it was asked for (`docs/command-bar.md`, rule 6).
     let provider = FakeProvider::with_trash(vec![
         message("m1", "trash", "One"),
         message("m2", "a", "Two"),

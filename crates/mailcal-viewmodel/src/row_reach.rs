@@ -160,4 +160,33 @@ pub struct AccountPlaces {
     pub junk: Option<MailboxId>,
     /// The Sent folders: a conversation's move takes nothing out of them.
     pub kept: Vec<MailboxId>,
+    /// The folders other than Trash a message can be filed in beside it. Empty where the account's
+    /// folders are its labels, which a message in Trash keeps until it is destroyed.
+    pub beside_trash: Vec<MailboxId>,
+}
+
+impl AccountPlaces {
+    /// Whether a message filed in the folders keyed `filed` is already where a move to
+    /// `destination` leaves it. A move to Trash takes a message out of every other folder, so one
+    /// that is in Trash and in another folder is not there yet.
+    #[must_use]
+    pub fn settled_in<'a>(
+        &self,
+        mut filed: impl Iterator<Item = &'a str> + Clone,
+        destination: &MailboxId,
+    ) -> bool {
+        let there = filed
+            .clone()
+            .any(|folder| folder == destination.key().as_str());
+        there && !(self.trash.as_ref() == Some(destination) && self.any_beside_trash(&mut filed))
+    }
+
+    /// Whether one of the folders keyed `filed` is a folder beside Trash.
+    pub(crate) fn any_beside_trash<'a>(&self, filed: &mut impl Iterator<Item = &'a str>) -> bool {
+        filed.any(|folder| {
+            self.beside_trash
+                .iter()
+                .any(|place| place.key().as_str() == folder)
+        })
+    }
 }

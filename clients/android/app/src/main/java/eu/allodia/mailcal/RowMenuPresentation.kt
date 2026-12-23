@@ -63,8 +63,11 @@ internal sealed interface RowPick {
     /** Open the rule editor on a rule made from the one message, in Settings. */
     data class CreateRule(val account: String, val key: String) : RowPick
 
-    /** Ask before [then], which cannot be undone; [rows] are what the question names. */
-    data class Ask(val rows: List<SelectedRow>, val then: RowPick) : RowPick
+    /**
+     * Ask before [then], which cannot be undone; [rows] are what the question names, and
+     * [staysElsewhere] whether it says a message stays in another folder.
+     */
+    data class Ask(val rows: List<SelectedRow>, val then: RowPick, val staysElsewhere: Boolean = false) : RowPick
 }
 
 /**
@@ -76,7 +79,7 @@ internal fun rowPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
     val pick = plainPick(item, rows) ?: return null
     if (!item.confirm) return pick
     val named = item.target?.let { listOf(SelectedRow.Message(it.account, it.key)) } ?: rows
-    return RowPick.Ask(named, pick)
+    return RowPick.Ask(named, pick, item.staysElsewhere)
 }
 
 private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
@@ -122,7 +125,7 @@ private fun RowAction.batch(): BulkAction? = when (this) {
 
 /** The bar item as the row menu names it, so a pick runs the menu's own path; null for Sync. */
 internal fun CommandItem.menuItem(): RowMenuItem? = when (val command = command) {
-    is Command.Act -> RowMenuItem(command.action, enabled, target, confirm)
+    is Command.Act -> RowMenuItem(command.action, enabled, target, confirm, staysElsewhere = staysElsewhere)
     Command.Sync -> null
 }
 
@@ -132,15 +135,19 @@ internal fun CommandBar.deleteItem(): CommandItem? = sections.flatMap { it.items
     action == RowAction.DELETE || action == RowAction.PERMANENTLY_DELETE
 }
 
-/** What the question before deleting for good says about [rows]: one, or how many, of which. */
-internal fun purgeMessage(ctx: Context, rows: List<SelectedRow>): String {
+/**
+ * What the question before deleting for good says about [rows]: one, or how many, of which, and
+ * with [staysElsewhere] that a message in another folder too stays there.
+ */
+internal fun purgeMessage(ctx: Context, rows: List<SelectedRow>, staysElsewhere: Boolean): String {
     val threads = rows.count { it is SelectedRow.Thread }
-    return when {
+    val goes = when {
         rows.size == 1 && threads == 1 -> L10n.delete_permanently_conversation(ctx)
         rows.size == 1 -> L10n.delete_permanently_message(ctx)
         threads == 0 -> L10n.delete_permanently_message_many(ctx, rows.size)
         else -> L10n.delete_permanently_conversations(ctx, rows.size)
     }
+    return if (staysElsewhere) "$goes ${L10n.delete_permanently_also_elsewhere(ctx)}" else goes
 }
 
 /**

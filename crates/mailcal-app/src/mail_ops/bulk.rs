@@ -17,7 +17,7 @@ use engine_api::{
 };
 use mailcal_viewmodel::{
     ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
-    move_target, sent_ids,
+    move_target,
 };
 
 use crate::{
@@ -248,7 +248,7 @@ impl<P: Provider> App<P> {
             }
             Destination::Nowhere => None,
         };
-        let sent = sent_ids(&mailboxes);
+        let places = self.places_of(account, &mailboxes).await;
         let mut keys = Vec::new();
         for row in rows {
             match row {
@@ -263,25 +263,31 @@ impl<P: Provider> App<P> {
                         .iter()
                         .map(ConversationMessage::of)
                         .collect();
-                    keys.extend(conversation_moves(&members, &sent, destination.as_ref()));
+                    keys.extend(conversation_moves(&members, &places, destination.as_ref()));
                 }
             }
         }
         let mut keys = deduplicated(keys);
         match &destination {
-            // Named or not, a message already in the destination has nowhere to go: a
+            // Named or not, a message already where the move leaves it has nowhere to go: a
             // conversation's members are judged by `conversation_moves` above, a message row by
-            // the store's record here.
+            // the same rule over the store's record here.
             Some(destination) => {
-                let already = self.filed_in(account, &keys, destination).await;
+                let already = self
+                    .filed_where(account, &keys, |filed| {
+                        places.settled_in(filed.iter().map(|id| id.key().as_str()), destination)
+                    })
+                    .await;
                 keys.retain(|key| !already.contains(key.as_str()));
             }
             // A purge takes only what is in Trash already, or anything on an account with no
             // Trash, so no route to it can lose mail that was never thrown away
-            // (`docs/row-actions.md`, rule 6).
-            None => match move_target(&mailboxes, &MailboxRole::Trash) {
+            // (`docs/command-bar.md`, rule 6).
+            None => match &places.trash {
                 Some(trash) => {
-                    let thrown = self.filed_in(account, &keys, &trash.id).await;
+                    let thrown = self
+                        .filed_where(account, &keys, |filed| filed.contains(trash))
+                        .await;
                     keys.retain(|key| thrown.contains(key.as_str()));
                 }
                 // No folders known yet says nothing about a Trash being absent.
@@ -310,19 +316,19 @@ impl<P: Provider> App<P> {
 }
 
 impl<P: Provider> App<P> {
-    /// Which of `keys` are filed in `folder`, by the store's own record of each message.
-    async fn filed_in(
+    /// Which of `keys` are filed as `test` asks, by the store's own record of each message.
+    async fn filed_where(
         &self,
         account: &AccountId,
         keys: &[ProviderKey],
-        folder: &MailboxId,
+        test: impl Fn(&[MailboxId]) -> bool,
     ) -> HashSet<String> {
         self.engine
             .mail_by_keys(account, keys)
             .await
             .unwrap_or_default()
             .into_iter()
-            .filter(|row| row.mailboxes.iter().any(|id| id.key() == folder.key()))
+            .filter(|row| test(&row.mailboxes))
             .map(|row| row.mail.key.as_str().to_owned())
             .collect()
     }

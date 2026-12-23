@@ -18,6 +18,7 @@ fn act(action: RowAction, enabled: bool) -> CommandItem {
         target: None,
         confirm: action == RowAction::PermanentlyDelete,
         submenu: None,
+        stays_elsewhere: false,
     }
 }
 
@@ -42,6 +43,7 @@ fn bar(enabled: bool, delete: RowAction) -> CommandBar {
                     target: None,
                     confirm: false,
                     submenu: None,
+                    stays_elsewhere: false,
                 }],
             },
         ],
@@ -251,6 +253,7 @@ pub(crate) fn labels_in_the_menu_opens_its_submenu_where_the_core_gives_one() {
     let mut labelled = bar(true, RowAction::Delete);
     labelled.menu.push(CommandItem {
         submenu: Some(crate::ui::labels_submenu::tests::submenu()),
+        stays_elsewhere: false,
         ..act(RowAction::Labels, true)
     });
     row.render(&labelled, MoveContext::default());
@@ -267,6 +270,7 @@ pub(crate) fn labels_in_the_menu_opens_its_submenu_where_the_core_gives_one() {
     let mut held = bar(false, RowAction::Delete);
     held.menu.push(CommandItem {
         submenu: Some(crate::ui::labels_submenu::tests::submenu()),
+        stays_elsewhere: false,
         ..act(RowAction::Labels, false)
     });
     row.render(&held, MoveContext::default());

@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use engine_provider::{ProviderError, ProviderResult};
+use engine_provider::{MailEdit, ProviderError, ProviderResult};
 
 use super::FakeProvider;
 
@@ -41,6 +41,21 @@ impl FakeProvider {
         }
         if self.refuse_edits.load(Ordering::SeqCst) {
             return Err(ProviderError::permanent("change refused"));
+        }
+        Ok(())
+    }
+
+    /// A server that cannot delete one message for good, as an IMAP server without `UID EXPUNGE`
+    /// cannot: the delete is refused before anything is sent, and every other change is made.
+    pub(crate) fn that_cannot_purge(mut self) -> Self {
+        self.cannot_purge = true;
+        self
+    }
+
+    /// How the server answers `edit` when it is a delete for good.
+    pub(super) fn answers_purge(&self, edit: &MailEdit) -> ProviderResult<()> {
+        if self.cannot_purge && matches!(edit, MailEdit::Delete { .. }) {
+            return Err(ProviderError::invalid_state("no UID EXPUNGE"));
         }
         Ok(())
     }

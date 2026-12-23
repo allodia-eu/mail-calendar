@@ -107,7 +107,7 @@ impl<P: Provider> App<P> {
     ///
     /// Only a message in Trash, or on an account with no Trash, is deleted for good: anything
     /// else is refused, so no route here can lose mail that was never thrown away
-    /// (`docs/row-actions.md`, rule 6).
+    /// (`docs/command-bar.md`, rule 6).
     pub(super) async fn permanently_delete(&self, message: MessageRef) {
         let mailboxes = self
             .engine

@@ -77,6 +77,7 @@ impl FakeProvider {
             fail: Arc::new(AtomicBool::new(false)),
             refuse_edits: Arc::new(AtomicBool::new(false)),
             unanswered: Arc::new(AtomicBool::new(false)),
+            cannot_purge: false,
             syncs: Arc::new(AtomicUsize::new(0)),
             email_mailbox: None,
             concurrent_fetches: 1,

@@ -91,6 +91,8 @@ class RowMenuPresentationTest {
             ),
             rowPick(one, conversation),
         )
+        val stays = purge.copy(staysElsewhere = true)
+        assertEquals(true, (rowPick(stays, conversation) as RowPick.Ask).staysElsewhere)
     }
 
     @Test
@@ -99,7 +101,9 @@ class RowMenuPresentationTest {
             sections = listOf(
                 CommandSection(
                     items = listOf(
-                        CommandItem(Command.Act(RowAction.PERMANENTLY_DELETE), true, null, true),
+                        CommandItem(
+                            Command.Act(RowAction.PERMANENTLY_DELETE), true, null, true, staysElsewhere = true,
+                        ),
                         CommandItem(Command.Act(RowAction.ARCHIVE), false, null, false),
                     ),
                 ),
@@ -107,7 +111,10 @@ class RowMenuPresentationTest {
             ),
             menu = emptyList(),
         )
-        assertEquals(item(RowAction.PERMANENTLY_DELETE, confirm = true), bar.deleteItem()?.menuItem())
+        assertEquals(
+            item(RowAction.PERMANENTLY_DELETE, confirm = true).copy(staysElsewhere = true),
+            bar.deleteItem()?.menuItem(),
+        )
         assertNull(bar.sections[1].items[0].menuItem())
     }
 

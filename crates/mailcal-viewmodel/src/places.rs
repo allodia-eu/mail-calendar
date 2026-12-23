@@ -122,18 +122,41 @@ pub fn sent_ids(mailboxes: &[Mailbox]) -> Vec<MailboxId> {
 }
 
 /// Where `account`'s moves land, resolved by [`move_target`] as the writes resolve them, for the
-/// row menu to ask whether a move would take anything.
+/// row menu to ask whether a move would take anything. `folders_are_labels` is whether the
+/// account's folders are its labels (Gmail's), which a message in Trash keeps.
 #[must_use]
-pub fn account_places(account: &AccountId, mailboxes: &[Mailbox]) -> AccountPlaces {
+pub fn account_places(
+    account: &AccountId,
+    mailboxes: &[Mailbox],
+    folders_are_labels: bool,
+) -> AccountPlaces {
     let key = |role: MailboxRole| move_target(mailboxes, &role).map(|mailbox| mailbox.id.clone());
+    let trash = key(MailboxRole::Trash);
+    let beside_trash = places(mailboxes)
+        .filter(|mailbox| !folders_are_labels && Some(&mailbox.id) != trash.as_ref())
+        .map(|mailbox| mailbox.id.clone())
+        .collect();
     AccountPlaces {
         account: account.as_str().to_owned(),
         inbox: key(MailboxRole::Inbox),
         archive: key(MailboxRole::Archive),
-        trash: key(MailboxRole::Trash),
+        trash,
         junk: key(MailboxRole::Junk),
         kept: sent_ids(mailboxes),
+        beside_trash,
     }
+}
+
+/// The folders that are places: neither a label nor a view over mail filed elsewhere (Important,
+/// Flagged, All), which a message is never moved out of.
+fn places(mailboxes: &[Mailbox]) -> impl Iterator<Item = &Mailbox> {
+    mailboxes.iter().filter(|mailbox| {
+        mailbox.kind == MailboxKind::Folder
+            && !matches!(
+                mailbox.role,
+                Some(MailboxRole::Important | MailboxRole::Flagged | MailboxRole::All)
+            )
+    })
 }
 
 /// The folder a message is moved **out of**, so that a move takes it out of the place it is shown
@@ -148,23 +171,18 @@ pub fn account_places(account: &AccountId, mailboxes: &[Mailbox]) -> AccountPlac
 /// 3. else the first place it is filed in, in the order of `mailboxes`.
 ///
 /// `None` when it is filed in no place (a Gmail message with only labels), where the move cannot
-/// say what it leaves and so takes the message out of everything.
+/// say what it leaves, and for a move to Trash: either way the message leaves every folder.
 #[must_use]
 pub fn move_source(
     mailboxes: &[Mailbox],
     filed: &[MailboxId],
     shown: Option<&str>,
+    destination: &MailboxId,
 ) -> Option<MailboxId> {
-    let places: Vec<&Mailbox> = mailboxes
-        .iter()
-        .filter(|mailbox| mailbox.kind == MailboxKind::Folder)
-        // A view over mail filed elsewhere is no place: leaving it takes the message from nowhere.
-        .filter(|mailbox| {
-            !matches!(
-                mailbox.role,
-                Some(MailboxRole::Important | MailboxRole::Flagged | MailboxRole::All)
-            )
-        })
+    if move_target(mailboxes, &MailboxRole::Trash).is_some_and(|trash| trash.id == *destination) {
+        return None;
+    }
+    let places: Vec<&Mailbox> = places(mailboxes)
         .filter(|mailbox| filed.iter().any(|id| id.key() == mailbox.id.key()))
         .collect();
     let in_view = shown.and_then(|key| places.iter().find(|m| m.id.key().as_str() == key));
