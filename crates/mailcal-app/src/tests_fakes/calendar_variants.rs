@@ -135,6 +135,14 @@ impl CalendarFake {
         self
     }
 
+    /// The same, but the answer to every write is lost after it was sent, so it may have landed.
+    pub(crate) fn unanswering(mut self) -> Self {
+        let lost = || ProviderError::needs_confirmation("the connection closed after the write");
+        self.patch_failure = Some(lost);
+        self.create_failure = Some(lost);
+        self
+    }
+
     /// A writable account listing these calendars, each `(id, the colour its server sends)`.
     pub(crate) fn with_server_colors(calendars: &[(&str, Option<&str>)]) -> Self {
         let ids: Vec<&str> = calendars.iter().map(|(id, _)| *id).collect();

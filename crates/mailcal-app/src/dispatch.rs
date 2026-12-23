@@ -222,7 +222,7 @@ impl<P: Provider> App<P> {
                 // drives `CalendarWriteStatus` to `Failed` for the host to surface; logging
                 // it as well is the least this can do until the write becomes durable.
                 if let Err(err) = self.update_event(&event, &edit).await {
-                    log::error!("update_event: the edit was not saved: {err}");
+                    log::error!("update_event failed: {err}");
                 }
             }
             Intent::Events(EventIntent::Respond {
@@ -237,7 +237,7 @@ impl<P: Provider> App<P> {
                 if let Err(err) =
                     Box::pin(self.respond_to_event(&event, response, reply_subject)).await
                 {
-                    log::warn!("respond_to_event: the answer was not sent: {err}");
+                    log::warn!("respond_to_event failed: {err}");
                 }
             }
             Intent::Events(EventIntent::Move { event, drag }) => {
@@ -247,7 +247,7 @@ impl<P: Provider> App<P> {
                 // when the refusal came *before* the write (an event that is not
                 // ours to move), which no client that honours `can_move` can reach.
                 if let Err(err) = self.move_event(&event, &drag).await {
-                    log::error!("move_event: the drag was not saved: {err}");
+                    log::error!("move_event failed: {err}");
                 }
             }
             Intent::RespondToInvitation {
@@ -270,7 +270,7 @@ impl<P: Provider> App<P> {
                 ))
                 .await
                 {
-                    log::error!("respond_to_invitation: the answer was not sent: {err}");
+                    log::error!("respond_to_invitation failed: {err}");
                 }
             }
             Intent::AnswerReplyPrompt {

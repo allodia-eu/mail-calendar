@@ -89,6 +89,12 @@ impl InvitationFake {
         self
     }
 
+    /// A calendar whose answer to every write is lost, its error naming the resource.
+    pub(crate) fn unanswering_writes(mut self) -> Self {
+        self.writes = super::Writes::Unanswered;
+        self
+    }
+
     /// Serves the invitation addressed to every attendee, the account's own identity last
     /// (`imip_source_to_every_attendee`).
     pub(crate) fn addressed_to_every_attendee(mut self) -> Self {

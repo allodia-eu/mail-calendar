@@ -7,7 +7,7 @@ use std::sync::Arc;
 use engine_api::{
     AccountId, Calendar, CalendarDateTime, Conference, ConferenceEdit, ConferenceOrigin,
     ConferenceService, Event, EventDraft, JitsiMeetings, MeetingKey, MeetingRequest,
-    MeetingService, NewConference, Provider, Recurrence, UtcDateTime, resolve_instant_in,
+    MeetingService, NewConference, Provider, ProviderError, ProviderResult, Recurrence, UtcDateTime, resolve_instant_in,
 };
 use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting};
 use mailcal_viewmodel::calendar::MeetingOption;
@@ -26,7 +26,7 @@ pub(crate) struct AccountMeetings {
     pub(crate) service: ConferenceService,
 }
 
-/// A meeting just made at a service for a write, deleted there again if the write fails
+/// A meeting just made at a service for a write, deleted there again if the write is refused
 /// (rule 15).
 pub(crate) struct MadeMeeting {
     service: Arc<dyn MeetingService>,
@@ -172,9 +172,9 @@ impl<P: Provider> App<P> {
         let MeetingChange::Set { choice, words } = change else {
             return Ok(None);
         };
-        let request = || -> Result<MeetingRequest, String> {
+        let request = |key: Option<MeetingKey>| -> Result<MeetingRequest, String> {
             Ok(MeetingRequest {
-                key: mint_key()?,
+                key: key.map_or_else(mint_key, Ok)?,
                 title: title.to_owned(),
                 start,
                 end,
@@ -192,7 +192,9 @@ impl<P: Provider> App<P> {
                     .jitsi_server()
                     .ok_or_else(|| "no Jitsi server is set".to_owned())?;
                 let jitsi = JitsiMeetings::new(&server).map_err(|err| err.to_string())?;
-                let conference = Self::make_meeting(&jitsi, &request()?).await?;
+                let conference = Self::make_meeting(&jitsi, &request(None)?)
+                    .await
+                    .map_err(|err| meeting_not_made(&err))?;
                 Ok(Some((
                     NewConference::attach(conference, (**words).clone()),
                     None,
@@ -207,7 +209,11 @@ impl<P: Provider> App<P> {
                     .await
                     .filter(|maker| maker.service() == *service)
                     .ok_or_else(|| "that account makes no such meeting".to_owned())?;
-                let conference = Self::make_meeting(maker.as_ref(), &request()?).await?;
+                let unanswered = &self.accounts.unanswered_meetings;
+                let request = request(unanswered.key(account, title, start, end))?;
+                let made = Self::make_meeting(maker.as_ref(), &request).await;
+                unanswered.settle(account, &request, made.is_ok());
+                let conference = made.map_err(|err| meeting_not_made(&err))?;
                 let new = NewConference::attach(conference.clone(), (**words).clone());
                 Ok(Some((
                     new,
@@ -225,14 +231,11 @@ impl<P: Provider> App<P> {
     async fn make_meeting(
         service: &dyn MeetingService,
         request: &MeetingRequest,
-    ) -> Result<Conference, String> {
-        service
-            .create_meeting(request)
-            .await
-            .map_err(|err| err.to_string())
+    ) -> ProviderResult<Conference> {
+        service.create_meeting(request).await
     }
 
-    /// Deletes `made` at its service, after the write it was made for failed (rule 15). A delete
+    /// Deletes `made` at its service, after the write it was made for was refused (rule 15). A delete
     /// that fails is logged: the write has already failed, and the person is told that.
     pub(crate) async fn delete_meeting(made: Option<MadeMeeting>) {
         let Some(made) = made else {
@@ -312,7 +315,7 @@ impl<P: Provider> App<P> {
             Ok(Some((new, made))) => Some((draft.conference(new), made)),
             Ok(None) => Some((draft, None)),
             Err(err) => {
-                log::warn!("the new event's video meeting was not made: {err}");
+                log::warn!("the new event was not saved, for want of its video meeting: {err}");
                 None
             }
         }
@@ -413,6 +416,15 @@ impl<P: Provider> App<P> {
     /// `value` as an instant, a zoneless one placed in the app's zone.
     pub(crate) fn instant(&self, value: &CalendarDateTime) -> Result<UtcDateTime, String> {
         resolve_instant_in(value, &self.active_zone()).map_err(|err| err.to_string())
+    }
+}
+
+/// Why no meeting came of a request, for the log.
+fn meeting_not_made(err: &ProviderError) -> String {
+    if err.requires_confirmation() {
+        format!("the meeting may have been made, but its service did not confirm it: {err}")
+    } else {
+        format!("the meeting was not made: {err}")
     }
 }
 

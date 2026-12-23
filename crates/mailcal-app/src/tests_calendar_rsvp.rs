@@ -92,6 +92,38 @@ async fn where_nobody_schedules_the_answer_is_written_and_emailed_from_the_event
     assert_eq!(app.calendar_write_status(), CalendarWriteStatus::Saved);
 }
 
+/// The organiser is told only once the calendar holds the answer, and an answer whose write was
+/// never confirmed is neither saved nor lost.
+#[tokio::test]
+async fn an_unanswered_write_leaves_the_emailed_answer_unconfirmed_and_unsent() {
+    let mut provider = InvitationFake::new()
+        .without_server_scheduling()
+        .unanswering_writes();
+    provider.materialized = true;
+    let sends = provider.sends();
+    let prefs = with_alias();
+    let app = booted(provider, &prefs).await;
+
+    let reason = app
+        .respond_to_event(
+            &evt("acct-a", EVENT_KEY),
+            InvitationResponse::Accept,
+            None,
+        )
+        .await
+        .expect_err("nobody confirmed the write");
+
+    assert_eq!(
+        reason,
+        "the answer may have been stored on the calendar, but the server did not confirm it"
+    );
+    assert_eq!(
+        app.calendar_write_status(),
+        CalendarWriteStatus::Unconfirmed
+    );
+    assert!(sends.lock().unwrap().is_empty());
+}
+
 /// A client holds the answer back while a write is `Saving`, so an answer that writes nothing
 /// must still leave that state, or the detail is left with no button to press.
 #[tokio::test]

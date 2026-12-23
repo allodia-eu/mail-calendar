@@ -264,12 +264,9 @@ impl<P: Provider> App<P> {
                 // server deposited its own copy, or another device stored one first. That is
                 // not a failure to answer: it is the create finding the meeting already there,
                 // which is what the guard is for. Read it back and answer on it. Any other
-                // error is a real failure.
+                // error stops the answer here.
                 if !is_conflict(&err) {
-                    return Err(format!(
-                        "the meeting could not be added to your calendar: {}",
-                        crate::calendar_status::failure_words(&err)
-                    ));
+                    return Err(self.invitation_store_failed(&err));
                 }
                 log::info!("respond_to_invitation: the meeting was already on {place}; using it");
                 let _ = self
