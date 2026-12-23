@@ -107,6 +107,13 @@ fn save_then_load_round_trips_the_preferences() {
             "acct-1".to_owned(),
             BTreeMap::from([("archive".to_owned(), SyncDepth::Months(9))]),
         )]),
+        sign_in_refusals: BTreeMap::from([(
+            "acct-1".to_owned(),
+            crate::SignInRefusals {
+                count: 2,
+                first_at: 1_770_000_000,
+            },
+        )]),
         ai: Box::new(crate::AiPreferences {
             writing_styles: BTreeMap::from([(
                 "me@imap.example.com".to_owned(),

@@ -99,7 +99,7 @@ optional OAuth sign-in, and secure storage of the resulting config.
    shared mailbox.
 
 8. **A sign-in that dies can be re-run in place, from the account's own grant.** An expired or
-   revoked grant raises the expired-sign-in prompt
+   revoked grant raises the expired-sign-in prompt, once it was refused often enough
    ([`provider-oauth.md`](provider-oauth.md) rule 12); for an account connected by *signing in*
    its button re-authorises that account rather than sending the user to Settings:
    `begin_jmap_reauth` builds the authorization URL from the **persisted** endpoints, client id,

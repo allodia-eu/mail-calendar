@@ -14,8 +14,9 @@ use crate::OAuthError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrantRefusal {
     /// The grant is **dead**: expired, revoked here, or withdrawn at the provider
-    /// (`invalid_grant`). Nothing about it recovers by waiting, and the person is signed out
-    /// whether or not this device has noticed.
+    /// (`invalid_grant`, and the server did not call that temporary). A host asks for a new
+    /// sign-in only once it has heard this more than once: a server can say it and accept the
+    /// same token later.
     Dead,
     /// The grant is **alive but under-scoped**: it was issued without a scope this build asked
     /// for (`invalid_scope`). The person is still signed in and most of the app still works;
@@ -26,18 +27,10 @@ pub enum GrantRefusal {
     /// because a server may raise it on an exchange, and because a caller that treated it as
     /// transient would retry a request that cannot ever succeed.
     Underscoped,
-    /// Anything else: a configuration fault, an unreachable endpoint, a body that could not be
-    /// read. Nobody learned anything about the grant, so nothing about it may change.
+    /// Anything else: a refusal the server calls temporary, a configuration fault, an unreachable
+    /// endpoint, a body that could not be read. Nobody learned anything about the grant, so nothing
+    /// about it may change.
     Indeterminate,
-}
-
-impl GrantRefusal {
-    /// Whether signing in again is the remedy; true for a dead grant and an under-scoped one,
-    /// false when nothing was learned.
-    #[must_use]
-    pub const fn needs_reauth(self) -> bool {
-        matches!(self, Self::Dead | Self::Underscoped)
-    }
 }
 
 impl OAuthError {
@@ -45,15 +38,17 @@ impl OAuthError {
     #[must_use]
     pub fn refusal(&self) -> GrantRefusal {
         match self {
+            Self::Endpoint {
+                temporary: true, ..
+            } => GrantRefusal::Indeterminate,
             Self::Endpoint { error, .. } if error == "invalid_grant" => GrantRefusal::Dead,
             Self::Endpoint { error, .. } if error == "invalid_scope" => GrantRefusal::Underscoped,
             _ => GrantRefusal::Indeterminate,
         }
     }
 
-    /// Whether this error means the stored grant is dead and the user must sign in
-    /// again (an `invalid_grant` from the endpoint), versus a transient/config fault a
-    /// caller might retry or surface differently.
+    /// Whether this is a definite refusal of the grant ([`GrantRefusal::Dead`]), rather than a
+    /// fault that says nothing about it.
     #[must_use]
     pub fn is_invalid_grant(&self) -> bool {
         self.refusal() == GrantRefusal::Dead

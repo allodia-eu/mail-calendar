@@ -194,6 +194,15 @@ impl ConnectedAccount {
         }
     }
 
+    /// Whether it signs in with a grant, rather than a password or a pasted token.
+    pub(crate) fn has_grant(&self) -> bool {
+        match self {
+            Self::Imap { config, .. } => config.oauth.is_some(),
+            Self::Microsoft { .. } | Self::Google { .. } => true,
+            Self::Jmap { config, .. } => config.oauth.is_some(),
+        }
+    }
+
     /// The uses its provider's grant does not cover, for a kind that says so.
     pub(crate) fn withheld(&self) -> mailcal_account::Capabilities {
         match self {

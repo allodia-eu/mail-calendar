@@ -172,7 +172,9 @@ impl<P: Provider> App<P> {
         seen: SignInsSeen,
         elapsed_ms: Option<u64>,
     ) {
-        if let Some(reachable) = outcome.reachable {
+        let (reachable, signin_expired) =
+            self.judge_refusal(id, outcome.reachable, outcome.signin_expired);
+        if let Some(reachable) = reachable {
             let counted = self.note_account_pass(id, acct, reachable, clock);
             if let Some(elapsed_ms) = elapsed_ms.filter(|_| counted) {
                 self.track_sync(id, reachable, elapsed_ms);
@@ -180,10 +182,10 @@ impl<P: Provider> App<P> {
         }
         // Reached, not complete: a folder that fails on every pass must not hide a message in
         // another one for good.
-        if outcome.reachable == Some(true) {
+        if reachable == Some(true) {
             self.settle_doubted_rows(id, clock.began());
         }
-        self.apply_signin_expired(id, seen, outcome.signin_expired);
+        self.apply_signin_expired(id, seen, signin_expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
         self.invalidate_list_cache();
     }
@@ -287,10 +289,12 @@ impl<P: Provider> App<P> {
 
     /// A catch-up refresh after a placeholder account reconnects with live providers. It retries
     /// through transient scope contention so boot's placeholder refresh or just-started watches
-    /// cannot make the resumed backfill silently give up.
+    /// cannot make the resumed backfill silently give up. What was queued while the account could
+    /// not connect goes out after it.
     pub async fn refresh_reconnected_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
+        self.drain_account(id).await;
         self.prefetch_account_bodies(id).await;
     }
 
@@ -305,6 +309,7 @@ impl<P: Provider> App<P> {
     pub async fn refresh_repaired_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
+        self.drain_account(id).await;
         self.warm_added_account(id).await;
     }
 

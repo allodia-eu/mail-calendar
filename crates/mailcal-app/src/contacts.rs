@@ -222,14 +222,12 @@ impl<P: Provider> App<P> {
                     );
                 }
             } else if account.calendar_provider.is_none() {
+                let expired = signin_expired(discovery, reaches.into_iter());
+                let (verdict, expired) = self.judge_refusal(&account.id, verdict, expired);
                 if let Some(reachable) = verdict {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(
-                    &account.id,
-                    seen,
-                    signin_expired(discovery, reaches.into_iter()),
-                );
+                self.apply_signin_expired(&account.id, seen, expired);
             }
         }
         if sources == 0 {

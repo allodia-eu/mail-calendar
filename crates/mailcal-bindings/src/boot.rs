@@ -162,6 +162,8 @@ pub(crate) fn build_accounts(
     }
     // Before any account is registered, so each one's learned DAV principals come with it.
     registry.keep_dav_starts_in(mailcal_account::DavStartsFile::in_dir(&base));
+    // Before anything asks for a token: a refusal is counted as it is answered.
+    registry.count_refusals_in(mailcal_app::GrantRefusals::stored_in(prefs_path.clone()));
     // The token sink every OAuth account's refresh shares, built over the host's store before
     // anything connects: so a rotation handed back by the very first refresh of this process
     // is persisted rather than dropped. Neither kind of boot has a later moment to install it:
@@ -203,6 +205,7 @@ pub(crate) fn build_accounts(
         let mut connected = Vec::with_capacity(dialed.len());
         for (account, failure) in dialed {
             let id = account.id.as_str().to_owned();
+            let failure = failure.map(|failure| failure.judged(registry.asks_to_sign_in(&id)));
             record_dial_outcome(
                 account,
                 id,
@@ -293,6 +296,10 @@ pub(crate) fn build_accounts(
     app.adopt_device_defaults(device_class);
     let app = Arc::new(app);
     app.set_links_source(registry.links_source());
+    app.count_refusals_in(Arc::clone(registry.refusals()), {
+        let registry = Arc::downgrade(&registry);
+        move |id| registry.upgrade()?.grant_of(id)
+    });
     // Seed what every account's synchronous headless dial already found, so the state is there the
     // instant the host pulls connectivity: the outage badge and its technical detail, or: for a
     // credential the server *refused*: the reconnect prompt instead, on the same terms
@@ -394,8 +401,9 @@ pub(crate) fn build_accounts(
     mailcal.install_rules_runner();
     mailcal.install_labels_runner();
     // Only an interactive app reads each account's automatic reply: a background worker's brief
-    // pass has no notice to draw.
+    // pass has no notice to draw. Nor does it stay long enough to bring an account back.
     if start_live_sync {
+        mailcal.restore_renewed_grants();
         mailcal.install_automatic_replies();
         mailcal.install_scheduling();
         mailcal.install_zoom(zoom);

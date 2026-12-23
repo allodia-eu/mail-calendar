@@ -26,6 +26,7 @@ use crate::{
     SharedRegistry, account_registry::AccountDial, background::BackgroundManager, connection_log,
 };
 
+mod restored;
 mod schedule;
 mod uses;
 
@@ -178,20 +179,26 @@ pub(crate) async fn reconnect_all(
                         .push(id.clone());
                     Some(id)
                 }
-                Err(err) if err.signin_expired() => {
+                Err(err) if err.signin_expired() && app.asks_to_sign_in(&id) => {
                     // The server answered; it refused the stored credential, whichever kind the
-                    // account holds (`docs/provider-oauth.md` rule 12). Raise the reconnect prompt
-                    // and deliberately do NOT badge the account unreachable: "can't reach this
-                    // account's server" would be a lie, and it points the user at waiting rather
-                    // than at the sign-in or the Settings field that is the only remedy. This is
-                    // the path a refused credential actually takes on every client: the interactive
-                    // app dials nothing synchronously, so it surfaces here at boot, never through
-                    // the sync-pass classifier.
+                    // account holds, and a grant often enough to ask about it
+                    // (`docs/provider-oauth.md` rule 12); until then the account is one that
+                    // cannot connect, below. Raise the reconnect prompt and deliberately do NOT
+                    // badge the account unreachable: "can't reach this account's server" would be
+                    // a lie, and it points the user at waiting rather than at the sign-in or the
+                    // Settings field that is the only remedy. This is the path a refused credential
+                    // actually takes on every client: the interactive app dials nothing
+                    // synchronously, so it surfaces here at boot, never through the sync-pass
+                    // classifier.
                     app.note_signin_expired_of(&id, seen);
                     // The account failed whole, so what its calendar or contacts last said is
                     // no longer the news; the account's own prompt is.
                     app.note_use_problems(&id, app.use_problems(&id).paused_only());
-                    // Not re-queued: only a replaced credential can change the answer.
+                    // Not re-queued: only a replaced credential can change the answer, unless the
+                    // grant was renewed while this verdict was on its way.
+                    if !app.asks_to_sign_in(&id) {
+                        requeue(&disconnected, &requeued, &id);
+                    }
                     log::warn!("reconnect: account[{index}] sign-in refused by the server: {err}");
                     // Without mail, the server that refused is its calendar or address book
                     // server, which may have moved and left the old one refusing.
@@ -308,6 +315,10 @@ fn requeue(disconnected: &Mutex<HashSet<String>>, requeued: &Mutex<Vec<String>>,
 #[cfg(test)]
 #[path = "reconnect/signin_refused_tests.rs"]
 mod signin_refused_tests;
+
+#[cfg(test)]
+#[path = "reconnect/grant_refused_tests.rs"]
+mod grant_refused_tests;
 
 #[cfg(test)]
 #[path = "reconnect/refresh_redial_tests.rs"]

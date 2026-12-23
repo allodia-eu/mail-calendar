@@ -23,6 +23,11 @@ pub(crate) fn asked_again(redialling: &Redialling, id: &str) -> bool {
     lock(redialling).get(id).copied().unwrap_or(false)
 }
 
+/// Whether `id` is being dialled right now.
+pub(crate) fn being_dialled(redialling: &Redialling, id: &str) -> bool {
+    lock(redialling).contains_key(id)
+}
+
 /// Locks a set a [`Claim`] gives back to, poisoned or not: an id left claimed is never dialled
 /// again, and one left out of `disconnected` is not either.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -126,7 +131,6 @@ impl MailcalApp {
     /// of a connected one. What a dial finds to dial at once after it (a shared store whose parent
     /// connected, an account a change was asked for meanwhile) is dialled this way, so one
     /// Refresh never dials an account that failed in it a second time.
-    #[cfg(test)]
     pub(crate) fn retry_only(&self, ids: &[String]) {
         self.retry_only_holding(ids, None);
     }

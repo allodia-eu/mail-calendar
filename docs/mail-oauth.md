@@ -133,7 +133,8 @@ is recorded here.
    the source once for a replacement, which refreshes before the token's stated expiry; adapters
    refusing the same token share one refresh. A server that keeps refusing the account's tokens
    therefore costs one refresh per refused request, which is replaced once and then fails as
-   `Authentication`, leaving the account waiting for a sign-in. A source that gives no credential
+   `Authentication`, leaving the account one that cannot connect; the person is asked only once
+   its grant is refused ([`provider-oauth.md`](provider-oauth.md) rule 12). A source that gives no credential
    (its token endpoint out of reach, or no answer within the engine's deadline) fails the dial or
    request before anything is sent, and the engine says so on the failure
    (`ProviderError::is_credential_failure`): the connection is kept and the request is not made

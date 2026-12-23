@@ -6,10 +6,8 @@ use time::{Duration, OffsetDateTime};
 
 use super::{
     GraphTokenSource, REFRESH_SKEW,
-    failure::{
-        DEAD_GRANT_COOLDOWN, FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN,
-        RefreshFailure,
-    },
+    failure::{FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN, RefreshFailure},
+    sink::RefusedGrant,
 };
 use crate::AccountError;
 
@@ -36,7 +34,10 @@ impl GraphTokenSource {
     /// failure therefore became one request per waiting provider, and if the first request
     /// did reach the server, every one after it was a replay of a spent token, which is what
     /// a ratcheting server revokes the grant over.
-    fn recent_failure(&self, now: OffsetDateTime) -> Option<(FailureKind, String, Duration)> {
+    pub(super) fn recent_failure(
+        &self,
+        now: OffsetDateTime,
+    ) -> Option<(FailureKind, String, Duration)> {
         let state = self
             .credential
             .state()
@@ -44,7 +45,8 @@ impl GraphTokenSource {
             .expect("token state mutex poisoned");
         let failure = state.last_failure.as_ref()?;
         let until = failure.at + failure.kind.cooldown();
-        (now < until).then(|| (failure.kind, failure.message.clone(), until - now))
+        (failure.at <= now && now < until)
+            .then(|| (failure.kind, failure.message.clone(), until - now))
     }
 
     /// Remembers a failed refresh so the callers behind it take this outcome rather than
@@ -88,7 +90,7 @@ impl GraphTokenSource {
 
     /// Returns a valid access token, refreshing (and caching) it when the current one is
     /// missing or within `REFRESH_SKEW` of expiry. A refresh that rotates the refresh
-    /// token updates the cache and notifies the [`TokenSink`].
+    /// token updates the cache and notifies the [`TokenSink`](super::TokenSink).
     ///
     /// **Exactly one refresh runs at a time per account**, and every other caller waits for it
     /// and takes its result; its *failure* as readily as its success. That is not an
@@ -99,8 +101,11 @@ impl GraphTokenSource {
     ///
     /// # Errors
     ///
-    /// Returns [`AccountError::SigninRejected`] if the refresh token is revoked/expired
-    /// (re-authenticate), or [`AccountError::Graph`] on a transient refresh failure.
+    /// Returns [`AccountError::SigninRejected`] if the refresh token was refused and the host asks
+    /// the person to sign in again ([`TokenSink::sign_in_refused`]), or [`AccountError::Graph`]
+    /// when it was refused and they are not asked, or not renewed for any other reason.
+    ///
+    /// [`TokenSink::sign_in_refused`]: super::TokenSink::sign_in_refused
     pub async fn access_token(&self) -> Result<String, AccountError> {
         // Fast path: a cached token still comfortably valid, taken without serializing.
         if let Some(token) = self.cached(OffsetDateTime::now_utc()) {
@@ -128,6 +133,9 @@ impl GraphTokenSource {
                 kind.describe(),
                 remaining.whole_seconds(),
             );
+            if let FailureKind::Refused(_) = kind {
+                self.try_again_after(remaining);
+            }
             return Err(kind.error(&message));
         }
         let (refresh_token, had_token, attempts) = {
@@ -176,27 +184,31 @@ impl GraphTokenSource {
         let started = std::time::Instant::now();
         let tokens = match self.oauth.refresh(&refresh_token, now).await {
             Ok(tokens) => tokens,
-            // Both refusals that never recover, and the line support reads first. A dead grant
-            // (`invalid_grant`) and an under-scoped one (`invalid_scope`) mean different things
-            // about the person (signed out versus still signed in) but for a token source they
-            // are the same fact: this refresh token will not mint a token again, and only consent
-            // changes that. Retrying either is what a caller does when it mistakes them for an
-            // outage, and it never ends.
-            Err(err) if err.refusal().needs_reauth() => {
+            // The one answer that is about the grant itself, and still no proof that it is over:
+            // the host counts these and says whether the person is asked. Everything else,
+            // a refused scope included, is a refresh that did not work this time.
+            Err(err) if err.is_invalid_grant() => {
+                let refused = match self.sink.as_ref() {
+                    Some(sink) => sink.sign_in_refused(&self.account, self.sign_in()).await,
+                    None => RefusedGrant::NOW,
+                };
                 log::warn!(
-                    "oauth: {provider} [{account_handle}]: the server REFUSED the stored refresh token \
-                     after {}ms: the sign-in cannot be renewed and only a fresh one \
-                     helps, not asking again for {}m: {err}",
+                    "oauth: {provider} [{account_handle}]: the server REFUSED the stored refresh \
+                     token after {}ms; {}, and the next try is in {}m: {err}",
                     started.elapsed().as_millis(),
-                    DEAD_GRANT_COOLDOWN.whole_minutes(),
+                    if refused.ask {
+                        "the account has to be signed in to again"
+                    } else {
+                        "the account waits, since a refusal can pass"
+                    },
+                    refused.next_try.whole_minutes(),
                 );
-                // Remembered like any other failure. Nothing about a dead grant changes by
-                // asking again, and every provider on the account is queued behind this one.
-                self.note_failure(now, FailureKind::DeadGrant, err.to_string());
-                if let Some(sink) = self.sink.as_ref() {
-                    sink.sign_in_refused(&self.account, self.sign_in()).await;
-                }
-                return Err(AccountError::SigninRejected(err.to_string()));
+                // Remembered like any other failure: every provider on the account is queued
+                // behind this one.
+                let kind = FailureKind::Refused(refused);
+                self.note_failure(now, kind, err.to_string());
+                self.try_again_after(refused.next_try);
+                return Err(kind.error(&err.to_string()));
             }
             Err(err) => {
                 // Two very different failures used to share this arm and this sentence. The
@@ -284,6 +296,7 @@ impl GraphTokenSource {
             sink.scopes_granted(&self.account, self.sign_in(), &granted)
                 .await;
         }
+        self.tell_renewed().await;
         Ok(access)
     }
 }

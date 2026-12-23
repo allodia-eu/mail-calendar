@@ -270,16 +270,14 @@ fn the_authorization_request_still_asks_for_every_scope_this_build_wants() {
 
 #[tokio::test]
 async fn an_invalid_scope_refusal_is_classified_as_under_scoped_not_as_a_dead_grant() {
-    // The two have the same remedy (sign in again) and very different meanings: a dead grant
-    // means signed out, an under-scoped one means still signed in with a feature asleep. A
-    // caller that flattened them would sign somebody out over a scope.
+    // A dead grant means signed out, an under-scoped one means still signed in with a feature
+    // asleep. A caller that flattened them would sign somebody out over a scope.
     let body = r#"{"error":"invalid_scope","error_description":"unable to issue scope mailcal:accounts:read"}"#;
     let provider = provider_at(mock_endpoint(http_response("400 Bad Request", body)));
     let err = refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
         .await
         .unwrap_err();
     assert_eq!(err.refusal(), crate::GrantRefusal::Underscoped);
-    assert!(err.refusal().needs_reauth());
     assert!(
         !err.is_invalid_grant(),
         "an under-scoped grant is not a dead one"
@@ -306,11 +304,69 @@ async fn an_oauth_error_body_becomes_a_classified_endpoint_error() {
         .await
         .unwrap_err();
     match err {
-        OAuthError::Endpoint { error, description } => {
+        OAuthError::Endpoint {
+            error, description, ..
+        } => {
             assert_eq!(error, "invalid_grant");
             assert!(description.unwrap().contains("expired"));
         }
         other => panic!("expected Endpoint, got {other:?}"),
+    }
+}
+
+/// Only an `invalid_grant` that stands says anything about the grant: one the server marks
+/// `temporary`, or sends with a status of its own trouble, passes by itself.
+#[tokio::test]
+async fn only_a_lasting_invalid_grant_refuses_the_grant() {
+    use crate::GrantRefusal::{Dead, Indeterminate, Underscoped};
+    for (status, body, says) in [
+        ("400 Bad Request", r#"{"error":"invalid_grant"}"#, Dead),
+        ("401 Unauthorized", r#"{"error":"invalid_grant"}"#, Dead),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":false}"#,
+            Dead,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":true}"#,
+            Indeterminate,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":"true"}"#,
+            Indeterminate,
+        ),
+        (
+            "429 Too Many Requests",
+            r#"{"error":"invalid_grant"}"#,
+            Indeterminate,
+        ),
+        (
+            "503 Service Unavailable",
+            r#"{"error":"invalid_grant"}"#,
+            Indeterminate,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_scope"}"#,
+            Underscoped,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_client"}"#,
+            Indeterminate,
+        ),
+        ("400 Bad Request", "invalid_grant", Indeterminate),
+        ("403 Forbidden", "<html>blocked</html>", Indeterminate),
+        ("200 OK", r#"{"error":"invalid_grant"}"#, Indeterminate),
+    ] {
+        let provider = provider_at(mock_endpoint(http_response(status, body)));
+        let err = refresh(&reqwest::Client::new(), &provider, "rt", epoch())
+            .await
+            .unwrap_err();
+        assert_eq!(err.refusal(), says, "{status} {body}");
+        assert_eq!(err.is_invalid_grant(), says == Dead, "{status} {body}");
     }
 }
 
@@ -324,7 +380,9 @@ async fn a_non_json_error_body_still_surfaces_the_status() {
         .await
         .unwrap_err();
     match err {
-        OAuthError::Endpoint { error, description } => {
+        OAuthError::Endpoint {
+            error, description, ..
+        } => {
             assert!(error.contains("500"));
             assert_eq!(description.as_deref(), Some("upstream boom"));
         }

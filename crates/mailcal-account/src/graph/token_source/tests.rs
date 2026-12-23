@@ -2,24 +2,19 @@
 //! memo, and the reach classification that decides whether re-presenting a refresh token is
 //! safe or is a replay. Its own file so the production type stays under the 500-line cap.
 
-use std::sync::{
-    Mutex,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::{Mutex, atomic::Ordering};
 
 use async_trait::async_trait;
 use mailcal_oauth::TokenRequestReach;
 
 use super::{
-    failure::{DEAD_GRANT_COOLDOWN, FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN},
+    failure::{FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN},
     test_support::{
-        dead_grant_token_endpoint, flaky_token_endpoint, mock_token_endpoint,
-        ratcheting_token_endpoint, refused_token_endpoint, source_at, source_for, source_sharing,
-        token_endpoint, unique_account,
+        flaky_token_endpoint, mock_token_endpoint, ratcheting_token_endpoint,
+        refused_token_endpoint, source_at, source_for, source_sharing, unique_account,
     },
     *,
 };
-use crate::http_fake::Reply;
 
 /// The other half of the bug the single-flight was written for, and the half it missed.
 ///
@@ -199,14 +194,13 @@ async fn access_token_refreshes_once_then_serves_from_cache() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// What a sink was told: each rotated refresh token, each scope set a refresh named, how often
-/// the grant was refused, and the sign-in each of these named.
+/// What a sink was told: each rotated refresh token, each scope set a refresh named, and the
+/// sign-in each of these named.
 #[derive(Default)]
 struct Recorder {
     sign_ins: Mutex<Vec<SignInNumber>>,
     rotated: Mutex<Vec<String>>,
     granted: Mutex<Vec<Vec<String>>>,
-    refused: AtomicUsize,
 }
 
 #[async_trait]
@@ -235,11 +229,6 @@ impl TokenSink for Recorder {
             .lock()
             .unwrap()
             .push(granted.as_slice().to_vec());
-    }
-
-    async fn sign_in_refused(&self, _account: &AccountId, sign_in: SignInNumber) {
-        self.sign_ins.lock().unwrap().push(sign_in);
-        self.refused.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -331,121 +320,6 @@ async fn a_refresh_that_names_no_scope_reports_none() {
         refresh_answered_by(r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#)
             .await;
     assert!(recorder.granted.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn an_invalid_grant_refresh_is_a_reauth_signal() {
-    let body = r#"{"error":"invalid_grant","error_description":"revoked"}"#;
-    // A 200 wrapper won't do: the endpoint must be non-2xx for an error body.
-    let (endpoint, _hits) =
-        token_endpoint(move |_| Reply::Status("400 Bad Request", body.to_owned()));
-    let source = source_at(endpoint, None);
-    let err = source.access_token().await.unwrap_err();
-    assert!(matches!(err, AccountError::SigninRejected(_)));
-}
-
-/// A grant that predates a scope this build wants is refused the same way, and must reach the
-/// same prompt.
-///
-/// It used to fall into the transient arm, which is the worst of both: the refresh cannot ever
-/// succeed, so the account retried on every cool-down for as long as it existed, and the person
-/// was never told the one thing that would fix it. A refresh no longer names a scope
-/// (`mailcal-oauth`), so this should be unreachable from our own requests: a server may still
-/// raise it, and it is the classification rather than the request that decides what a caller does.
-#[tokio::test]
-async fn an_invalid_scope_refresh_is_a_reauth_signal_too_not_something_to_retry() {
-    let body = r#"{"error":"invalid_scope","error_description":"unable to issue scope Mail.Send"}"#;
-    let (endpoint, _hits) =
-        token_endpoint(move |_| Reply::Status("400 Bad Request", body.to_owned()));
-    let source = source_at(endpoint, None);
-    let err = source.access_token().await.unwrap_err();
-    assert!(
-        matches!(err, AccountError::SigninRejected(_)),
-        "an under-scoped grant needs consent, not a retry; got {err:?}"
-    );
-}
-
-/// A grant the server has refused is not asked about again, and every caller behind the memo
-/// still learns the sign-in is dead.
-///
-/// Both halves matter, and the second is why the memo carries a *kind* rather than only a reach.
-/// `invalid_grant` deliberately bypassed the cool-down at first, so a production log shows four
-/// refreshes in under two minutes (08:39:56 → 08:41:41), each presenting a token the server had
-/// already rejected, and on an account with several providers, each of them queues up to do it
-/// again. But a memo that flattened this into a transient error would be worse than the traffic:
-/// the "sign in again" prompt would then appear only for whichever caller happened to reach the
-/// server first, and every other one would report an outage over a credential that is dead.
-#[tokio::test]
-async fn a_dead_grant_is_not_asked_about_again_and_still_reads_as_an_expired_signin() {
-    let (endpoint, hits) = dead_grant_token_endpoint();
-    let recorder = Arc::new(Recorder::default());
-    let source = source_at(endpoint, Some(Arc::clone(&recorder) as Arc<dyn TokenSink>));
-
-    let first = source.access_token().await.unwrap_err();
-    assert!(
-        matches!(first, AccountError::SigninRejected(_)),
-        "{first:?}"
-    );
-    assert_eq!(hits.load(Ordering::SeqCst), 1);
-
-    for _ in 0..3 {
-        let err = source.access_token().await.unwrap_err();
-        assert!(
-            matches!(err, AccountError::SigninRejected(_)),
-            "a remembered dead grant must keep raising the re-authentication prompt rather than \
-             degrading to an outage: {err:?}",
-        );
-    }
-
-    assert_eq!(
-        hits.load(Ordering::SeqCst),
-        1,
-        "the account re-presented a refresh token the server had already refused",
-    );
-    assert_eq!(
-        recorder.refused.load(Ordering::SeqCst),
-        1,
-        "the host is told once, when the server refused it",
-    );
-    assert_eq!(
-        source.last_failure(),
-        Some((FailureKind::DeadGrant, DEAD_GRANT_COOLDOWN.whole_seconds())),
-    );
-}
-
-/// Signing back in clears the memo, which is the only reason a 30-minute cool-down on a dead
-/// grant is safe to hold.
-///
-/// The claim being checked is a claim about *recovery*: the two paths that fix a dead grant either
-/// build a whole new token source (JMAP re-auth replaces the registry entry) or seed this one with
-/// the freshly exchanged access token. If the second did not clear the failure, a user who had
-/// just re-authenticated would sit and watch a stale mailbox for half an hour with nothing to do
-/// about it: a far worse bug than the one the memo fixes.
-#[tokio::test]
-async fn seeding_a_fresh_sign_in_clears_a_remembered_dead_grant() {
-    let (endpoint, hits) = dead_grant_token_endpoint();
-    let source = source_at(endpoint, None);
-    assert!(source.access_token().await.is_err());
-    assert!(source.last_failure().is_some());
-
-    // What every OAuth completion path does with the access token the code exchange returned.
-    source.seed_access_token(
-        "AT-FRESH".to_owned(),
-        OffsetDateTime::now_utc() + Duration::hours(1),
-    );
-
-    assert_eq!(
-        source.access_token().await.unwrap(),
-        "AT-FRESH",
-        "a re-authenticated account is still parked behind the cool-down of the credential it \
-         replaced",
-    );
-    assert_eq!(
-        hits.load(Ordering::SeqCst),
-        1,
-        "the seeded token is used as-is, nothing needs refreshing yet",
-    );
-    assert!(source.last_failure().is_none());
 }
 
 /// A server that refuses a token before its stated expiry (revoked, or clocks that disagree)

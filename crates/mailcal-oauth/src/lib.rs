@@ -112,15 +112,17 @@ pub enum OAuthError {
     /// revokes the grant. See [`OAuthError::reach`].
     #[error("oauth response lost after the server answered: {0}")]
     ResponseLost(#[source] reqwest::Error),
-    /// The provider returned an OAuth error (RFC 6749 §5.2). `invalid_grant` means the
-    /// grant is expired/revoked and the user must re-authenticate; others are usually
-    /// configuration faults.
-    #[error("oauth endpoint error: {error}; {}", .description.as_deref().unwrap_or("(no description)"))]
+    /// The provider returned an OAuth error (RFC 6749 §5.2). What it means for the grant is
+    /// [`OAuthError::refusal`]'s to answer.
+    #[error("oauth endpoint error{}: {error}; {}", if *.temporary { " (temporary)" } else { "" }, .description.as_deref().unwrap_or("(no description)"))]
     Endpoint {
         /// The machine-readable error code (e.g. `invalid_grant`).
         error: String,
         /// The provider's human-readable detail, when present.
         description: Option<String>,
+        /// Whether the server says the refusal passes by itself: it marked the error
+        /// `temporary`, or answered 429 or 5xx.
+        temporary: bool,
     },
     /// A success response could not be parsed as a token response: a protocol mismatch.
     #[error("decoding oauth response: {0}")]
@@ -284,6 +286,7 @@ pub fn parse_callback(
         return Err(OAuthError::Endpoint {
             error: error.clone(),
             description: params.get("error_description").cloned(),
+            temporary: false,
         });
     }
     match params.get("state") {
@@ -395,7 +398,9 @@ mod tests {
         )
         .unwrap_err();
         match err {
-            OAuthError::Endpoint { error, description } => {
+            OAuthError::Endpoint {
+                error, description, ..
+            } => {
                 assert_eq!(error, "access_denied");
                 assert_eq!(description.as_deref(), Some("user cancelled"));
             }
@@ -468,6 +473,7 @@ mod tests {
         let err = OAuthError::Endpoint {
             error: "invalid_grant".to_owned(),
             description: None,
+            temporary: false,
         };
         assert!(err.is_invalid_grant());
         assert!(!OAuthError::Decode("x".to_owned()).is_invalid_grant());

@@ -14,7 +14,7 @@
 //! every request passes: the engine's `RequestGate`, built per account in
 //! [`crate::throttle`]. The number is stated by the adapter rather than by this host.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak, atomic::AtomicBool};
 
 use engine_core::ids::AccountId;
 use engine_provider::CredentialSubject;
@@ -26,11 +26,12 @@ use crate::{AccountError, MicrosoftConfig};
 mod credential;
 mod failure;
 mod refresh;
+mod retry;
 mod shared;
 mod sink;
 
 pub use shared::{SignInCredential, SignInNumber};
-pub use sink::TokenSink;
+pub use sink::{RefusedGrant, TokenSink};
 
 /// Refresh the access token this long **before** it actually expires, so a token never
 /// dies mid-request.
@@ -59,6 +60,13 @@ pub struct GraphTokenSource {
     /// fixed that within one core and left it wide open between two, which a host produces
     /// routinely (see [`shared`]). Sharing the state closes both with the same mechanism.
     credential: SignInCredential,
+    /// Whether this source saw the refresh token refused and has not told the sink of a renewal
+    /// since.
+    refused: AtomicBool,
+    /// Whether a task is trying a refused refresh token again (`retry`), so there is one.
+    retrying: AtomicBool,
+    /// This source, for that task: it ends with the account's last use of the source.
+    me: Weak<Self>,
 }
 
 impl core::fmt::Debug for GraphTokenSource {
@@ -110,7 +118,7 @@ impl GraphTokenSource {
         sink: Option<Arc<dyn TokenSink>>,
         provider: &'static str,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
             oauth,
             subject: CredentialSubject::new(account.as_str()),
             username: username.to_owned(),
@@ -118,6 +126,9 @@ impl GraphTokenSource {
             provider,
             sink,
             credential,
+            refused: AtomicBool::new(false),
+            retrying: AtomicBool::new(false),
+            me: me.clone(),
         })
     }
 
@@ -197,5 +208,7 @@ impl GraphTokenSource {
 #[cfg(test)]
 pub(crate) mod test_support;
 
+#[cfg(test)]
+mod refusal_tests;
 #[cfg(test)]
 mod tests;

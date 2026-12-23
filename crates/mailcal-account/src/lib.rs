@@ -122,9 +122,9 @@ pub use google::{
     on_gmail_mail_route_change,
 };
 pub use graph::{
-    GraphTokenSource, SignInCredential, SignInNumber, TokenSink, connect_graph_calendar_provider,
-    connect_graph_contact_providers, connect_graph_folder, connect_graph_mail_providers,
-    google_affiliation, graph_affiliation,
+    GraphTokenSource, RefusedGrant, SignInCredential, SignInNumber, TokenSink,
+    connect_graph_calendar_provider, connect_graph_contact_providers, connect_graph_folder,
+    connect_graph_mail_providers, google_affiliation, graph_affiliation,
 };
 pub use imap::{
     ImapConnections, connect_imap_mailbox, connect_imap_watcher, connect_mail_providers,
@@ -153,10 +153,10 @@ pub use preferences::{
     DEFAULT_POLL_INTERVAL, DEFAULT_VISIBLE_HOURS, DefaultCalendar, EffectiveSync, LabelAttrs,
     MAX_PUSH_FOLDERS, MAX_SENDER_NAME_CHARS, MAX_VISIBLE_HOURS, MESSAGE_SIZE_LIMITS_MB,
     MIN_VISIBLE_HOURS, MessageGrouping, MessageSizeLimit, POLL_INTERVALS, Preferences, QuoteStyle,
-    ReplyFallback, SYNC_DEPTHS, SwipeAction, SyncDepth, SyncStrategy, TimeFormat, WeekStart,
-    cap_push_folders, clamp_visible_hours, effective, load_preferences, preferences_path,
-    respell_stored_dav_ids, sanitize_sender_name, save_preferences, snap_poll_interval,
-    visible_hours_choices,
+    ReplyFallback, SYNC_DEPTHS, SignInRefusals, SwipeAction, SyncDepth, SyncStrategy, TimeFormat,
+    WeekStart, cap_push_folders, clamp_visible_hours, effective, load_preferences,
+    preferences_path, respell_stored_dav_ids, sanitize_sender_name, save_preferences,
+    snap_poll_interval, visible_hours_choices,
 };
 use provider_caldav::{CalDavConfig, CalDavProvider};
 pub use recurrence_shape::{

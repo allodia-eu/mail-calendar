@@ -187,6 +187,7 @@ mod under_way;
 mod use_outages;
 mod writing_style;
 mod zoom;
+mod zoom_sink;
 
 pub use about::{AboutInfo, AboutPlatform, Attribution, about_info};
 pub use account_capability::AccountCapability;

@@ -264,8 +264,10 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// One account's drain pass, through its first provider.
-    async fn drain_account(&self, account: &AccountId) {
+    /// One account's drain pass, through its first provider. Not while its grant is refused:
+    /// every attempt would fail before it left the device, and a queued change is given up after
+    /// a number of those.
+    pub(crate) async fn drain_account(&self, account: &AccountId) {
         let Some(acct) = self.account_handle(account).await else {
             return;
         };
@@ -277,6 +279,9 @@ impl<P: Provider> App<P> {
         let folder_changes = self.queued_folder_changes(account).await;
         let label_changes = self.queued_label_ops(account).await;
         let before = self.engine.outbox(account).await.unwrap_or_default();
+        if !before.is_empty() && self.waits_for_its_grant(account) {
+            return;
+        }
         let removals = queued_removals(&before);
         let acct = self.account_ordinal(account).await;
         self.log_due_sends(account, acct).await;

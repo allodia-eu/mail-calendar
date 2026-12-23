@@ -65,6 +65,31 @@ async fn a_send_the_server_refused_is_kept_in_the_outbox() {
     task.await.unwrap();
 }
 
+/// While the account's grant is refused nothing that is queued is tried, since each try would count
+/// towards giving a change up; once it is renewed, what waited goes out.
+#[tokio::test(start_paused = true)]
+async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
+    let app = app_over(SubmitProvider::offline_for(1));
+    let refusals = Arc::new(crate::GrantRefusals::default());
+    app.count_refusals_in(Arc::clone(&refusals), |account| Some(account.to_owned()));
+    dispatch_until(&app, plain_send(), SendStatus::Queued)
+        .await
+        .await
+        .unwrap();
+    outbox_holding(&app, 1).await;
+
+    refusals.refused("acct-1");
+    for _ in 0..10 {
+        app.flush_outboxes().await;
+    }
+    app.rebuild_snapshot().await;
+    assert_eq!(app.mailbox_list().outbox[0].attempts, 1);
+
+    refusals.forget("acct-1");
+    app.flush_outboxes().await;
+    outbox_holding(&app, 0).await;
+}
+
 /// Waits until a sync is parked on the silent server, so what a test reads next is what the
 /// user sees while that sync has still not come back.
 async fn until_a_sync_is_parked(parked: &AtomicUsize) {

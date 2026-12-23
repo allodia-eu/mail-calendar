@@ -206,14 +206,12 @@ impl<P: Provider> App<P> {
                     );
                 }
             } else {
+                let expired = signin_expired(list, reaches.into_iter());
+                let (verdict, expired) = self.judge_refusal(&account.id, verdict, expired);
                 if let Some(reachable) = verdict {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(
-                    &account.id,
-                    seen,
-                    signin_expired(list, reaches.into_iter()),
-                );
+                self.apply_signin_expired(&account.id, seen, expired);
             }
         }
         pass

@@ -3,8 +3,28 @@
 use async_trait::async_trait;
 use engine_core::ids::AccountId;
 use mailcal_oauth::GrantedScopes;
+use time::Duration;
 
 use super::SignInNumber;
+
+/// What the host makes of a refresh token the provider refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedGrant {
+    /// Whether the person is to sign in again. Until they are, the account waits to connect, as
+    /// it does for a server that does not answer.
+    pub ask: bool,
+    /// How long the token endpoint is left alone before the same token is tried again.
+    pub next_try: Duration,
+}
+
+impl RefusedGrant {
+    /// For a sign-in the person is making as it is refused: they are told now, and nothing is
+    /// counted.
+    pub const NOW: Self = Self {
+        ask: true,
+        next_try: Duration::minutes(10),
+    };
+}
 
 /// A host sink for a **rotated** refresh token: Microsoft may return a new refresh token
 /// on each refresh and eventually invalidate the old one, so the host must overwrite the
@@ -35,9 +55,22 @@ pub trait TokenSink: Send + Sync {
         granted: &GrantedScopes,
     );
 
-    /// Reports that the provider refused `account`'s stored refresh token: it will not mint a
-    /// token again, and only a fresh sign-in helps.
-    async fn sign_in_refused(&self, _account: &AccountId, _sign_in: SignInNumber) {}
+    /// Reports that the provider refused `account`'s stored refresh token, once per request it
+    /// refused. The host decides whether that is enough to ask the person to sign in again.
+    async fn sign_in_refused(&self, _account: &AccountId, _sign_in: SignInNumber) -> RefusedGrant {
+        RefusedGrant::NOW
+    }
+
+    /// Reports that `account`'s sign-in was renewed, on every refresh that worked and after what
+    /// else that refresh brought. `was_refused` says whether this source had seen it refused
+    /// since the last one.
+    async fn sign_in_renewed(
+        &self,
+        _account: &AccountId,
+        _sign_in: SignInNumber,
+        _was_refused: bool,
+    ) {
+    }
 
     /// Reports who `account` belongs to, once Graph was asked
     /// ([`GraphTokenSource::detect_affiliation`](super::GraphTokenSource::detect_affiliation)).
