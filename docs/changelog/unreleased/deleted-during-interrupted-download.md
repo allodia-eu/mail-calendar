@@ -3,12 +3,15 @@
 Platforms: all
 Bump: patch
 
-> A listing of a mailbox whose connection died partway was made again at once, and the messages both
-> attempts saw counted as present. One deleted between the two stayed in the list for good, since no
-> later sync names it. Only what the attempt that ended listed counts now. This reached the first
-> download of a Microsoft 365 folder, a JMAP account and a Google account read over IMAP, and any
-> later full read of them. JMAP mail is now read through the engine's feed, which also resumes an
-> interrupted sync from the last page it stored.
+> A mail download whose connection died partway was made again at once, and a message deleted
+> between the two attempts could stay in the list for good, since no later sync named it. Where the
+> server lists a whole mailbox (a Microsoft 365 folder, a JMAP account, a Google account read over
+> IMAP), the messages both attempts saw counted as present; only what the attempt that ended listed
+> counts now. On an IMAP server that reports deletions since a point in time, the second attempt
+> started over and, cut off too, had moved that point past the deletion; it now goes on from the
+> last point stored. JMAP mail is now read through the engine's feed: a sync of changes goes on
+> from the last page stored, and a first download that is cut off is made again once and otherwise
+> starts over.
 
 **English**
 

@@ -1,46 +1,40 @@
 //! What the sync keeps after a listing's connection died partway and the listing was made again:
-//! the messages the second attempt lists, and no message only the first one saw.
+//! the messages the attempt that ended lists, and no message only an earlier one saw.
 
 use std::{
-    collections::BTreeSet,
+    collections::VecDeque,
     sync::{Arc, Mutex},
 };
 
-use async_trait::async_trait;
-use engine_api::{CalendarWrites, Engine, IgnoreCommits, StreamTuning};
-use engine_core::{
-    ids::{AccountId, MailboxId, MessageId, ProviderKey},
-    mail::{Mailbox, Message},
-    membership::Memberships,
-    sync::{MailboxWindows, SyncState, SyncUpdate},
-};
-use engine_provider::{
-    Capabilities, ConnectionInfo, EmailChunk, EmailStream, Provider, ProviderError, ProviderResult,
-    ScopeSync,
-};
+use engine_api::Engine;
+use engine_core::sync::SyncState;
+use engine_provider::{EmailChunk, EmailStream, ProviderError};
 
-use super::redialling_stream;
+use super::synced::{Serves, held, message, sync};
 
-/// What the server holds, and the message it loses as the connection of the listing under way
+/// What the server holds, and the message it loses as the connection of each listing to come
 /// dies.
 struct Server {
     mail: Mutex<Vec<&'static str>>,
-    dies_with: Mutex<Option<&'static str>>,
+    dies_with: Mutex<VecDeque<&'static str>>,
 }
 
 impl Server {
     fn holding(mail: &[&'static str]) -> Arc<Self> {
         Arc::new(Self {
             mail: Mutex::new(mail.to_vec()),
-            dies_with: Mutex::new(None),
+            dies_with: Mutex::new(VecDeque::new()),
         })
     }
 
-    /// The next listing dies after its first page, and `lost` is destroyed before the next one.
+    /// The next listing not yet told to dies after its first page, and `lost` is destroyed before
+    /// the one after it.
     fn die_with(&self, lost: &'static str) {
-        *self.dies_with.lock().unwrap() = Some(lost);
+        self.dies_with.lock().unwrap().push_back(lost);
     }
+}
 
+impl Serves for Server {
     /// One listing, a message a page, as Microsoft 365 answers a folder read without a cursor.
     /// A pass from a cursor finds nothing changed: no listing's cursor tells of a message
     /// destroyed before that listing began.
@@ -56,7 +50,7 @@ impl Server {
             for id in listed {
                 let present = vec![message(id).id.key().clone()];
                 yield EmailChunk::reconcile_page(vec![message(id)], present, None);
-                let lost = self.dies_with.lock().unwrap().take();
+                let lost = self.dies_with.lock().unwrap().pop_front();
                 if let Some(lost) = lost {
                     self.mail.lock().unwrap().retain(|held| *held != lost);
                     Err(ProviderError::retryable("connection reset"))?;
@@ -67,108 +61,33 @@ impl Server {
     }
 }
 
-fn inbox() -> MailboxId {
-    MailboxId::try_from("inbox").unwrap()
-}
-
-fn message(id: &str) -> Message {
-    Message::new(
-        MessageId::try_from(id).unwrap(),
-        Memberships::of_one(inbox()),
-    )
-}
-
-/// A provider of the server's mail: a single connection to it, or the wrapper the sync is handed,
-/// which makes a pass again on a new one.
-struct Mail {
-    server: Arc<Server>,
-    redials: bool,
-}
-
-#[async_trait]
-impl Provider for Mail {
-    fn connection_info(&self) -> ConnectionInfo {
-        ConnectionInfo::new(Capabilities::none().with_mail())
-    }
-
-    async fn sync_mailboxes(
-        &self,
-        _account: &AccountId,
-        _cursor: Option<&SyncState>,
-    ) -> ProviderResult<ScopeSync<Mailbox>> {
-        let inbox = Mailbox::new(inbox(), "Inbox");
-        let present = BTreeSet::from([inbox.id.key().clone()]);
-        Ok(ScopeSync::new(
-            SyncUpdate::snapshot(vec![inbox], present),
-            SyncState::new("folders"),
-        ))
-    }
-
-    fn stream_email<'a>(
-        &'a self,
-        account: &'a AccountId,
-        cursor: Option<&'a SyncState>,
-        window: MailboxWindows,
-        fetch_batch: usize,
-        chunk_size: usize,
-    ) -> EmailStream<'a> {
-        if !self.redials {
-            return Arc::clone(&self.server).pass(cursor);
-        }
-        let connection = || async {
-            let server = Arc::clone(&self.server);
-            let redials = false;
-            Ok(((), Arc::new(Self { server, redials })))
-        };
-        redialling_stream(
-            connection,
-            |()| {},
-            account,
-            cursor,
-            window,
-            fetch_batch,
-            chunk_size,
-        )
-    }
-}
-
-impl engine_api::MailboxWrites for Mail {}
-impl engine_api::CalendarSync for Mail {}
-impl CalendarWrites for Mail {}
-
-async fn sync(engine: &Engine, server: &Arc<Server>, account: &AccountId) -> Vec<ProviderKey> {
-    let providers = [Mail {
-        server: Arc::clone(server),
-        redials: true,
-    }];
-    let report = engine
-        .sync_mail(&providers, account, StreamTuning::default(), &IgnoreCommits)
-        .await;
-    assert!(report.is_ok(), "{:?}", report.first_error());
-    let mut held: Vec<_> = engine
-        .messages(account)
-        .await
-        .unwrap()
-        .iter()
-        .map(|message| message.id.key().clone())
-        .collect();
-    held.sort();
-    held
-}
-
 /// The first attempt lists `destroyed` and dies; the server then loses it, so the second does not
 /// list it. No later pass would say that it is gone, so it must not be counted as present.
 #[tokio::test]
 async fn a_message_destroyed_between_two_attempts_at_a_listing_is_not_kept() {
     let engine = Engine::open_in_memory().unwrap();
-    let account = AccountId::try_from("acct").unwrap();
     let server = Server::holding(&["destroyed", "kept-1", "kept-2"]);
     server.die_with("destroyed");
 
-    let first = sync(&engine, &server, &account).await;
-    let later = sync(&engine, &server, &account).await;
+    assert!(sync(&engine, &server).await);
+    assert_eq!(held(&engine).await, ["kept-1", "kept-2"]);
 
-    let kept = ["kept-1", "kept-2"].map(|id| message(id).id.key().clone());
-    assert_eq!(first, kept);
-    assert_eq!(later, kept);
+    assert!(sync(&engine, &server).await);
+    assert_eq!(held(&engine).await, ["kept-1", "kept-2"]);
+}
+
+/// The keys held back go down with a pass whose second attempt dies too: it removes nothing, and
+/// the next pass, which lists from the top, removes what neither attempt could settle.
+#[tokio::test]
+async fn a_listing_cut_off_twice_concludes_nothing_and_the_next_one_does() {
+    let engine = Engine::open_in_memory().unwrap();
+    let server = Server::holding(&["a", "b", "c", "d"]);
+    server.die_with("a");
+    server.die_with("b");
+
+    assert!(!sync(&engine, &server).await);
+    assert_eq!(held(&engine).await, ["a", "b"]);
+
+    assert!(sync(&engine, &server).await);
+    assert_eq!(held(&engine).await, ["c", "d"]);
 }

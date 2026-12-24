@@ -1,4 +1,4 @@
-//! The one way a reconnecting mail wrapper streams a pass: IMAP's, Graph's and Gmail's alike.
+//! The one way a reconnecting mail wrapper streams a pass, whichever provider it wraps.
 //!
 //! Each chunk is handed on the moment the delegate yields it, because the sync commits per chunk:
 //! a chunk held back until the pass ends is lost with the pass when a later page fails, and on a
@@ -19,14 +19,27 @@ use futures::StreamExt;
 ///
 /// A failure on a dead connection ([`should_reconnect`](crate::shared_client::should_reconnect):
 /// a socket that died while the machine slept) drops the delegate through `invalidate` and runs the
-/// pass again, once, on a fresh one; the messages already passed on are written again, which is
-/// harmless. Any other failure, or a second drop, ends the pass with what was already passed on
-/// committed, and a second drop still drops the delegate, so the next call dials afresh.
+/// pass again, once, on a fresh one. Any other failure, or a second drop, ends the pass with what
+/// was already passed on committed, and a second drop still drops the delegate, so the next call
+/// dials afresh.
+///
+/// The second attempt goes on from the last cursor passed on, which the sync has stored, and from
+/// `cursor` where none was. Begun again from `cursor`, it would store its own first checkpoint
+/// over a later one: an IMAP backfill's says from when the server is to name what was expunged,
+/// so a message stored by the first attempt and expunged before the second would never be named.
 ///
 /// The keys a listing ([`PassMode::Reconcile`]) saw are held back and passed on with its last
 /// chunk, those of the attempt that ended alone. The sync adds up the keys of a pass's chunks and
 /// removes every message they do not name, so a message that only the first attempt saw, destroyed
-/// since, would be kept for good: no later pass reports it.
+/// since, would be kept for good: no later pass reports it. Nothing is lost by dropping the first
+/// attempt's keys: a listing passes on no cursor before its last chunk, so the second attempt
+/// lists from the top. An IMAP backfill names its keys on its last chunk alone, and one that goes
+/// on from a checkpoint names none, so it removes nothing.
+///
+/// A delta that passes on no cursor before its last chunk is read again from `cursor`, and the
+/// messages passed on already are written again. ⚠️ One destroyed between the two attempts may
+/// stay: a server may leave out a message both created and destroyed since the cursor (JMAP's
+/// may, RFC 8620 §5.2), and nothing else names it.
 pub(crate) fn redialling_stream<'a, P, G, D, F>(
     delegate: D,
     invalidate: impl Fn(G) + Send + 'a,
@@ -43,15 +56,16 @@ where
     F: Future<Output = ProviderResult<(G, Arc<P>)>> + Send + 'a,
 {
     let account = account.clone();
-    let cursor = cursor.cloned();
+    let mut reached = cursor.cloned();
     Box::pin(async_stream::try_stream! {
         let mut retried = false;
         'attempt: loop {
             let (built_on, provider) = delegate().await?;
+            let from = reached.clone();
             let mut present: Vec<ProviderKey> = Vec::new();
             let mut stream = provider.stream_email(
                 &account,
-                cursor.as_ref(),
+                from.as_ref(),
                 window.clone(),
                 fetch_batch,
                 chunk_size,
@@ -64,6 +78,9 @@ where
                         }
                         if chunk.is_reconcile_final() {
                             chunk.present = std::mem::take(&mut present);
+                        }
+                        if chunk.advance_to.is_some() {
+                            reached.clone_from(&chunk.advance_to);
                         }
                         yield chunk;
                     }
@@ -84,9 +101,17 @@ where
 }
 
 #[cfg(test)]
+#[path = "stream_redial_synced.rs"]
+mod synced;
+
+#[cfg(test)]
 #[path = "stream_redial_tests.rs"]
 mod tests;
 
 #[cfg(test)]
 #[path = "stream_redial_listing_tests.rs"]
 mod listing_tests;
+
+#[cfg(test)]
+#[path = "stream_redial_backfill_tests.rs"]
+mod backfill_tests;

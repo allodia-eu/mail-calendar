@@ -190,9 +190,9 @@ impl Provider for ReconnectingImapProvider {
     /// and each chunk is what puts its rows on screen.
     ///
     /// A retryable failure, a dead session's first command or a connection dropped partway
-    /// through, is redialled once and the pass run again from its start: rewriting a message
-    /// already passed on is harmless, and the sync counts each message once. A second failure is
-    /// reported, and the next pass resumes from the last checkpoint committed.
+    /// through, is redialled once and the pass goes on from the last checkpoint passed on, or from
+    /// its start where there was none. A second failure is reported, and the next pass resumes
+    /// from the last checkpoint committed.
     fn stream_email<'a>(
         &'a self,
         account: &'a AccountId,
