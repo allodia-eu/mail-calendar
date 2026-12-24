@@ -81,11 +81,11 @@ message, a report and a label on it), and a client is never handed an engine err
   that cannot do what was asked refuses the same way: an IMAP server that cannot expunge one
   message by its UID deletes none for good, because its expunge would take every other message
   marked deleted with it. The message stays in Trash.
-- **Never confirmed means it may have been made**: it left, and its answer was lost. It is never
-  repeated, never called failed, and never offered as the same thing to try again. A send and a
-  draft's save are held for the user's answer. Any other change is let go, and the next sync the
-  server answers says what became of it: a moved row stays off its list until then, and a change to
-  a folder or to the list of labels says it may have been made.
+- **Never confirmed means it may have been made**: it left, and its answer was lost or says neither
+  yes nor no. It is never repeated, never called failed, and never offered as the same thing to try
+  again. A send and a draft's save are held for the user's answer. Any other change is let go, and
+  the next sync the server answers says what became of it: a moved row stays off its list until
+  then, and a change to a folder or to the list of labels says it may have been made.
 
 ### A send survives the app ending mid-attempt
 
@@ -104,10 +104,11 @@ sent again without asking.
   recipients, so it awaits confirmation. Without the recovery the row reads *Sending* until the
   dead attempt's lease lapses, minutes into the next run.
 - **A send that may have been delivered is never sent again unasked.** That covers one cut off
-  after its hand-over and one whose answer never came back. Reconnecting, Send now, Cancel and
-  Edit are all refused on it. Its copy appearing in a Sent folder resolves it; otherwise the user
-  does, with **Mark as Sent** or **Send Again**, and the store refuses either answer on a send
-  that is not awaiting one, so a row that changed state under the click cannot send twice.
+  after its hand-over, one whose answer never came back and one whose answer neither accepts nor
+  refuses it. Reconnecting, Send now, Cancel and Edit are all refused on it. Its copy appearing in a
+  Sent folder resolves it; otherwise the user does, with **Mark as Sent** or **Send Again**, and the
+  store refuses either answer on a send that is not awaiting one, so a row that changed state under
+  the click cannot send twice.
 - **A refused send is kept.** A refusal no retry fixes settles the send as not sent, and the
   Outbox keeps it, payload and all, until the user sends it again, edits it or discards it.
   Reconnecting never sends it again: it hurries what is waiting, not what was refused. The hint

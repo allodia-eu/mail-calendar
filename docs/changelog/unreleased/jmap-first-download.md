@@ -6,9 +6,9 @@ Bump: patch
 > The engine pin moves to take in stricter reading of a JMAP server's answers. A full read of a
 > JMAP mailbox now notes the server's state before it lists the messages, so one stored in between
 > is brought by the next sync, where it stayed missing until the mailbox was read in full again. An
-> answer that leaves out what a sync decides by, or lists nothing while it counts some, is refused
-> and asked again at the next sync, where it could take messages off the list. A stored state the
-> server cannot read starts a full read, where every sync failed the same way.
+> answer that leaves out what a sync decides by is refused, and one that names no message while it
+> counts some is checked against a second listing, where either could take messages off the list. A
+> stored state the server cannot read starts a full read, where every sync failed the same way.
 
 **English**
 
