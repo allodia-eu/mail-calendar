@@ -21,7 +21,7 @@ client's job; the core's contribution is the unambiguous UTC instant.
 
 | Surface | Shape | Rule |
 |---|---|---|
-| **List row** (flat row, thread row, thread sub-row) | Relative label | **today** → time (`09:05`) · **previous six days** → short weekday (`Fri` / `vr`) · **this year** → day + month (`3 Jul` / `3 jul`) · **older** → day + month + year (`3 Jul 2025`). A naive/unparseable value falls back to the absolute shape. |
+| **List row** (flat row, thread row, thread sub-row) | Relative label | **today** → time (`09:05`) · **previous six days** → short weekday (`Fri` / `vr`) · **this year** → day + month (`3 Jul` / `3 jul`) · **older** → day + month + year (`3 Jul 2025`). A naive/unparseable value falls back to the absolute shape. A message whose arrival the server did not say, or said unreadably, arrived when this device first stored it, and keeps that date from then on (below). |
 | **Reading header** (the opened message's date) | Absolute | The full localised date + time (`2026-07-20 09:05`), in the active display zone. A header that **folds its details away** (the recipients' addresses behind one control) shows the list row's relative label instead, and its details show the absolute date under the label the printout gives it, **Sent**: what is read at a glance is when, and what is checked is exactly when. |
 | **Quoted original** (the attribution line and its `Sent:` header) | Absolute | The same shape as the reading header, and for a stronger reason: this one is **sent**, so an unconverted instant lands in the recipient's mailbox. |
 
@@ -34,6 +34,18 @@ says when the sender wrote it, as Thunderbird's and Outlook's do, so a message d
 import, a migration) is not quoted as written the day it arrived. Formatting
 an already-formatted value is not a no-op: every `localDateTime` finds no `Z` and no `T` in
 `2026-08-31 07:01` and falls back to the first ten characters, dropping the time.
+
+**A row's date is when the message arrived, never its `Date` header.** The header is the sender's
+word: a clock set years ahead would hold a message at the top of every list. Where the server gives
+no arrival that can be read, the engine's store dates the message by when this device first stored
+it, and that one date orders the list and search, answers `before:` and `after:`, and decides what
+is announced ([`background-sync.md`](background-sync.md)). Mail that a longer sync window adds is
+dated just before the window it was outside of, as it is older than what was held. A sync or a
+restart does not move the date; one that lies ahead of the clock comes back to it when the message is
+downloaded again, and an arrival the server gives later replaces it. It is this device's: another device, or
+this one after its account is added again, can show another day. The message stays on the device
+however short the sync window is set, as the server's own date is what the window compares. The
+opened message shows the same date.
 
 **Day 7 is a date, not a weekday**, on purpose: it is the same weekday as today, so `Mon` for it
 would read as *this* Monday. The relative window is deliberately the previous **six** days only.

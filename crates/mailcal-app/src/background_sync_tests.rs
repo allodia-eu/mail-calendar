@@ -9,7 +9,13 @@ use super::*;
 
 /// Builds a message in `mailbox` from `from`, with `subject` and an optional received time,
 /// projected into the list row a scan actually reads.
-fn msg(id: &str, mailbox: &str, from: &str, subject: &str, received: Option<&str>) -> MailListRow {
+pub(super) fn msg(
+    id: &str,
+    mailbox: &str,
+    from: &str,
+    subject: &str,
+    received: Option<&str>,
+) -> MailListRow {
     let mut message = Message::new(
         MessageId::try_from(id).unwrap(),
         Memberships::of_one(MailboxId::try_from(mailbox).unwrap()),

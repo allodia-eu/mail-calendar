@@ -174,7 +174,12 @@ fn a_jmap_401_is_a_rejected_signin() {
 
 #[test]
 fn a_jmap_connect_that_failed_some_other_way_is_not_a_rejected_signin() {
-    for err in [jmap_status(503), JmapError::Session("no apiUrl".to_owned())] {
+    for err in [
+        jmap_status(503),
+        JmapError::Session("no apiUrl".to_owned()),
+        // A shared mailbox withdrawn: the account that opens it is still signed in.
+        JmapError::NoSuchAccount,
+    ] {
         let class = err.failure_class();
         assert!(
             matches!(

@@ -171,7 +171,11 @@ async fn a_conversations_labels_submenu_lists_the_account_and_marks_every_messag
 /// until the full rebuild after the sync put it back.
 #[tokio::test]
 async fn a_live_commit_keeps_the_labels_on_its_rows() {
-    let tagged_one = || tagged(message("m1", "a", "One"), &["Work"]);
+    let tagged_one = || {
+        let mut one = tagged(message("m1", "a", "One"), &["Work"]);
+        one.received_at = Some("2026-06-01T09:00:00Z".parse().unwrap());
+        one
+    };
     let app = outlook(vec![tagged_one(), message("m2", "a", "Two")]);
     app.dispatch(Intent::RefreshMail).await;
     let before = app.mailbox_list();

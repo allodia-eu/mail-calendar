@@ -147,11 +147,10 @@ Reading the map:
   settings with their bounds. It is given facts and returns an answer, with no store, no runtime, no
   clock and no engine facade beneath it, so a host without any of those calls the same function the
   native app does: it builds for `wasm32-unknown-unknown`, and `cargo xtask check-rules-crate` holds
-  its dependency tree to the engine's I/O-free crates, but for `engine-store`'s contract types, two
-  of which `engine-recurrence` names. It reads those directly rather than through `engine-api`,
-  which brings the store and the runtime. A host stores what a rule validates its own way
-  (`mailcal-account` in files, a web host in its own store). A new rule starts here; it goes in a
-  crate above only when it cannot be stated without what that crate has.
+  its dependency tree to the engine's I/O-free crates. It reads those directly rather than through
+  `engine-api`, which brings the store and the runtime. A host stores what a rule validates its own
+  way (`mailcal-account` in files, a web host in its own store). A new rule starts here; it goes in
+  a crate above only when it cannot be stated without what that crate has.
 - **`mailcal-viewmodel`** is pure projection of what the engine's store returns: the mailbox list
   over stored rows, the outbox and the folder changes still queued, and the scheduling assistant
   over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through

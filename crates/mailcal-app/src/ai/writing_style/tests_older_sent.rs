@@ -21,6 +21,8 @@ fn sent_days_ago(id: &str, days: i64) -> engine_api::Message {
     sent.sent_at = Some(
         engine_api::UtcDateTime::new(at.year(), u8::from(at.month()), at.day(), 9, 0, 0).unwrap(),
     );
+    // The day the server filed the copy, which is what a sync window compares.
+    sent.received_at = sent.sent_at;
     sent
 }
 
