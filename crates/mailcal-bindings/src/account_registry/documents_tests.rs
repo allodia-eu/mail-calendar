@@ -102,11 +102,24 @@ fn a_document_never_seen_here_is_the_newest() {
         let theirs = documents.newest("somebody else's");
         assert_eq!(theirs.as_deref(), Some("somebody else's"));
         if documents.read("a", "somebody else's") {
-            documents.overtaken("a");
+            documents.overtaken("a", "somebody else's");
         }
     }
     assert_eq!(
         documents.every_refused(Offer::Everything),
         Vec::<String>::new()
     );
+}
+
+/// Somebody else stored it, and another core has the account already, so its last document stays.
+#[test]
+fn what_the_store_has_is_not_known_once_somebody_else_stored_there() {
+    let documents = Documents::default();
+    documents.read("a", "[imap]\npassword = \"one\"\n");
+    documents.supersede("a", "[imap]\npassword = \"two\"\n");
+    documents.refuse("a", true);
+    documents.read("a", "[imap]\npassword = \"theirs\"\n");
+
+    documents.supersede("a", "[imap]\npassword = \"one\"\n");
+    assert!(!documents.is_undone("a"), "theirs would stay stored");
 }

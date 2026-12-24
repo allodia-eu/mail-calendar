@@ -3,10 +3,12 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{ConnectivitySnapshot, MailcalApp, allodia::ACCOUNT_ID, notices::UnsavedSignIn};
+use crate::{
+    ConnectivitySnapshot, MailcalApp, NoticeKind, allodia::ACCOUNT_ID, notices::UnsavedSignIn,
+};
 
 impl MailcalApp {
-    /// Each sign-in a person declined to have stored that still is not, and is still in use.
+    /// Each account a person declined to have stored as it is now, that is still in use.
     /// `addresses` names the mail accounts. One the server refuses is left out: its own notice asks
     /// for a new sign-in, which is stored in its place.
     pub(crate) fn unsaved_sign_ins(
@@ -17,19 +19,27 @@ impl MailcalApp {
         let unsaved = self.credential_store.documents().unsaved();
         unsaved
             .into_iter()
-            .filter_map(|(account, offering)| {
-                let listed = addresses.get(&account);
-                let address = match listed {
-                    Some(_) if connectivity.signin_expired_accounts.contains(&account) => None,
-                    Some(address) => Some(address.clone()),
-                    None if account == ACCOUNT_ID => self.allodia_address_in_use(connectivity),
-                    None => self.zoom_address_in_use(&account),
+            .filter_map(|(account, what)| {
+                let listed = addresses.get(&account).cloned();
+                let is_listed = listed.is_some();
+                let kind = match listed {
+                    Some(_) if connectivity.signin_expired_accounts.contains(&account) => {
+                        return None;
+                    }
+                    Some(address) if what.sign_in => NoticeKind::SignInNotSaved { address },
+                    Some(address) => NoticeKind::AccountChangesNotSaved { address },
+                    None if account == ACCOUNT_ID => NoticeKind::AllodiaSignInNotSaved {
+                        address: self.allodia_address_in_use(connectivity)?,
+                    },
+                    None => NoticeKind::ZoomSignInNotSaved {
+                        address: self.zoom_address_in_use(&account)?,
+                    },
                 };
                 Some(UnsavedSignIn {
-                    listed: listed.is_some(),
-                    address: address?,
                     account,
-                    offering,
+                    kind,
+                    listed: is_listed,
+                    offering: what.offering,
                 })
             })
             .collect()
@@ -52,9 +62,9 @@ impl MailcalApp {
             .map(|grant| grant.config.email.clone())
     }
 
-    /// The Retry of `NoticeKind::SignInNotSaved`, the notice `id`: offers the store that sign-in
-    /// again, off the host's thread, and says on the notice when it is still not stored. Pressed
-    /// while it is being offered, it does nothing.
+    /// The Retry of the notice `id`, which [`Self::unsaved_sign_ins`] raised: offers the store that
+    /// sign-in again, off the host's thread, and says on the notice when it is still not stored.
+    /// Pressed while it is being offered, it does nothing.
     pub(crate) fn retry_sign_in_save(&self, id: String) {
         let unsaved = self.credential_store.documents().unsaved();
         let Some(account) = unsaved
@@ -66,7 +76,7 @@ impl MailcalApp {
         // Weak: a question nobody answers keeps no core.
         let app = self.rediscovery.app().map(|app| Arc::downgrade(&app));
         self.credential_store.offer_now(&account, move || {
-            if let Some(app) = app.and_then(|app| app.upgrade()) {
+            if let Some(app) = app.as_ref().and_then(std::sync::Weak::upgrade) {
                 app.settle_retry_of(&id);
             }
         });

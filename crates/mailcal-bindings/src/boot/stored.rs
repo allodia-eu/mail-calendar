@@ -351,7 +351,7 @@ fn open_stored(
             return Ok(Some(placeholder(id.clone(), &stored)));
         }
         if unseen {
-            documents.overtaken(id.as_str());
+            documents.overtaken(id.as_str(), config_toml);
         }
         let Some(newest) = newest else {
             removed = true;

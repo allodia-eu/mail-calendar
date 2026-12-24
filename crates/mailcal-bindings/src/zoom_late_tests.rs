@@ -252,7 +252,7 @@ fn a_declined_zoom_sign_in_is_a_notice_of_the_whole_app() {
     let sign_in = connected(&app, "z0");
     let unsaved = || {
         let mut notices = app.notices().notices;
-        notices.retain(|notice| matches!(notice.kind, NoticeKind::SignInNotSaved { .. }));
+        notices.retain(|notice| matches!(notice.kind, NoticeKind::ZoomSignInNotSaved { .. }));
         notices
     };
     store.decline_next(1);
@@ -261,6 +261,7 @@ fn a_declined_zoom_sign_in_is_a_notice_of_the_whole_app() {
         panic!("one notice: {:?}", unsaved());
     };
     assert_eq!((&notice.account, &notice.mark), (&None, &None));
+    assert_eq!(notice.title.key, "notice_zoom_sign_in_not_saved");
     assert_eq!(notice.title.args["address"], "alice@example.com");
 
     app.erase_zoom(ID, "alice@example.com", Some(sign_in))

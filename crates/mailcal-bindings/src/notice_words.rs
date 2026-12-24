@@ -59,6 +59,15 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
         NoticeKind::SignInNotSaved { address } => {
             text("notice_sign_in_not_saved", &[("address", address)])
         }
+        NoticeKind::AccountChangesNotSaved { address } => {
+            text("notice_account_changes_not_saved", &[("address", address)])
+        }
+        NoticeKind::ZoomSignInNotSaved { address } => {
+            text("notice_zoom_sign_in_not_saved", &[("address", address)])
+        }
+        NoticeKind::AllodiaSignInNotSaved { address } => {
+            text("notice_allodia_sign_in_not_saved", &[("address", address)])
+        }
         NoticeKind::FolderChangeRefused {
             folder, problem, ..
         } => {
@@ -86,8 +95,13 @@ pub(crate) fn detail(kind: &NoticeKind) -> Option<NoticeText> {
         NoticeKind::SettingsNotSaved => {
             return Some(text("notice_detail_settings_not_saved", &[]));
         }
-        NoticeKind::SignInNotSaved { .. } => {
+        NoticeKind::SignInNotSaved { .. }
+        | NoticeKind::ZoomSignInNotSaved { .. }
+        | NoticeKind::AllodiaSignInNotSaved { .. } => {
             return Some(text("notice_detail_sign_in_not_saved", &[]));
+        }
+        NoticeKind::AccountChangesNotSaved { .. } => {
+            return Some(text("notice_detail_account_changes_not_saved", &[]));
         }
         NoticeKind::ZoomSignInEnded { .. } => {
             return Some(text("notice_detail_zoom_sign_in_ended", &[]));
@@ -166,9 +180,12 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         NoticeKind::ReplyNotDelivered { .. } => "notice_mark_reply_not_delivered",
         NoticeKind::AutomaticRepliesOn => "notice_mark_automatic_replies_on",
         NoticeKind::SignInNotSaved { .. } => "notice_mark_sign_in_not_saved",
+        NoticeKind::AccountChangesNotSaved { .. } => "notice_mark_account_changes_not_saved",
         NoticeKind::Offline
         | NoticeKind::AllodiaSignInEnded { .. }
         | NoticeKind::ZoomSignInEnded { .. }
+        | NoticeKind::ZoomSignInNotSaved { .. }
+        | NoticeKind::AllodiaSignInNotSaved { .. }
         | NoticeKind::AccountsSkipped { .. }
         | NoticeKind::TimeZoneChanged { .. }
         | NoticeKind::SettingsNotSaved => return None,

@@ -7,11 +7,10 @@
 
 use std::{
     sync::{Arc, atomic::Ordering},
-    thread,
     time::{Duration, Instant},
 };
 
-use super::CredentialWrites;
+use super::{CredentialWrites, refused::apart};
 use crate::{MailcalApp, account_registry::Offer};
 
 /// How long anybody waits for the attempt.
@@ -90,17 +89,9 @@ impl CredentialWrites {
         until_ended: impl Send + 'static,
     ) {
         let writes = Arc::clone(self);
-        let started = thread::Builder::new()
-            .name("mailcal-store-refused".to_owned())
-            .spawn(move || {
-                let _until_ended = until_ended;
-                writes.store_refused(offer);
-            });
-        if let Err(err) = started {
-            log::warn!(
-                "credentials: a sign-in the secure store had refused could not be offered to it \
-                 again ({err})"
-            );
-        }
+        apart(move || {
+            let _until_ended = until_ended;
+            writes.store_refused(offer);
+        });
     }
 }

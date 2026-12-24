@@ -1,5 +1,5 @@
-//! The notices about what this device has not stored: the settings, and a sign-in a person declined
-//! to have stored. Each Retry stores it, rather than dialling an account.
+//! The notices about what this device has not stored: the settings, and an account a person
+//! declined to have stored as it is now. Each Retry stores it, rather than dialling an account.
 
 use super::{NoticeFacts, NoticeId, Raised};
 use crate::{NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity};
@@ -9,12 +9,13 @@ pub(crate) const SETTINGS_NOT_SAVED: &str = "settings_not_saved";
 
 const SIGN_IN_NOT_SAVED: &str = "sign_in_not_saved";
 
-/// A sign-in a person declined to have stored: a mail account's, a Zoom account's or the Allodia
-/// account's.
+/// An account a person declined to have stored as it is now: a mail account, a Zoom account or the
+/// Allodia account.
 pub(crate) struct UnsavedSignIn {
     /// What it is stored under.
     pub(crate) account: String,
-    pub(crate) address: String,
+    /// What is not saved of it, named by its address.
+    pub(crate) kind: NoticeKind,
     /// Whether it is one of the accounts a person has listed, whose row and page carry it.
     pub(crate) listed: bool,
     /// Whether the store is being offered it now, which may be asking the person.
@@ -51,9 +52,7 @@ pub(super) fn raise(facts: &NoticeFacts<'_>, raised: &mut Vec<Raised>) {
     }
     for sign_in in facts.sign_ins_not_saved {
         let account = sign_in.listed.then_some(sign_in.account.as_str());
-        let kind = NoticeKind::SignInNotSaved {
-            address: sign_in.address.clone(),
-        };
+        let kind = sign_in.kind.clone();
         let mut notice = unsaved(SIGN_IN_NOT_SAVED, account, kind).running(sign_in.offering);
         notice.id = UnsavedSignIn::notice_id(&sign_in.account);
         raised.push(notice);

@@ -22,7 +22,7 @@ const SOON: Duration = Duration::from_secs(15);
 /// The notices about sign-ins that are not saved, in the core's order.
 fn unsaved(app: &MailcalApp) -> Vec<Notice> {
     let mut notices = app.notices().notices;
-    notices.retain(|notice| matches!(notice.kind, NoticeKind::SignInNotSaved { .. }));
+    notices.retain(|notice| notice.title.key.ends_with("_not_saved"));
     notices
 }
 
@@ -217,27 +217,208 @@ fn a_retry_offers_its_own_account_and_no_other() {
     assert_eq!(store.stored(MAILBOX_ID), None);
 }
 
-/// The store still has what the change was undone to, so there is nothing to ask about.
+/// The timer's round goes on while the person answers a Retry, and a second question would come on
+/// top of that one, or right after it.
 #[test]
-fn a_declined_change_that_is_undone_asks_once_and_leaves_nothing_unsaved() {
+fn nobody_is_asked_about_another_sign_in_while_a_retry_asks() {
     let store = HeldStore::new();
-    let app = app("unsaved-undone", &store, vec![mailbox_with_calendar("t0")]);
-    app.store_account(MAILBOX_ID).expect("stored");
-    let kept = store.stored(MAILBOX_ID);
-    let asked = store.writes();
-    store.decline_next(1);
+    let configs = vec![mailbox("t0"), CLOUD.to_owned()];
+    // Each of the two in turn, since a round takes them in one order.
+    for (retried, other) in [(CLOUD_ID, MAILBOX_ID), (MAILBOX_ID, CLOUD_ID)] {
+        let app = app("unsaved-round", &store, configs.clone());
+        store.decline_next(2);
+        rotate(&app, "t0", "t1");
+        app.store_account(CLOUD_ID).expect_err("declined");
+        store.arm(retried);
+        app.credential_store.offer_now(retried, || ());
+        assert!(wait_until(SOON, || store.holds_a_write()));
+        let asked = store.writes();
 
-    app.set_account_capability(
+        app.credential_store.store_refused(Offer::OnceMore);
+
+        assert_eq!(store.writes(), asked, "{other} was asked about");
+        store.release(false);
+        assert!(wait_until(SOON, || unsaved(&app).len() == 1));
+        // Its one time is still to come.
+        app.credential_store.store_refused(Offer::OnceMore);
+        assert!(unsaved(&app).is_empty(), "{other} was forgotten");
+    }
+}
+
+/// A renewed token is stored whatever stands, and its question may be open when the person presses.
+#[test]
+fn a_retry_does_nothing_while_an_ordinary_write_asks() {
+    let store = HeldStore::new();
+    let app = declined("unsaved-write-asks", &store);
+    store.arm(MAILBOX_ID);
+    std::thread::scope(|scope| {
+        let write = scope.spawn(|| rotate(&app, "t1", "t2"));
+        assert!(wait_until(SOON, || store.holds_a_write()));
+        let asked = store.writes();
+        let notice = only(&app);
+        assert!(notice.running, "the store is being offered it");
+
+        retry(&app, &notice);
+        store.decline_next(1);
+        store.release(true);
+        write.join().unwrap();
+
+        assert_eq!(store.writes(), asked, "a second question was waiting");
+        let notice = only(&app);
+        assert!(!notice.running && !notice.remedy_failed);
+    });
+}
+
+/// Whether the store took the document or not, the account is gone after it.
+#[test]
+fn an_account_removed_while_its_retry_runs_stays_removed() {
+    for refuses in [false, true] {
+        let store = HeldStore::new();
+        let app = declined("unsaved-retry-removed", &store);
+        store.arm(MAILBOX_ID);
+        retry(&app, &only(&app));
+        assert!(wait_until(SOON, || store.holds_a_write()));
+        let accounts = app.registry.accounts();
+        let waited = accounts.waited(MAILBOX_ID);
+        std::thread::scope(|scope| {
+            let removal = scope.spawn(|| app.remove_account(MAILBOX_ID.to_owned()));
+            assert!(wait_until(SOON, || accounts.waited(MAILBOX_ID) > waited));
+            store.release(refuses);
+            removal.join().unwrap().expect("removed");
+        });
+
+        assert!(unsaved(&app).is_empty());
+        assert!(app.store_unsaved_sign_ins());
+        assert_eq!(store.stored(MAILBOX_ID), None);
+    }
+}
+
+/// The app at a launch, over a store that holds `mailbox` and [`CLOUD`] as the app writes them.
+fn launched(name: &str, store: &Arc<HeldStore>, mailbox: String) -> Arc<MailcalApp> {
+    let configs = vec![mailbox, CLOUD.to_owned()];
+    let earlier = app(name, store, configs);
+    let written = [MAILBOX_ID, CLOUD_ID].map(|id| {
+        let document = earlier.registry.to_store(id).unwrap().unwrap();
+        store.put(id, &document);
+        document
+    });
+    app(&format!("{name}-again"), store, written.to_vec())
+}
+
+/// What was declined is no sign-in then: the password is stored, and nobody has to give it again.
+#[test]
+fn a_declined_change_that_is_no_sign_in_is_not_called_one() {
+    let store = HeldStore::new();
+    let app = launched("unsaved-link", &store, mailbox("t0"));
+    app.set_account_link(
+        CLOUD_ID.to_owned(),
+        crate::LinkSlot::Mail,
+        Some(MAILBOX_ID.to_owned()),
+    )
+    .expect("linked");
+    store.decline_next(1);
+    app.clear_links_to(MAILBOX_ID);
+
+    let notice = only(&app);
+    assert_eq!(notice.account.as_deref(), Some(CLOUD_ID));
+    assert!(matches!(
+        notice.kind,
+        NoticeKind::AccountChangesNotSaved { .. }
+    ));
+    assert_eq!(notice.title.key, "notice_account_changes_not_saved");
+    assert_eq!(notice.action, Some(NoticeAction::Retry));
+    assert_eq!(
+        notice.mark.as_ref().map(|mark| mark.key.as_str()),
+        Some("notice_mark_account_changes_not_saved")
+    );
+    retry(&app, &notice);
+    assert!(wait_until(SOON, || unsaved(&app).is_empty()));
+    let held = app.registry.to_store(CLOUD_ID).unwrap().unwrap();
+    assert_eq!(store.stored(CLOUD_ID), Some(held));
+}
+
+/// It is one notice, which says what losing the document costs by then.
+#[test]
+fn a_token_renewed_after_a_declined_change_makes_it_a_sign_in() {
+    let store = HeldStore::new();
+    let app = launched("unsaved-link-token", &store, mailbox("t0"));
+    store.decline_next(2);
+    app.set_account_link(
         MAILBOX_ID.to_owned(),
-        crate::AccountCapability::Calendar,
-        false,
+        crate::LinkSlot::Calendar,
+        Some(CLOUD_ID.to_owned()),
     )
     .expect_err("declined");
+    let changes = only(&app);
+    assert!(matches!(
+        changes.kind,
+        NoticeKind::AccountChangesNotSaved { .. }
+    ));
 
-    assert_eq!(store.writes(), asked + 1);
-    assert_eq!(store.stored(MAILBOX_ID), kept);
-    assert!(unsaved(&app).is_empty());
-    assert!(app.store_unsaved_sign_ins());
+    rotate(&app, "t0", "t1");
+
+    let sign_in = only(&app);
+    assert!(matches!(sign_in.kind, NoticeKind::SignInNotSaved { .. }));
+    assert_eq!(sign_in.id, changes.id);
+}
+
+/// A write that failed may have left anything, the sign-in in it included.
+#[test]
+fn a_change_whose_write_failed_before_may_be_a_sign_in() {
+    let store = HeldStore::new();
+    let app = launched("unsaved-link-failed", &store, mailbox("t0"));
+    let link = |target: Option<&str>| {
+        app.set_account_link(
+            MAILBOX_ID.to_owned(),
+            crate::LinkSlot::Calendar,
+            target.map(str::to_owned),
+        )
+    };
+    store.refuse_next(1);
+    link(Some(CLOUD_ID)).expect_err("refused");
+    store.decline_next(1);
+    link(None).expect_err("declined");
+    assert!(matches!(only(&app).kind, NoticeKind::SignInNotSaved { .. }));
+}
+
+/// The store still has what the change was undone to, so there is nothing to ask about. Also
+/// before this process has stored anything: the launch read what the store has.
+#[test]
+fn a_declined_change_that_is_undone_asks_once_and_leaves_nothing_unsaved() {
+    let calendar_off: fn(&MailcalApp) = |app| {
+        app.set_account_capability(
+            MAILBOX_ID.to_owned(),
+            crate::AccountCapability::Calendar,
+            false,
+        )
+        .expect_err("declined");
+    };
+    let shared_mailbox_on: fn(&MailcalApp) = |app| {
+        let support = crate::SharedStoreEntry {
+            handle: "f".to_owned(),
+            name: "support@example.org".to_owned(),
+            address: Some("support@example.org".to_owned()),
+            holds: crate::SharedUses::of(crate::SharedUse::Mail),
+            selected: false,
+            listed: true,
+        };
+        app.set_shared_store(MAILBOX_ID.to_owned(), support, true)
+            .expect_err("declined");
+    };
+    for change in [calendar_off, shared_mailbox_on] {
+        let store = HeldStore::new();
+        let app = launched("unsaved-undone", &store, mailbox_with_calendar("t0"));
+        let kept = store.stored(MAILBOX_ID);
+        let asked = store.writes();
+        store.decline_next(1);
+
+        change(&app);
+
+        assert_eq!(store.writes(), asked + 1);
+        assert_eq!(store.stored(MAILBOX_ID), kept);
+        assert!(unsaved(&app).is_empty());
+        assert!(app.store_unsaved_sign_ins());
+    }
 }
 
 /// A notice is pulled after its signal, so each change of it is one.

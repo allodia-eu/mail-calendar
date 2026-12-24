@@ -11,7 +11,7 @@
 //! store refused is made again in the same way: what is left there would be an account again at the
 //! next launch.
 
-use std::{sync::Arc, time::Duration};
+use std::{sync::Arc, thread, time::Duration};
 
 use super::CredentialWrites;
 use crate::account_registry::{Offer, Offering, Owed};
@@ -72,9 +72,13 @@ impl CredentialWrites {
     }
 
     /// Offers the store each refused document and erase of `offer` once. After an answer that a
-    /// person declined, those declined before are left for another time.
+    /// person declined, those declined before are left for another time. So they are while the
+    /// store is being offered an account by somebody else, who may be asking a person about it.
     pub(crate) fn store_refused(&self, mut offer: Offer) {
         for id in self.documents().every_refused(offer) {
+            if self.documents().is_offering() {
+                offer = Offer::NotDeclined;
+            }
             if let Some(offering) = self.documents().begin_offer(&id, offer)
                 && self.offer_again(&id, offer, &offering)
             {
@@ -85,18 +89,24 @@ impl CredentialWrites {
 
     /// Offers the store `id` again because a person asked for it, however often it was declined,
     /// and then runs `ended`. On a thread of its own: the store may ask them, and wait for the
-    /// answer. Nothing happens while `id` is being offered already, nor when nothing of it is
-    /// still to be stored.
-    pub(crate) fn offer_now(self: &Arc<Self>, id: &str, ended: impl FnOnce() + Send + 'static) {
+    /// answer. When the system starts no thread, `ended` runs here and nothing was offered.
+    /// Nothing happens while `id` is being offered already, nor when nothing of it is still to be
+    /// stored.
+    pub(crate) fn offer_now(self: &Arc<Self>, id: &str, ended: impl Fn() + Send + Sync + 'static) {
         let Some(offering) = self.documents().begin_offer(id, Offer::Everything) else {
             return;
         };
         let (writes, id) = (Arc::clone(self), id.to_owned());
-        std::thread::spawn(move || {
+        let ended = Arc::new(ended);
+        let answered = Arc::clone(&ended);
+        let started = apart(move || {
             writes.offer_again(&id, Offer::Everything, &offering);
             drop(offering);
-            ended();
+            answered();
         });
+        if !started {
+            ended();
+        }
     }
 
     /// Offers the store what it refused of `id`, if that is in `offer`. Under the account's lock,
@@ -148,6 +158,21 @@ impl CredentialWrites {
     pub(crate) fn refused_before(&self, id: &str) -> bool {
         !self.documents().is_news(id)
     }
+}
+
+/// Runs `offers`, which offers the store what it refused, on a thread of its own. Answers whether
+/// the system started one; if not, what was refused stays so.
+pub(super) fn apart(offers: impl FnOnce() + Send + 'static) -> bool {
+    let started = thread::Builder::new()
+        .name("mailcal-store-refused".to_owned())
+        .spawn(offers);
+    if let Err(err) = &started {
+        log::warn!(
+            "credentials: a sign-in the secure store had refused could not be offered to it again \
+             ({err})"
+        );
+    }
+    started.is_ok()
 }
 
 /// That the store did what was `owed` after refusing it `times` time(s).

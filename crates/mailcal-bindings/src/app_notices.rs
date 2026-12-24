@@ -140,13 +140,16 @@ impl MailcalApp {
                     return;
                 };
                 match notice.kind {
-                    // These two store what could not be saved, and settle their own notice: a dial
+                    // These store what could not be saved, and settle their own notice: a dial
                     // that ends meanwhile says nothing about them.
                     NoticeKind::SettingsNotSaved => {
                         drop(book);
                         self.retry_preferences_save();
                     }
-                    NoticeKind::SignInNotSaved { .. } => {
+                    NoticeKind::SignInNotSaved { .. }
+                    | NoticeKind::AccountChangesNotSaved { .. }
+                    | NoticeKind::ZoomSignInNotSaved { .. }
+                    | NoticeKind::AllodiaSignInNotSaved { .. } => {
                         drop(book);
                         self.retry_sign_in_save(id);
                     }

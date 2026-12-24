@@ -154,13 +154,29 @@ pub enum NoticeKind {
     /// A change to the settings could not be saved: it holds until the app closes. Try again
     /// writes it.
     SettingsNotSaved,
-    /// The person declined to have the last sign-in of an account stored on this device: a mail
-    /// account's, a Zoom account's or the Allodia account's. The account works until the app
-    /// closes and may ask to be signed in again after that (`docs/credential-record.md`). Try
-    /// again asks to store it. Only a host whose store can ask a person raises it.
+    /// The person declined to have the last sign-in of a mail account stored on this device. The
+    /// account works until the app closes and may ask to be signed in again after that
+    /// (`docs/credential-record.md`). Try again asks to store it. Only a host whose store can ask
+    /// a person raises it, and the three after it.
     SignInNotSaved {
-        /// The account's address. The notice names no `account` for a Zoom or Allodia one, which
-        /// is in no mail account list.
+        /// The account's address.
+        address: String,
+    },
+    /// [`Self::SignInNotSaved`] of a mail account whose last sign-in is stored, and whose last
+    /// other changes are not: what it is used for, its links or its shared mailboxes. They hold
+    /// until the app closes and are undone then.
+    AccountChangesNotSaved {
+        /// The account's address.
+        address: String,
+    },
+    /// [`Self::SignInNotSaved`] of a Zoom account connected for meetings alone.
+    ZoomSignInNotSaved {
+        /// The Zoom account's address, which is in no mail account list.
+        address: String,
+    },
+    /// [`Self::SignInNotSaved`] of the Allodia account.
+    AllodiaSignInNotSaved {
+        /// The Allodia account's address, which is in no mail account list.
         address: String,
     },
     /// The server refused a change to the account's folders.

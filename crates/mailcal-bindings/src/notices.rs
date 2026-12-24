@@ -418,10 +418,7 @@ impl NoticeBook {
             .map(|(_, notice, remedy_failed)| Notice {
                 id: notice.id.0,
                 detail: notice.detail,
-                mark: notice
-                    .account
-                    .as_ref()
-                    .and_then(|_| notice_words::mark(&notice.kind)),
+                mark: notice_words::mark(&notice.kind),
                 kind: notice.kind,
                 title: notice.title,
                 severity: notice.severity,

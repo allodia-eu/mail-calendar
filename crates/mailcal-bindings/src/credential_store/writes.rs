@@ -244,10 +244,15 @@ impl CredentialWrites {
     }
 
     /// Runs `change`, a write or an erase of `id`, under its lock. It counts as under way from
-    /// before it has the lock, for whoever closes the app meanwhile.
+    /// before it has the lock, for whoever closes the app meanwhile. While the last document of
+    /// `id` is one a person declined, `change` offers the store that account, so a Retry pressed
+    /// meanwhile asks nobody a second time.
     pub(super) fn changing<T>(&self, id: &str, change: impl FnOnce() -> T) -> T {
         let _under_way = self.documents().begin_change();
-        self.registry.accounts().writing(id, change)
+        self.registry.accounts().writing(id, || {
+            let _offering = self.documents().begin_write(id);
+            change()
+        })
     }
 }
 

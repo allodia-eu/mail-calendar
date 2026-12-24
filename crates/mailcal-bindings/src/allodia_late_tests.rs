@@ -205,7 +205,9 @@ fn a_declined_allodia_sign_in_is_a_notice_of_the_whole_app() {
     signed_in(&app, "a0");
     let unsaved = || {
         let mut notices = app.notices().notices;
-        notices.retain(|notice| matches!(notice.kind, crate::NoticeKind::SignInNotSaved { .. }));
+        notices.retain(|notice| {
+            matches!(notice.kind, crate::NoticeKind::AllodiaSignInNotSaved { .. })
+        });
         notices
     };
     store.decline_next(1);
@@ -214,6 +216,7 @@ fn a_declined_allodia_sign_in_is_a_notice_of_the_whole_app() {
         panic!("one notice: {:?}", unsaved());
     };
     assert_eq!((&notice.account, &notice.mark), (&None, &None));
+    assert_eq!(notice.title.key, "notice_allodia_sign_in_not_saved");
     assert_eq!(notice.title.args["address"], "person@example.test");
 
     // Its own notice asks for a new sign-in instead.

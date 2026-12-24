@@ -22,6 +22,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
+use mailcal_account::sign_in_part;
 use tokio::sync::watch;
 
 use crate::under_way::{Count, UnderWay};
@@ -39,9 +40,26 @@ pub(crate) struct Documents {
     changes: Count,
 }
 
-/// The accounts whose last document a person declined to have stored, each with whether the store
-/// is being offered it now.
-pub(crate) type Unsaved = BTreeMap<String, bool>;
+/// The accounts whose last document a person declined to have stored.
+pub(crate) type Unsaved = BTreeMap<String, NotStored>;
+
+/// Of a document a person declined to have stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NotStored {
+    /// Whether the store is being offered it now.
+    pub(crate) offering: bool,
+    /// Whether the sign-in in it is another than the store has, or may be. If not, only something
+    /// else of the account is.
+    pub(crate) sign_in: bool,
+}
+
+/// What a document says, as hashes to compare it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Said {
+    whole: u64,
+    /// Of its [`sign_in_part`].
+    sign_in: u64,
+}
 
 #[derive(Default)]
 struct Known {
@@ -50,9 +68,9 @@ struct Known {
     /// `None` when the host has handed in the last one.
     latest: Option<Latest>,
     /// The document the store has, where that is known.
-    held: Option<u64>,
-    /// Whether the store is being offered `latest` again.
-    offering: bool,
+    held: Option<Said>,
+    /// How many are offering the store this account now, or wait for their turn to.
+    offers: usize,
     /// What the store last said of `latest`, while that is still to be stored or erased.
     refusal: Option<Refusal>,
 }
@@ -69,7 +87,8 @@ struct Refusal {
     offered_again: bool,
     /// Whether a person declined any of them.
     ever_declined: bool,
-    /// Whether the last one was the first, or the first that a person made.
+    /// Whether the last one was the first, or a person's after one that was nobody's, or the other
+    /// way round.
     news: bool,
 }
 
@@ -144,18 +163,21 @@ impl Documents {
                 known.refusal = None;
             }
             if known.latest.is_none() {
-                known.held = Some(hash);
+                known.held = Some(self.said(document));
+            } else if unseen {
+                // The store has had another one since, before or after the last one from here.
+                known.held = None;
             }
             unseen
         })
     }
 
     /// Lets go of the last document of `id`, also when it was still to be stored: a core opens the
-    /// account from one that somebody else stored after it.
-    pub(crate) fn overtaken(&self, id: &str) {
+    /// account from `document`, which somebody else stored after it.
+    pub(crate) fn overtaken(&self, id: &str, document: &str) {
         self.changing_known(id, |known| {
             known.latest = None;
-            known.held = None;
+            known.held = Some(self.said(document));
             known.refusal = None;
         });
     }
@@ -170,7 +192,7 @@ impl Documents {
     pub(crate) fn taken(&self, id: &str) {
         self.changing_known(id, |known| {
             if let Some(Latest::Document(latest)) = &known.latest {
-                known.held = Some(self.hash(latest));
+                known.held = Some(self.said(latest));
             }
             known.refusal = None;
         });
@@ -184,7 +206,7 @@ impl Documents {
             return false;
         };
         match &known.latest {
-            Some(Latest::Document(latest)) => known.held == Some(self.hash(latest)),
+            Some(Latest::Document(latest)) => known.held == Some(self.said(latest)),
             _ => false,
         }
     }
@@ -241,24 +263,29 @@ impl Documents {
         self.refusals.send_replace(());
     }
 
-    /// Notes that the store refused `id` when it was offered again, as one of `offer`, which nobody
-    /// has to hear.
-    /// Answers as [`Self::is_news`].
+    /// Notes that the store refused `id` when it was offered again, as one of `offer`. Nobody has
+    /// to hear of it, unless a person declined it before and nobody did now: then it is offered by
+    /// itself again. Answers as [`Self::is_news`].
     pub(crate) fn count_refusal(&self, id: &str, declined: bool, offer: Offer) -> bool {
-        self.changing(id, |known| {
+        let (news, nobodys_again) = self.changing(id, |known| {
             // What a write that failed left behind is not known; one that was declined left
             // nothing.
             if !declined {
                 known.held = None;
             }
             let refusal = known.refusal.get_or_insert_default();
-            refusal.news = refusal.times == 0 || (declined && !refusal.ever_declined);
+            let nobodys_again = refusal.declined && !declined;
+            refusal.news = refusal.times == 0 || declined != refusal.declined;
             refusal.times += 1;
             refusal.offered_again |= refusal.declined && offer == Offer::OnceMore;
             refusal.declined = declined;
             refusal.ever_declined |= declined;
-            refusal.news
-        })
+            (refusal.news, nobodys_again)
+        });
+        if nobodys_again {
+            self.refusals.send_replace(());
+        }
+        news
     }
 
     /// Notes that nothing of `id` is to be offered to the store again.
@@ -273,8 +300,9 @@ impl Documents {
         refusal.map_or(0, |refusal| refusal.times)
     }
 
-    /// Whether the last refusal of `id` was the first since the store took it, or the first that a
-    /// person made: what is said of one of the two is not true of the other.
+    /// Whether the last refusal of `id` was the first since the store took it, or a person's after
+    /// one that was nobody's, or the other way round: what is said of one of the two is not true
+    /// of the other.
     pub(crate) fn is_news(&self, id: &str) -> bool {
         self.of_refusal(id, |refusal| refusal.news)
     }
@@ -311,20 +339,37 @@ impl Documents {
     }
 
     /// Notes that the store is offered `id` again, until the answer is dropped. `None` when it is
-    /// being offered that already, or `offer` does not say so.
+    /// being offered that already, a write of the account's own included, or `offer` does not say
+    /// so.
     pub(crate) fn begin_offer(self: &Arc<Self>, id: &str, offer: Offer) -> Option<Offering> {
         self.changing(id, |known| {
             let refused = known.refusal.as_ref().is_some_and(|it| it.is_in(offer));
-            if known.offering || !refused {
-                return None;
-            }
-            known.offering = true;
-            Some(Offering {
-                documents: Arc::clone(self),
-                id: id.to_owned(),
-                _under_way: self.begin_change(),
-            })
+            (known.offers == 0 && refused).then(|| self.offering(id, known))
         })
+    }
+
+    /// Notes that the store is written to or erased from for `id`, until the answer is dropped.
+    /// `None` for an account whose last document no person declined.
+    pub(crate) fn begin_write(self: &Arc<Self>, id: &str) -> Option<Offering> {
+        let mut accounts = self.accounts();
+        let known = accounts.get_mut(id).filter(|known| known.is_unsaved())?;
+        let offering = self.offering(id, known);
+        self.publish(id, known);
+        Some(offering)
+    }
+
+    fn offering(self: &Arc<Self>, id: &str, known: &mut Known) -> Offering {
+        known.offers += 1;
+        Offering {
+            documents: Arc::clone(self),
+            id: id.to_owned(),
+            _under_way: self.begin_change(),
+        }
+    }
+
+    /// Whether the store is being offered any account now, which may be asking a person.
+    pub(crate) fn is_offering(&self) -> bool {
+        self.accounts().values().any(|known| known.offers > 0)
     }
 
     /// Hears of every refusal from now on.
@@ -362,13 +407,21 @@ impl Documents {
 
     /// Under the lock `known` is read by, so that the last change is the last one published.
     fn publish(&self, id: &str, known: &Known) {
-        let now = known.is_unsaved().then_some(known.offering);
+        let now = match &known.latest {
+            Some(Latest::Document(latest)) if known.is_unsaved() => Some(NotStored {
+                offering: known.offers > 0,
+                sign_in: known
+                    .held
+                    .is_none_or(|held| held.sign_in != self.said(latest).sign_in),
+            }),
+            _ => None,
+        };
         self.unsaved.send_if_modified(|unsaved| {
             if unsaved.get(id).copied() == now {
                 return false;
             }
             match now {
-                Some(offering) => unsaved.insert(id.to_owned(), offering),
+                Some(now) => unsaved.insert(id.to_owned(), now),
                 None => unsaved.remove(id),
             };
             true
@@ -383,12 +436,19 @@ impl Documents {
         self.hasher.hash_one(normal.as_deref().unwrap_or(document))
     }
 
+    fn said(&self, document: &str) -> Said {
+        Said {
+            whole: self.hash(document),
+            sign_in: self.hash(sign_in_part(document).as_deref().unwrap_or(document)),
+        }
+    }
+
     fn accounts(&self) -> MutexGuard<'_, HashMap<String, Known>> {
         self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// That the store is being offered an account again, until it is dropped.
+/// That the store is being offered an account, until it is dropped.
 pub(crate) struct Offering {
     documents: Arc<Documents>,
     id: String,
@@ -398,7 +458,7 @@ pub(crate) struct Offering {
 impl Drop for Offering {
     fn drop(&mut self) {
         self.documents
-            .changing_known(&self.id, |known| known.offering = false);
+            .changing_known(&self.id, |known| known.offers -= 1);
     }
 }
 
