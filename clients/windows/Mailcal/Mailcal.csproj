@@ -149,6 +149,7 @@
          The UniFFI types are `internal`, so they must compile INTO this assembly, hence
          a linked source file, never a project/DLL reference. -->
     <Compile Include="..\Generated\mailcal_bindings.cs" Link="Generated\mailcal_bindings.cs" />
+    <Compile Include="..\Generated\mailcal_rules.cs" Link="Generated\mailcal_rules.cs" />
   </ItemGroup>
 
   <!-- The generated localized resources (mailcal-l10n writes Strings/<locale>/Resources.resw

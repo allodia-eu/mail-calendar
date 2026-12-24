@@ -12,7 +12,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionSummary
 import uniffi.mailcal_bindings.RuleConditionKind
@@ -36,6 +35,7 @@ import uniffi.mailcal_bindings.RulesOffer
 import uniffi.mailcal_bindings.RulesOutcome
 import uniffi.mailcal_bindings.RulesResult
 import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.FolderRole
 
 internal fun ruleCondition(
     kind: RuleConditionKind?,

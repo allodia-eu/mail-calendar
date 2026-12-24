@@ -113,7 +113,8 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host
   hand in;
   `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no runtime and
-  no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`); and
+  no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`; its one
+  optional extra is `uniffi`, off by default, for the types native clients draw); and
   `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
   whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,

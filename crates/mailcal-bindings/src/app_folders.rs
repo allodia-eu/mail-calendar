@@ -25,11 +25,9 @@ impl MailcalApp {
         let Ok(account) = AccountId::try_from(account.as_str()) else {
             return FolderNameCheck::Empty;
         };
-        self.runtime
-            .block_on(|| {
-                self.app
-                    .check_folder_name(&account, parent.as_deref(), &name, renaming.as_deref())
-            })
-            .into()
+        self.runtime.block_on(|| {
+            self.app
+                .check_folder_name(&account, parent.as_deref(), &name, renaming.as_deref())
+        })
     }
 }

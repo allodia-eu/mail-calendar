@@ -18,7 +18,8 @@ let package = Package(
         .library(name: "MailcalShareBox", targets: ["MailcalShareBox"]),
     ],
     targets: [
-        // The Rust core, all Apple slices. Vends the `mailcal_bindingsFFI` C module.
+        // The Rust core, all Apple slices. Vends the `mailcal_bindingsFFI` and `mailcal_rulesFFI` C
+        // modules.
         .binaryTarget(name: "MailcalFFI", path: "artifacts/Mailcal.xcframework"),
         // Generated UniFFI Swift + L10n (git-ignored; produced by build-core.sh). The one target
         // that does NOT treat warnings as errors: its sources come out of a generator, so a warning

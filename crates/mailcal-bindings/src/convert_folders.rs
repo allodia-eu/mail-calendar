@@ -1,17 +1,10 @@
-//! Conversions for the folder-tree surface: the FFI [`FolderIntent`] into the core's, and the
-//! pane's notice and name check back out. Split from `convert` to keep each file under the
-//! 500-line limit.
+//! The folder-tree changes: the FFI [`FolderIntent`] into the core's. Split from `convert` to keep
+//! each file under the 500-line limit.
 
 use engine_api::AccountId;
 use mailcal_app::{FolderIntent as AppFolderIntent, FolderRef, MessageRef, RowRef, ThreadRef};
-use mailcal_rules::{
-    FolderAction as AppFolderAction, FolderNameCheck as AppFolderNameCheck,
-    FolderNotice as AppFolderNotice, FolderProblem as AppFolderProblem,
-};
 
-use crate::{
-    FolderAction, FolderIntent, FolderNameCheck, FolderNotice, FolderProblem, SelectedRow,
-};
+use crate::{FolderIntent, SelectedRow};
 
 /// Binds every folder action's account and key into one [`FolderRef`] at the boundary, as
 /// `Intent::SelectFolder` does, so no change can name a key without its account. A malformed
@@ -62,51 +55,6 @@ fn row_ref(row: SelectedRow) -> Result<RowRef, String> {
         SelectedRow::Thread { account, thread_id } => ThreadRef::from_parts(&account, thread_id)
             .map(RowRef::Thread)
             .ok_or_else(|| "invalid thread reference".to_owned()),
-    }
-}
-
-impl From<AppFolderNotice> for FolderNotice {
-    fn from(notice: AppFolderNotice) -> Self {
-        Self {
-            account: notice.account,
-            folder: notice.folder,
-            action: notice.action.into(),
-            problem: notice.problem.into(),
-        }
-    }
-}
-
-impl From<AppFolderAction> for FolderAction {
-    fn from(action: AppFolderAction) -> Self {
-        match action {
-            AppFolderAction::Create => Self::Create,
-            AppFolderAction::Rename => Self::Rename,
-            AppFolderAction::Move => Self::Move,
-            AppFolderAction::Delete => Self::Delete,
-        }
-    }
-}
-
-impl From<AppFolderProblem> for FolderProblem {
-    fn from(problem: AppFolderProblem) -> Self {
-        match problem {
-            AppFolderProblem::ChangedElsewhere => Self::ChangedElsewhere,
-            AppFolderProblem::Refused => Self::Refused,
-            AppFolderProblem::Unconfirmed => Self::Unconfirmed,
-        }
-    }
-}
-
-impl From<AppFolderNameCheck> for FolderNameCheck {
-    fn from(check: AppFolderNameCheck) -> Self {
-        match check {
-            AppFolderNameCheck::Valid => Self::Valid,
-            AppFolderNameCheck::Empty => Self::Empty,
-            AppFolderNameCheck::Surrounded => Self::Surrounded,
-            AppFolderNameCheck::Control => Self::Control,
-            AppFolderNameCheck::Separator => Self::Separator,
-            AppFolderNameCheck::Taken => Self::Taken,
-        }
     }
 }
 

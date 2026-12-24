@@ -19,9 +19,9 @@ flowchart TD
     end
 
     subgraph FFIB["Generated FFI bindings: built, never committed"]
-        SW["mailcal_bindings.swift<br/>Mailcal.xcframework"]
-        CS["mailcal_bindings.cs<br/>mailcal_bindings.dll<br/>P/Invoke"]
-        KT["mailcal_bindings.kt<br/>libmailcal_bindings.so<br/>JNA"]
+        SW["mailcal_bindings.swift<br/>mailcal_rules.swift<br/>Mailcal.xcframework"]
+        CS["mailcal_bindings.cs<br/>mailcal_rules.cs<br/>mailcal_bindings.dll<br/>P/Invoke"]
+        KT["mailcal_bindings.kt<br/>mailcal_rules.kt<br/>libmailcal_bindings.so<br/>JNA"]
     end
 
     CORE["🦀 Shared Rust core<br/>(this repo)<br/>commands · view-models<br/>accounts · OAuth<br/>composer · analytics"]
@@ -51,7 +51,7 @@ Linux is itself Rust, so it depends on `mailcal-bindings` as an ordinary crate
 ([`../clients/linux/Cargo.toml`](../clients/linux/Cargo.toml)) and no FFI bindings are generated for
 it; the three others reach the same surface through UniFFI. What they load is one C ABI library,
 built by [`crates/mailcal-ffi`](../crates/mailcal-ffi/Cargo.toml): it links `mailcal-bindings` under
-that crate's own library name, so every file a client ships is still called `mailcal_bindings`.
+that crate's own library name, so the library every client ships is called `mailcal_bindings`.
 
 All four clients also share one non-Rust asset: the rich-composer editor page
 ([`../clients/composer/dist/editor.html`](../clients/composer/dist/editor.html)), bundled into each app and
@@ -150,7 +150,10 @@ Reading the map:
   its dependency tree to the engine's I/O-free crates. It reads those directly rather than through
   `engine-api`, which brings the store and the runtime. A host stores what a rule validates its own
   way (`mailcal-account` in files, a web host in its own store). A new rule starts here; it goes in
-  a crate above only when it cannot be stated without what that crate has.
+  a crate above only when it cannot be stated without what that crate has. A type a native client
+  draws as it stands (the folder pane's) crosses the FFI from its declaration here, through the
+  optional `uniffi` feature, with no copy in `mailcal-bindings`: its comments are the client
+  developer's, its ids are strings, and its field order is the generated constructors'.
 - **`mailcal-viewmodel`** is pure projection of what the engine's store returns: the mailbox list
   over stored rows, the outbox and the folder changes still queued, and the scheduling assistant
   over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through
@@ -224,7 +227,7 @@ A stale binding fails the client build for reasons that look nothing like the ca
 ```mermaid
 flowchart LR
     subgraph SRC["Checked-in sources of truth"]
-        RUST["crates/mailcal-bindings<br/>the UniFFI-exported surface"]
+        RUST["crates/mailcal-bindings<br/>the UniFFI-exported surface<br/>crates/mailcal-rules<br/>the types it exports as declared"]
         MSG["messages/en.json · nl.json<br/>shared inlang catalog"]
     end
 
@@ -235,9 +238,9 @@ flowchart LR
     end
 
     subgraph OUT["Generated: gitignored, regenerate after every merge"]
-        GSW["mailcal_bindings.swift"]
-        GKT["mailcal_bindings.kt"]
-        GCS["mailcal_bindings.cs"]
+        GSW["mailcal_bindings.swift<br/>mailcal_rules.swift"]
+        GKT["mailcal_bindings.kt<br/>mailcal_rules.kt"]
+        GCS["mailcal_bindings.cs<br/>mailcal_rules.cs"]
         LOC["L10n.swift · L10n.kt + strings.xml ·<br/>L10n.cs + Resources.resw · l10n.rs"]
     end
 
@@ -258,6 +261,12 @@ flowchart LR
     style GEN fill:none,stroke:#94a3b8,stroke-dasharray: 6 4
     style OUT fill:none,stroke:#94a3b8,stroke-dasharray: 6 4
 ```
+
+UniFFI writes one module per crate that declares exported types. Swift compiles them into one
+module, so no import changes; Kotlin and C# give each a package of its own, so a file that names a
+type of `mailcal-rules` imports `uniffi.mailcal_rules`. A further crate reaches every place that
+names a generated file: `proguard-rules.pro` (`generateUniffiBindings` fails without its rule) and
+the three Windows `.csproj` files. `build-core.sh` takes every header and module map it finds.
 
 Localisation follows the same shape on purpose: the Rust core emits machine-readable data only
 (ISO timestamps, structured fields); each client assembles localised copy from its generated

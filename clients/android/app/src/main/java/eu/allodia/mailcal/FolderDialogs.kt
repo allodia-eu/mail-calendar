@@ -39,7 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.FolderIntent
-import uniffi.mailcal_bindings.FolderNameCheck
+import uniffi.mailcal_rules.FolderNameCheck
 
 // Shows whichever folder dialog is open, and closes it on an answer either way.
 @Composable

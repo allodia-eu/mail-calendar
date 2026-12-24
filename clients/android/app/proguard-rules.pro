@@ -29,9 +29,11 @@
 # The generated UniFFI bindings.
 # ---------------------------------------------------------------------------------------------
 # `Native.load` binds the FFI functions to a Kotlin interface **by method name**, so obfuscating
-# those names silently unbinds every call into Rust.
+# those names silently unbinds every call into Rust. One package per crate that declares exported
+# types; `generateUniffiBindings` fails on a package without a rule here.
 -keep interface uniffi.mailcal_bindings.UniffiLib { *; }
 -keep class uniffi.mailcal_bindings.** { *; }
+-keep class uniffi.mailcal_rules.** { *; }
 
 # A JNA `Structure` is mapped field-by-field, by name and in declaration order (`@FieldOrder`).
 # Renaming or reordering the fields, or dropping one R8 thinks is unused, corrupts the memory

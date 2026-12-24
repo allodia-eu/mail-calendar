@@ -4,8 +4,7 @@
 use std::sync::Arc;
 
 use crate::{
-    FolderNotice, Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens,
-    NoticesSnapshot,
+    Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens, NoticesSnapshot,
     notices::{Dismissal, NoticeFacts, raise},
 };
 
@@ -42,7 +41,7 @@ impl MailcalApp {
         let facts = NoticeFacts {
             connectivity: &connectivity,
             skipped_at_launch,
-            folder_notice: self.app.folder_notice().map(Into::into),
+            folder_notice: self.app.folder_notice(),
             provider: &provider,
             address: &address,
             edits_servers: &edits_servers,
@@ -113,10 +112,7 @@ impl MailcalApp {
                     drop(book);
                     let app = Arc::clone(&self.app);
                     self.runtime.spawn(async move {
-                        app.dismiss_folder_notice_if(|held| {
-                            FolderNotice::from(held.clone()) == shown
-                        })
-                        .await;
+                        app.dismiss_folder_notice_if(|held| *held == shown).await;
                     });
                 }
                 // The core remembers it, persisted, and signals the notices.

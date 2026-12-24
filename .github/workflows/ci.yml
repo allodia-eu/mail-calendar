@@ -393,12 +393,15 @@ jobs:
         run: cargo clippy --workspace --exclude mailcal-linux --all-targets --all-features -- -D warnings
 
       # The product rules run in a browser for a web host. What they may depend on is
-      # `cargo xtask check-rules-crate`'s to say; this proves the target builds.
+      # `cargo xtask check-rules-crate`'s to say; this proves the target builds, without the
+      # `uniffi` feature the native clients' build turns on.
       - name: Product rules build for the browser
-        run: cargo check -p mailcal-rules --all-features --target wasm32-unknown-unknown
+        run: |
+          cargo check -p mailcal-rules --target wasm32-unknown-unknown
+          cargo check -p mailcal-rules --features serde --target wasm32-unknown-unknown
 
       - name: Product rules tests, as the browser host builds them
-        run: cargo test -p mailcal-rules --all-features
+        run: cargo test -p mailcal-rules --features serde
 
       # The runtime under the core runs in a browser too: no async runtime, no engine.
       - name: Core runtime builds for the browser

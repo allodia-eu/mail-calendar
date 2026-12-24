@@ -16,10 +16,10 @@ use mailcal_rules::{
 use mailcal_viewmodel::ViewMode as AppViewMode;
 
 use crate::{
-    AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, FolderRole, PushScope,
-    QuoteSettings, QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind,
-    SwipeDirection, SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind,
-    TimeZoneSnapshot, ViewMode,
+    AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, PushScope, QuoteSettings,
+    QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,
+    SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind, TimeZoneSnapshot,
+    ViewMode,
 };
 
 impl From<AppTimeZoneSnapshot> for TimeZoneSnapshot {
@@ -148,7 +148,7 @@ impl From<AppSyncFolderRow> for SyncFolderRow {
         Self {
             key: row.key,
             name: row.name,
-            role: row.role.map(FolderRole::from),
+            role: row.role,
             subscribed: row.subscribed,
         }
     }

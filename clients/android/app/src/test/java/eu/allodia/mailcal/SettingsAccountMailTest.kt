@@ -30,7 +30,7 @@ import uniffi.mailcal_bindings.AccountWatchedFolder
 import uniffi.mailcal_bindings.AccountsSnapshot
 import uniffi.mailcal_bindings.PushScope
 import uniffi.mailcal_bindings.ControlState
-import uniffi.mailcal_bindings.FolderRole
+import uniffi.mailcal_rules.FolderRole
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsAccountMailTest {

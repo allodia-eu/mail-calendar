@@ -20,7 +20,7 @@ that same file.
   `passwordAlsoWorks`, so a name copied from another client compiles there and fails here.
   `Mailcal.Tests` links no WinUI type, so `clients/windows/Mailcal/` is invisible to it and to
   `cargo xtask gate --clients` on another host: CI is the first reader. Read the name from the
-  generated `clients/windows/Generated/mailcal_bindings.cs`, not the sibling client, and grep a new
+  generated files in `clients/windows/Generated/`, not the sibling client, and grep a new
   file for a lowercase member access, which here is always a namespace or a mistake.
 - **An enum variant may not share its name with a field of another variant, in C#.**
   `mailcal-bindgen-cs` makes each variant a nested record and each field a property, so a variant

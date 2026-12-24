@@ -5,14 +5,16 @@
 //! the pure `mailcal-rules` and `mailcal-viewmodel` types. `lib.rs` re-exports them so the FFI
 //! object and the conversions reference them at the crate root.
 //!
-//! The Settings-surface records live in the `settings` submodule, and the folder-pane ones in
-//! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports
-//! every half, so the splits are invisible to a host.
+//! The Settings-surface records live in the `settings` submodule, to keep this file under the
+//! 500-line limit; `lib.rs` re-exports both halves, so the split is invisible to a host. The
+//! folder-pane types are `mailcal-rules`' own, exported as they are declared there.
 
 pub(crate) mod labels;
 pub(crate) mod list_view;
 pub(crate) mod search;
 pub(crate) mod settings;
+
+use mailcal_rules::{AccountFolderRow, FolderRow};
 
 use crate::{
     composer_importance::MessageImportance,
@@ -22,7 +24,6 @@ use crate::{
         search::SearchScopeMenu,
     },
     records_avatar::Avatar,
-    records_folders::{AccountFolderRow, FolderRow},
     records_outbox::QueuedRow,
 };
 

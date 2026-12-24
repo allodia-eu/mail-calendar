@@ -11,6 +11,10 @@ license.workspace = true
 # `Serialize` and `Deserialize` on the types a host sends or stores: the folder rows, the row
 # menu, the search scope, the signature library, the display values.
 serde = ["dep:serde"]
+# The foreign interface of the types a native client draws, declared where the rule that fills them
+# is. Off unless asked for (`mailcal-bindings` asks): a browser host builds without it, and
+# `cargo xtask check-rules-crate` holds it to that.
+uniffi = ["dep:uniffi"]
 
 # No store, no async runtime and no engine facade, here or below: `cargo xtask check-rules-crate`
 # holds this to `Cargo.lock`, and the gate builds the crate for `wasm32-unknown-unknown`.
@@ -25,6 +29,7 @@ engine-recurrence = { workspace = true }
 # Decodes a `data:` picture, to judge it by its bytes.
 base64 = { workspace = true }
 serde = { workspace = true, optional = true }
+uniffi = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

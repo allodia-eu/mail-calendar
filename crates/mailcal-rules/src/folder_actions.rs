@@ -97,8 +97,11 @@ pub fn stamp_folder_actions(
     }
 }
 
-/// Whether a name can be given to a folder, answered while the user is still typing.
+/// Whether a name can be given to a folder, answered while the user is still typing
+/// (`MailcalApp::check_folder_name`). Enable the dialog's confirm button only on `Valid`, and
+/// say why otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FolderNameCheck {
     /// The name can be used.
     Valid,
@@ -148,8 +151,8 @@ pub fn check_folder_name(
     }
 }
 
-/// A folder change the server refused or never confirmed, standing on the pane until the user
-/// dismisses it or makes another change.
+/// A folder change the server refused or never confirmed, held until the user dismisses it or
+/// makes another change. It reaches a client as the `FolderChangeRefused` notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderNotice {
     /// The account whose folder it was.
@@ -164,6 +167,7 @@ pub struct FolderNotice {
 
 /// A change to the folder tree, as the user thinks of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FolderAction {
     /// Making a folder.
     Create,
@@ -177,6 +181,7 @@ pub enum FolderAction {
 
 /// Why a folder change did not happen, or is not known to have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FolderProblem {
     /// The folder was changed, moved or removed elsewhere since this device last saw it, so
     /// the change was not applied over it.

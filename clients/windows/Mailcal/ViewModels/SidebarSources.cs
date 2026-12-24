@@ -4,6 +4,7 @@
 // SidebarTree's shaping rules can be pinned without a window.
 
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.ViewModels;
 

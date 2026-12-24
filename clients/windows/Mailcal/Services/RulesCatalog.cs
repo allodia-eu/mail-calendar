@@ -3,6 +3,7 @@
 // Mailcal.Tests can link it; RulesCatalog.App.cs fills it from the catalog in the app.
 
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Services;
 

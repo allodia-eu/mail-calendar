@@ -40,10 +40,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
-import uniffi.mailcal_bindings.FolderRole
-import uniffi.mailcal_bindings.FolderRow
+import uniffi.mailcal_rules.AccountFolderRow
+import uniffi.mailcal_rules.FolderRole
+import uniffi.mailcal_rules.FolderRow
 
 // Wraps `content` in a ModalNavigationDrawer. Always available, even in the unified
 // all-inboxes view the drawer lists all accounts and lets the user dive into any of them.

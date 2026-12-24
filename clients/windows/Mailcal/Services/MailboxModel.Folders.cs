@@ -7,6 +7,7 @@
 
 using Allodia.Mailcal.ViewModels;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Services;
 

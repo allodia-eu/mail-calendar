@@ -1,12 +1,10 @@
 //! `From` conversions for the **mailbox list**: the snapshot a host renders, its flat and
-//! threaded rows, and the accounts and folders of the pane beside them. Split out of `convert`
+//! threaded rows, and the accounts of the pane beside them. Split out of `convert`
 //! to keep each file under the 500-line limit; no FFI macros live here, so the generated
 //! bindings are unaffected.
 
 use mailcal_rules::{
-    AccountFolderRow as AppAccountFolderRow, FlatRow as AppFlatRow,
-    FolderDelete as AppFolderDelete, FolderRole as AppFolderRole, FolderRow as AppFolderRow,
-    MoreOnServer as AppMoreOnServer, SnapshotRow as AppSnapshotRow,
+    FlatRow as AppFlatRow, MoreOnServer as AppMoreOnServer, SnapshotRow as AppSnapshotRow,
     ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
 };
 use mailcal_viewmodel::{
@@ -15,57 +13,9 @@ use mailcal_viewmodel::{
 };
 
 use crate::{
-    AccountFolderRow, AccountRow, EmptyReason, FlatRow, FolderDelete, FolderRole, FolderRow,
-    MailboxListSnapshot, MoreOnServer, SearchHorizon, SnapshotRow, ThreadMessage, ThreadRow,
-    records_outbox::QueuedRow,
+    AccountRow, EmptyReason, FlatRow, MailboxListSnapshot, MoreOnServer, SearchHorizon,
+    SnapshotRow, ThreadMessage, ThreadRow, records_outbox::QueuedRow,
 };
-
-impl From<AppFolderRole> for FolderRole {
-    fn from(role: AppFolderRole) -> Self {
-        match role {
-            AppFolderRole::Inbox => Self::Inbox,
-            AppFolderRole::Drafts => Self::Drafts,
-            AppFolderRole::Sent => Self::Sent,
-            AppFolderRole::Archive => Self::Archive,
-            AppFolderRole::Junk => Self::Junk,
-            AppFolderRole::Trash => Self::Trash,
-            AppFolderRole::Important => Self::Important,
-            AppFolderRole::Other => Self::Other,
-        }
-    }
-}
-
-impl From<AppFolderDelete> for FolderDelete {
-    fn from(delete: AppFolderDelete) -> Self {
-        match delete {
-            AppFolderDelete::Trash => Self::Trash,
-            AppFolderDelete::Permanent => Self::Permanent,
-            AppFolderDelete::Label => Self::Label,
-        }
-    }
-}
-
-impl From<AppFolderRow> for FolderRow {
-    fn from(row: AppFolderRow) -> Self {
-        Self {
-            key: row.key,
-            name: row.name,
-            role: row.role.map(FolderRole::from),
-            unread: row.unread,
-            parent: row.parent,
-            depth: row.depth,
-            has_children: row.has_children,
-            expanded: row.expanded,
-            visible: row.visible,
-            pending: row.pending,
-            in_trash: row.in_trash,
-            delete: row.delete.into(),
-            editable: row.editable,
-            accepts_folders: row.accepts_folders,
-            accepts_messages: row.accepts_messages,
-        }
-    }
-}
 
 impl From<AppAccountRow> for AccountRow {
     fn from(row: AppAccountRow) -> Self {
@@ -152,16 +102,6 @@ impl From<AppSnapshotRow> for SnapshotRow {
     }
 }
 
-impl From<AppAccountFolderRow> for AccountFolderRow {
-    fn from(row: AppAccountFolderRow) -> Self {
-        Self {
-            account_id: row.account_id,
-            folders: row.folders.into_iter().map(FolderRow::from).collect(),
-            manages_folders: row.manages_folders,
-        }
-    }
-}
-
 impl From<AppSnapshot> for MailboxListSnapshot {
     fn from(snapshot: AppSnapshot) -> Self {
         Self {
@@ -171,12 +111,8 @@ impl From<AppSnapshot> for MailboxListSnapshot {
                 .map(AccountRow::from)
                 .collect(),
             selected_account: snapshot.selected_account,
-            folders: snapshot.folders.into_iter().map(FolderRow::from).collect(),
-            account_folders: snapshot
-                .account_folders
-                .into_iter()
-                .map(AccountFolderRow::from)
-                .collect(),
+            folders: snapshot.folders,
+            account_folders: snapshot.account_folders,
             showing_outbox: snapshot.showing_outbox,
             showing_drafts: snapshot.showing_drafts,
             outbox: snapshot.outbox.into_iter().map(QueuedRow::from).collect(),

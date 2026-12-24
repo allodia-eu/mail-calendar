@@ -158,11 +158,21 @@ cargo run --manifest-path "$ROOT/Cargo.toml" --quiet -p mailcal-l10n -- \
   generate --target swift --root "$ROOT" --out "$STAGE"
 
 # A Swift SPM target must hold ONLY Swift files, move the C header + modulemap out to the
-# xcframework's Headers (the binary target vends the `mailcal_bindingsFFI` C module from there).
+# xcframework's Headers (the binary target vends the `mailcal_bindingsFFI` and `mailcal_rulesFFI`
+# C modules from there).
 HDR="$ARTIFACTS/headers"
-install_generated "$STAGE/mailcal_bindingsFFI.h" "$HDR/mailcal_bindingsFFI.h"
-install_generated "$STAGE/mailcal_bindingsFFI.modulemap" "$HDR/module.modulemap"
-rm -f "$STAGE/mailcal_bindingsFFI.h" "$STAGE/mailcal_bindingsFFI.modulemap"
+# UniFFI writes a header and a module map per crate that declares exported types. Clang reads one
+# file from a headers directory, `module.modulemap`, so that one declares every module. The maps end
+# without a newline, hence the `echo`.
+for header in "$STAGE"/*FFI.h; do
+  install_generated "$header" "$HDR/$(basename "$header")"
+done
+for map in "$STAGE"/*FFI.modulemap; do
+  cat "$map"
+  echo
+done >"$STAGE/module.modulemap"
+install_generated "$STAGE/module.modulemap" "$HDR/module.modulemap"
+rm -f "$STAGE"/*FFI.h "$STAGE"/*.modulemap
 
 mkdir -p "$BIND"
 for f in "$STAGE"/*.swift; do
