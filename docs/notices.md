@@ -46,7 +46,10 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | `reply_prompt` | `ReplyNotDelivered { summary, organizer, response }` | Degraded | Everywhere | ✓ | `SendReply`, or `DontSendReply` | No |
 | `pending_device` | `TimeZoneChanged { zone }` | Informational | Everywhere | | `UseDeviceTimeZone`, or `KeepTimeZone` | No |
 | `preferences_not_saved` | `SettingsNotSaved` | Degraded | Everywhere | | `Retry` | No |
-| a person declined to have a sign-in stored ([`credential-record.md`](credential-record.md)) | `SignInNotSaved { address }` | Degraded | Everywhere | ✓, but none for a Zoom or Allodia sign-in | `Retry` | No |
+| a person declined to have an account's last sign-in stored ([`credential-record.md`](credential-record.md)) | `SignInNotSaved { address }` | Degraded | Everywhere | ✓ | `Retry` | No |
+| the same, where the last sign-in is stored and only other changes to the account are not | `AccountChangesNotSaved { address }` | Degraded | Everywhere | ✓ | `Retry` | No |
+| the same of a Zoom account's sign-in | `ZoomSignInNotSaved { address }` | Degraded | Everywhere | | `Retry` | No |
+| the same of the Allodia account's | `AllodiaSignInNotSaved { address }` | Degraded | Everywhere | | `Retry` | No |
 | `automatic_replies_sending` | `AutomaticRepliesOn` | Informational | Mail | ✓ | `TurnOffAutomaticReplies` (`AutomaticRepliesIntent::TurnOff`) | Yes, until the reply changes |
 
 - **`AccountsSkipped` counts stored accounts that could not be read**, which is what
@@ -94,6 +97,13 @@ where its platform puts it. Two platforms showing the same moment show the same 
   It is held in memory with the sign-in it is about, so it does not outlive the process: at the next
   launch that sign-in is gone, and what stands then is `SignInExpired` if the server refuses the one
   before.
+- **It says what closing the app costs.** The core compares what the store has with what it should
+  have: where the password or the grant, and the servers, are the same, only what the account is
+  used for, its links or its shared mailboxes are unsaved (`AccountChangesNotSaved`). Nobody has to
+  sign in again then, and the words say that the changes are undone. What the store has is not known
+  after a write that failed, and then it is called a sign-in. It is one notice per account, whose
+  kind may change while it stands. A Zoom and an Allodia sign-in have a title of their own, because
+  their address can be that of a mail account.
 - **A failed remedy belongs to the action that failed.** When a notice comes to offer another
   action (an outage that was unreachable is now refused), it has not failed yet.
 - **The Allodia notice is Degraded**: mail, calendar and contacts all work without the account.
@@ -141,11 +151,19 @@ heavier reload.
 | Generated words per kind (rule 11) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Announced once (rule 12) | | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The Allodia notice raised to Blocked near a lapse | ✅ | | | | | |
-| A sign-in a person declined to have stored, and its Retry | ✅ | ✅ | — ¹ | — ¹ | — ¹ | ✅ |
+| What a person declined to have stored of an account, and its Retry | ✅ | ✅ ² | — ¹ | — ¹ | — ¹ | ✅ ³ |
 
 ¹ Nothing there asks a person whether a sign-in may be stored: the data-protection keychain, the
 Keystore and Credential Manager store it or refuse by themselves. So nobody can decline one, and the
 core raises no such notice. The client would draw it as it draws every other.
+
+² Only a build on the file keychain, which can ask: the Developer ID `.dmg` and a development build.
+The Mac App Store build, the one the app is offered as ([`README.md`](../README.md#getting-it)),
+uses the data-protection keychain and is as in ¹.
+
+³ Only where the Secret Service holds the sign-ins, whose prompt can be dismissed: a native package
+(`.deb`, AUR) and a build run outside a sandbox. In the Flatpak and the snap they are in a keyring
+file the app opens with a key from the Secret portal, and that file asks nobody.
 
 Where each platform puts the prominent notice: macOS and iPadOS, a card at the top of the sidebar,
 above the accounts it is about; iPhone, one row under the bar of the tab on show, opening a sheet

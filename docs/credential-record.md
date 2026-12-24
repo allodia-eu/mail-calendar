@@ -454,8 +454,8 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   (`credential_store/refused.rs`). It ends when a write of the account succeeds, the account is erased (also when
   the store refuses that erase) or another sign-in is stored in its place. A Zoom account whose disconnect the store
   refuses stays connected, so its token is still offered. An error the host throws and the port does not declare
-  counts as a refusal. The refusal is logged once, once more when a person is the one who refuses, and when the
-  store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the person was told.
+  counts as a refusal. The refusal is logged once, once more each time it turns from the store's own into a
+  person's or back, and when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the person was told.
 - **A refused erase is made again** at the same moments, for an account that is given up either way: a removed mail
   account and an Allodia sign-out. What is left in the store would be an account again at the next launch. It ends when
   the store has erased it, or the account was added again and stored.
@@ -495,13 +495,20 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   too short to answer a question in: it saves the sign-in where the store does not have to ask any more. One that is
   still declined goes with the process. A declined erase is a refused erase, and the same holds for it.
 - **A notice says that a sign-in is not saved**, from the first time a person declines it until a write of the account
-  succeeds or the account is removed (`SignInNotSaved`, [`notices.md`](notices.md)). Its Retry offers the document to
-  the store at once, that account's alone, and does not count as the one offer after five minutes. The core offers one
-  account once at a time: neither Retry nor the timer asks about one that is being offered already. A declined erase
-  raises no notice: the removal itself reports it.
+  succeeds or the account is removed (`SignInNotSaved` and those beside it, [`notices.md`](notices.md)). Its Retry
+  offers the document to the store at once, that account's alone, and does not count as the one offer after five
+  minutes. The core offers one account once at a time: neither Retry nor the timer asks about one that is being offered
+  already, by a write of the account's own included. While any account is being offered, a round leaves every other
+  declined one for the next, as after a decline. A Retry, or any other offer, that the store refuses without a person
+  declining it starts the waits above again. A declined erase raises no notice: the removal itself reports it.
+- **The notice tells a sign-in from the rest of the document.** The core keeps two keyed hashes of the document the
+  store has: of all of it, and of the part that signs the account in (`mailcal_account::sign_in_part`), which leaves
+  out what the account is used for, its links, its shared stores, and what the provider last answered about its scopes
+  and kind. While the second is the same, the notice is `AccountChangesNotSaved`.
 - **A declined change that is undone is not offered.** A declined write leaves the store as it was, so when the document
-  of the account is the stored one again (a use switched back because the change could not be stored), nothing is
-  unsaved, and the person is not asked a second time.
+  of the account is the stored one again (a use or a shared mailbox switched back because the change could not be
+  stored), nothing is unsaved, and the person is not asked a second time. What the store has is the document a launch
+  read or the last one it took; after a write that failed it is not known.
 
   | Host | Declined is |
   |---|---|
