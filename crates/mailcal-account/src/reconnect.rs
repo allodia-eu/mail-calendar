@@ -28,7 +28,7 @@ use engine_core::{
     ids::{AccountId, MailboxId},
     mail::{Mailbox, Message, MessageMetadata},
     raw::RawMime,
-    sync::{MailboxWindows, SyncScope, SyncState},
+    sync::{MailboxWindows, SyncScope, SyncState, Widening},
 };
 use engine_provider::{
     ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
@@ -207,6 +207,28 @@ impl Provider for ReconnectingImapProvider {
             account,
             cursor,
             window,
+            fetch_batch,
+            chunk_size,
+        )
+    }
+
+    /// Forwarded with the capability that promises it (`widens_mail_by_band`): the trait's default
+    /// reads the whole folder anew, and the sync would take what is left of an interrupted one for
+    /// a pass that had asked what changed.
+    fn widen_email<'a>(
+        &'a self,
+        account: &'a AccountId,
+        cursor: &'a SyncState,
+        widening: &'a Widening,
+        fetch_batch: usize,
+        chunk_size: usize,
+    ) -> EmailStream<'a> {
+        crate::stream_redial::redialling_widening(
+            || async { self.delegate().await.map(|provider| ((), provider)) },
+            |()| self.invalidate(),
+            account,
+            cursor,
+            widening,
             fetch_batch,
             chunk_size,
         )

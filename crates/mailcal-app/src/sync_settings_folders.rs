@@ -196,9 +196,10 @@ impl<P: Provider> App<P> {
     ///
     /// The refresh goes through the folder's own connection. For IMAP and Graph that is the
     /// folder alone; JMAP and Gmail serve any folder from one account-wide mail scope, so for
-    /// them it is that one scope. Only this folder is deepened either way, so only its older
-    /// mail is fetched. Deepening is a widening the engine's next sync starts by itself, so no
-    /// cursor is cleared.
+    /// them it is that one scope. Only this folder is deepened either way. Deepening is a widening
+    /// the engine's next sync starts by itself, so no cursor is cleared. IMAP and JMAP fetch only
+    /// the folder's older mail; Graph lists the folder again, and Gmail the account's mail, each
+    /// over the wider window.
     ///
     /// A refresh that did not look at the server (offline, no connection to the folder, a
     /// folder still held by another sync after the retries, an error) puts the folder's depth

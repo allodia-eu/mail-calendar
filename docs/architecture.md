@@ -162,7 +162,8 @@ Reading the map:
   design has the *host* construct providers and hand them in. It wraps each mail provider in one
   that replaces a dead connection, which forwards the engine's `Provider` by hand. ⚠️ A method left
   out answers with the trait's default and nothing says so: without `mail_feed`, mail whose adapter
-  offers a feed is read from the plain stream. A pass made again on a new connection goes on from
+  offers a feed is read from the plain stream, and without `widen_email` a folder held further back
+  is read whole again. A pass made again on a new connection goes on from
   the last checkpoint it handed on, and counts as present only what the attempt that ended listed,
   since the sync removes what a listing did not name
   ([`stream_redial.rs`](../crates/mailcal-account/src/stream_redial.rs)).

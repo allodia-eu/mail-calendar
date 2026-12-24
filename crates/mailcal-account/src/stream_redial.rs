@@ -8,7 +8,7 @@ use std::{future::Future, sync::Arc};
 
 use engine_core::{
     ids::{AccountId, ProviderKey},
-    sync::{MailboxWindows, SyncState},
+    sync::{MailboxWindows, SyncState, Widening},
 };
 use engine_provider::{EmailStream, PassMode, Provider, ProviderResult};
 use futures::StreamExt;
@@ -64,29 +64,154 @@ where
     G: Copy + Send + 'a,
     F: Future<Output = ProviderResult<(G, Arc<P>)>> + Send + 'a,
 {
+    let asked = Asked::Pass {
+        cursor: cursor.cloned(),
+        window,
+    };
+    redialling(
+        delegate,
+        invalidate,
+        account,
+        asked,
+        fetch_batch,
+        chunk_size,
+    )
+}
+
+/// Streams what `widening` adds, as [`redialling_stream`] streams a pass: for an adapter that lists
+/// the older mail alone ([`Capabilities::widens_mail_by_band`]).
+///
+/// That mail is only added, and the folder's own cursor stays where it was, so the next pass names
+/// a message of it that was destroyed between the two attempts. The second attempt goes on from
+/// the last cursor passed on, asked as a widening that resumes: without that the adapter ignores
+/// the position in the cursor and starts over. It may resume, since nothing read the folder under
+/// a narrower window in between. With no cursor passed on, it is the same widening again.
+///
+/// [`Capabilities::widens_mail_by_band`]: engine_provider::Capabilities::widens_mail_by_band
+pub(crate) fn redialling_widening<'a, P, G, D, F>(
+    delegate: D,
+    invalidate: impl Fn(G) + Send + 'a,
+    account: &AccountId,
+    cursor: &SyncState,
+    widening: &Widening,
+    fetch_batch: usize,
+    chunk_size: usize,
+) -> EmailStream<'a>
+where
+    P: Provider + ?Sized + 'a,
+    D: Fn() -> F + Send + 'a,
+    G: Copy + Send + 'a,
+    F: Future<Output = ProviderResult<(G, Arc<P>)>> + Send + 'a,
+{
+    let asked = Asked::Widening {
+        cursor: cursor.clone(),
+        widening: widening.clone(),
+    };
+    redialling(
+        delegate,
+        invalidate,
+        account,
+        asked,
+        fetch_batch,
+        chunk_size,
+    )
+}
+
+/// What an attempt asks the delegate for.
+#[derive(Clone)]
+enum Asked {
+    Pass {
+        cursor: Option<SyncState>,
+        window: MailboxWindows,
+    },
+    Widening {
+        cursor: SyncState,
+        widening: Widening,
+    },
+}
+
+impl Asked {
+    fn of<'a, P: Provider + ?Sized>(
+        &'a self,
+        provider: &'a P,
+        account: &'a AccountId,
+        fetch_batch: usize,
+        chunk_size: usize,
+    ) -> EmailStream<'a> {
+        match self {
+            Self::Pass { cursor, window } => {
+                let (cursor, window) = (cursor.as_ref(), window.clone());
+                provider.stream_email(account, cursor, window, fetch_batch, chunk_size)
+            }
+            Self::Widening { cursor, widening } => {
+                provider.widen_email(account, cursor, widening, fetch_batch, chunk_size)
+            }
+        }
+    }
+
+    /// The same from `reached`, a cursor this read passed on.
+    fn from(self, reached: SyncState) -> Self {
+        match self {
+            Self::Pass { window, .. } => Self::Pass {
+                cursor: Some(reached),
+                window,
+            },
+            Self::Widening { widening, .. } => Self::Widening {
+                cursor: reached,
+                widening: widening.resuming(),
+            },
+        }
+    }
+
+    /// The same pass with no cursor, where it was asked from one.
+    fn anew(&self) -> Option<Self> {
+        match self {
+            Self::Pass {
+                cursor: Some(_),
+                window,
+            } => Some(Self::Pass {
+                cursor: None,
+                window: window.clone(),
+            }),
+            Self::Pass { cursor: None, .. } | Self::Widening { .. } => None,
+        }
+    }
+}
+
+fn redialling<'a, P, G, D, F>(
+    delegate: D,
+    invalidate: impl Fn(G) + Send + 'a,
+    account: &AccountId,
+    asked: Asked,
+    fetch_batch: usize,
+    chunk_size: usize,
+) -> EmailStream<'a>
+where
+    P: Provider + ?Sized + 'a,
+    D: Fn() -> F + Send + 'a,
+    G: Copy + Send + 'a,
+    F: Future<Output = ProviderResult<(G, Arc<P>)>> + Send + 'a,
+{
     let account = account.clone();
-    let mut reached = cursor.cloned();
+    let mut next = asked;
     Box::pin(async_stream::try_stream! {
         let mut retried = false;
         let mut listing = false;
         let mut total: Option<usize> = None;
         'attempt: loop {
             let (built_on, provider) = delegate().await?;
-            let from = reached.clone();
+            let asked = next.clone();
             let mut present: Vec<ProviderKey> = Vec::new();
-            let mut stream = provider.stream_email(
-                &account,
-                from.as_ref(),
-                window.clone(),
-                fetch_batch,
-                chunk_size,
-            );
+            let mut stream = asked.of(provider.as_ref(), &account, fetch_batch, chunk_size);
             while let Some(chunk) = stream.next().await {
                 match chunk {
                     Ok(mut chunk) => {
-                        let delta = chunk.mode == PassMode::Additive && from.is_some();
-                        if retried && listing && delta {
-                            reached = None;
+                        if retried
+                            && listing
+                            && chunk.mode == PassMode::Additive
+                            && let Some(anew) = asked.anew()
+                        {
+                            next = anew;
                             continue 'attempt;
                         }
                         listing = chunk.mode == PassMode::Reconcile && chunk.advance_to.is_none();
@@ -98,8 +223,8 @@ where
                         if chunk.is_reconcile_final() {
                             chunk.present = std::mem::take(&mut present);
                         }
-                        if chunk.advance_to.is_some() {
-                            reached.clone_from(&chunk.advance_to);
+                        if let Some(reached) = &chunk.advance_to {
+                            next = asked.clone().from(reached.clone());
                         }
                         yield chunk;
                     }
