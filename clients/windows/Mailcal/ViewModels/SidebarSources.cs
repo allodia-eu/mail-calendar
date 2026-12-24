@@ -125,7 +125,7 @@ public sealed class FolderItem
 
 /// <summary>One account in the sidebar switcher: its id, email (display label), and whether its
 /// folder tree is open.</summary>
-public sealed class AccountItem
+public sealed partial class AccountItem
 {
     /// <summary>The account's id (stable identity, used to select it).</summary>
     public required string Id { get; init; }

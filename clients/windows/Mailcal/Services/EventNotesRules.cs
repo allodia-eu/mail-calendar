@@ -14,8 +14,8 @@ internal static class EventNotesRules
     /// </summary>
     internal static string LoadScript(string notes, string placeholder)
     {
-        var load = notes.Length == 0 ? string.Empty : $"window.setPlainText({JsonSerializer.Serialize(notes)});";
-        return $"window.setComposerPlainText(true);window.setSignatureBody(\"\", {JsonSerializer.Serialize(placeholder)});{load}";
+        var load = notes.Length == 0 ? string.Empty : $"window.setPlainText({JsonSerializer.Serialize(notes, AppJson.Default.String)});";
+        return $"window.setComposerPlainText(true);window.setSignatureBody(\"\", {JsonSerializer.Serialize(placeholder, AppJson.Default.String)});{load}";
     }
 
     /// <summary>

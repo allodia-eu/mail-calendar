@@ -3,9 +3,8 @@
 // orders its kinds, when a redraw is needed at all, how a field follows the record while it is
 // typed in, and where focus goes once the editor closes. No rule about a rule is decided here.
 
-using System.Collections;
+using System.IO;
 using System.Linq;
-using System.Reflection;
 using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Services;
@@ -30,31 +29,38 @@ internal static class RulesPageRules
     }
 
     /// <summary>Whether two of the core's records say the same, part by part: the generated
-    /// records compare their arrays by reference.</summary>
-    internal static bool Same(object? a, object? b)
+    /// records compare their arrays by reference. Compared as the bindings write them, which needs
+    /// no reflection: a native build strips what only reflection would reach.</summary>
+    internal static bool Same(RulesPage? a, RulesPage? b) => Same(FfiConverterTypeRulesPage.INSTANCE, a, b);
+
+    /// <inheritdoc cref="Same(RulesPage?, RulesPage?)"/>
+    internal static bool Same(RuleEditor? a, RuleEditor? b) => Same(FfiConverterTypeRuleEditor.INSTANCE, a, b);
+
+    /// <inheritdoc cref="Same(RulesPage?, RulesPage?)"/>
+    internal static bool Same(LabelsPage? a, LabelsPage? b) => Same(FfiConverterTypeLabelsPage.INSTANCE, a, b);
+
+    /// <inheritdoc cref="Same(RulesPage?, RulesPage?)"/>
+    internal static bool Same(BrowserSignIn? a, BrowserSignIn? b) => Same(FfiConverterTypeBrowserSignIn.INSTANCE, a, b);
+
+    /// <inheritdoc cref="Same(RulesPage?, RulesPage?)"/>
+    internal static bool Same(AutomaticRepliesPage? a, AutomaticRepliesPage? b) =>
+        Same(FfiConverterTypeAutomaticRepliesPage.INSTANCE, a, b);
+
+    /// <inheritdoc cref="Same(RulesPage?, RulesPage?)"/>
+    internal static bool Same(AutomaticReplyAudiencePicker? a, AutomaticReplyAudiencePicker? b) =>
+        Same(FfiConverterTypeAutomaticReplyAudiencePicker.INSTANCE, a, b);
+
+    private static bool Same<T>(FfiConverterRustBuffer<T> converter, T? a, T? b)
+        where T : class
     {
-        if (a is null || b is null)
+        return a is null || b is null ? a is null && b is null : Written(a).SequenceEqual(Written(b));
+
+        byte[] Written(T record)
         {
-            return a is null && b is null;
+            using var bytes = new MemoryStream();
+            converter.Write(record, new BigEndianStream(bytes));
+            return bytes.ToArray();
         }
-        if (a.GetType() != b.GetType())
-        {
-            return false;
-        }
-        if (a is string || a.GetType().IsPrimitive || a.GetType().IsEnum)
-        {
-            return a.Equals(b);
-        }
-        if (a is IEnumerable left && b is IEnumerable right)
-        {
-            var these = left.Cast<object?>().ToArray();
-            var those = right.Cast<object?>().ToArray();
-            return these.Length == those.Length && these.Zip(those).All(pair => Same(pair.First, pair.Second));
-        }
-        return a.GetType()
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.GetIndexParameters().Length == 0)
-            .All(property => Same(property.GetValue(a), property.GetValue(b)));
     }
 
     /// <summary>The editor without what is drawn in place (what was typed and a size's number with

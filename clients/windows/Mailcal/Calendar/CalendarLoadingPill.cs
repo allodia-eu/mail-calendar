@@ -12,7 +12,7 @@ using Windows.UI;
 
 namespace Allodia.Mailcal.Calendar;
 
-internal sealed class CalendarLoadingPill : UserControl
+internal sealed partial class CalendarLoadingPill : UserControl
 {
     private readonly Border _pill = new()
     {

@@ -82,7 +82,8 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
         Input.Click(block!);
         var peek = app.Agent.Wait(Filter.ById("EventPeek") with { OnScreen = true }, App.Patience)
             ?? throw new InvalidOperationException("a click on a block opened no peek");
-        MeetingShowcaseTests.AssertBeside(peek, block!);
+        // Steady: the peek is laid out over its anchor first, and moved beside it before it is drawn.
+        MeetingShowcaseTests.AssertBeside(app.Steady(peek), block!);
     });
 
     [OfflineFact]

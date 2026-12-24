@@ -14,7 +14,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Allodia.Mailcal.Controls;
 
 /// <summary>A drag-to-resize divider placed between two Grid columns.</summary>
-public sealed class ColumnSplitter : Grid
+public sealed partial class ColumnSplitter : Grid
 {
     public ColumnSplitter()
     {

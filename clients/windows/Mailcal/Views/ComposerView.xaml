@@ -68,8 +68,10 @@
                          not, it is what the send reads its account from, so the sender never falls
                          back to whatever the core would derive. The label is SendLabel,
                          `Name <address>`, which is how the recipient will read it (docs/sending.md);
-                         an account with no name shows its address alone. -->
+                         an account with no name shows its address alone. Read by name, so
+                         AccountItem.Bindable.cs keeps it reachable in a native build. -->
                     <ComboBox x:Name="FromBox" HorizontalAlignment="Stretch"
+                              x:SuppressXamlTrimWarnings="True"
                               Header="{x:Bind l10n:L10n.ComposeFrom(), Mode=OneTime}" DisplayMemberPath="SendLabel"
                               SelectionChanged="OnFromChanged" />
                     <StackPanel x:Name="FromRow" Spacing="4" Visibility="Collapsed">

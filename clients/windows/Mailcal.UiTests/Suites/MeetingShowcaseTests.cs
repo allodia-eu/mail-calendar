@@ -43,7 +43,7 @@ public sealed class MeetingShowcaseTests(MeetingShowcaseApp showcase) : IClassFi
         var block = app.Agent.FindAll(new Filter { Under = grid })
             .FirstOrDefault(e => e.Class == "CalendarItem" && e.Name.Contains(Meeting, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"the week draws no '{Meeting}' block");
-        AssertBeside(peek, block);
+        AssertBeside(app.Steady(peek), block);
     }, reset: false); // A reset closes flyouts, and the peek is what this case is about.
 
     /// <summary>The peek opens beside the block it is about (docs/event-editor.md): next to it,

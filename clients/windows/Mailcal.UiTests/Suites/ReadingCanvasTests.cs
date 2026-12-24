@@ -118,7 +118,13 @@ public sealed class ReadingCanvasTests(DarkHarnessApp harness)
             app.Agent.Invoke(Toggle(app));
             pressed = true;
             App.Eventually(() => Toggle(app).Name != sun, TimeSpan.FromSeconds(5));
+            // Sampled until it is light: the button has changed a moment before the repaint is on screen.
             var (page, ink) = Sample(app);
+            App.Eventually(() =>
+            {
+                (page, ink) = Sample(app);
+                return page.Median > PageFloor && ink.Darkest < InkCeiling;
+            }, TimeSpan.FromSeconds(5));
             Assert.True(page.Median > PageFloor,
                 $"after the sun, the body area sampled at {page.Median} in a dark window, the pane's own background showing through: BodyArea.Background is not the core's light canvas");
             Assert.True(ink.Darkest < InkCeiling,

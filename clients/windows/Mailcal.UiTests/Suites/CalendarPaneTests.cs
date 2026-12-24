@@ -41,9 +41,17 @@ public sealed class CalendarPaneTests(CalendarShowcaseApp showcase) : IClassFixt
         }
     }
 
-    internal static Element Pane(App app) =>
-        app.Agent.Wait(Filter.ById("CalendarPaneMonthTitle") with { OnScreen = true }, App.Patience)
-        ?? throw new InvalidOperationException("no calendar pane within 30 s of the calendar coming up");
+    internal static Element Pane(App app)
+    {
+        Element? title = null;
+        // The pane is on screen a moment before its month is drawn into it.
+        App.Eventually(() =>
+        {
+            title = app.Agent.Wait(Filter.ById("CalendarPaneMonthTitle") with { OnScreen = true }, App.Patience);
+            return title is null || !string.IsNullOrEmpty(title.Name);
+        }, TimeSpan.FromSeconds(5));
+        return title ?? throw new InvalidOperationException("no calendar pane within 30 s of the calendar coming up");
+    }
 
     private static Element Grid(App app) =>
         app.Agent.Wait(Filter.ById("CalendarGrid") with { OnScreen = true }, App.Patience)

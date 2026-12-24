@@ -163,7 +163,7 @@ internal static partial class TestAgent
             }
             if (!peer.IsOffscreen() && Said(peer).Any(said => words.Any(word => said.Contains(word, StringComparison.OrdinalIgnoreCase))))
             {
-                near.Add($"[{HandleFor(peer)}] {peer.GetAutomationControlType()} \"{peer.GetName()}\" #{peer.GetAutomationId()}");
+                near.Add((JsonNode)$"[{HandleFor(peer)}] {peer.GetAutomationControlType()} \"{peer.GetName()}\" #{peer.GetAutomationId()}");
             }
         }
         return near;

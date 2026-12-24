@@ -24,7 +24,7 @@ DEFAULT_REPOSITORY = "allodia-eu/mail-calendar"
 # is there must have succeeded, whatever it is: a tag runs every job, and `CI OK` counts a skipped
 # one as passed, which is right for a pull request and would clear a tag whose release was never
 # built.
-REQUIRED = ("CI OK", "iOS simulator")
+REQUIRED = ("CI OK", "iOS simulator", "Windows client (x64, native code")
 
 
 class NotReleasable(Exception):

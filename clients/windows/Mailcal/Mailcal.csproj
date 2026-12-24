@@ -8,7 +8,7 @@
        Unpackaged so `dotnet run` needs no MSIX, and framework-dependent against the installed
        Windows App Runtime, as the Store build is (see below). Dual-arch: build with
        -r win-arm64 or -r win-x64; build-and-run.ps1 builds the matching Rust cdylib and points
-       NativeLib at it. -->
+       MailcalCdylib at it. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- Latest-only: build against the Windows 11 24H2 SDK (10.0.26100), .NET 10, no legacy
@@ -59,6 +59,12 @@
          BEFORE Application.Start, and the generated body starts the app unconditionally. -->
     <DISABLE_XAML_GENERATED_MAIN>true</DISABLE_XAML_GENERATED_MAIN>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- What ships is compiled ahead of time to native code. Release only: a native build without
+         optimisation deadlocks in its first garbage collections (dotnet/runtime#132034), so a Debug
+         publish must never be native. The analysers run in every configuration, so code a native
+         build would strip or refuse fails the build where it is written. -->
+    <PublishAot Condition="'$(Configuration)' == 'Release'">true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
     <!-- Opt-in packaging. A bare build / `dotnet run` / build-and-run.ps1 stays UNPACKAGED;
          package.ps1 passes -p:Packaged=true to produce the Store MSIX instead. -->
     <WindowsPackageType Condition="'$(Packaged)' == 'true'">MSIX</WindowsPackageType>
@@ -102,17 +108,17 @@
     <!-- The generated UniFFI bindings carry their own doc/nullable shape; don't fail on it. -->
     <NoWarn>$(NoWarn);CS8632;CS0169;CS0649;CS8002</NoWarn>
     <!-- The Rust cdylib the generated P/Invokes load. build-and-run.ps1 overrides this
-         per-arch via -p:NativeLib=...; the Store bundle build (package.ps1) instead lets it
+         per-arch via -p:MailcalCdylib=...; the Store bundle build (package.ps1) instead lets it
          resolve per $(Platform) below, so each arch in the .msixbundle gets its matched DLL.
          Final fallback: host debug, for a bare `dotnet build` with no Platform set. -->
     <_RustTriple Condition="'$(Platform)' == 'ARM64'">aarch64-pc-windows-msvc</_RustTriple>
     <_RustTriple Condition="'$(Platform)' == 'x64'">x86_64-pc-windows-msvc</_RustTriple>
-    <NativeLib Condition="'$(NativeLib)' == '' and '$(_RustTriple)' != ''">$(MSBuildThisFileDirectory)..\..\..\target\$(_RustTriple)\$(Configuration.ToLowerInvariant())\mailcal_bindings.dll</NativeLib>
-    <NativeLib Condition="'$(NativeLib)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\debug\mailcal_bindings.dll</NativeLib>
+    <MailcalCdylib Condition="'$(MailcalCdylib)' == '' and '$(_RustTriple)' != ''">$(MSBuildThisFileDirectory)..\..\..\target\$(_RustTriple)\$(Configuration.ToLowerInvariant())\mailcal_bindings.dll</MailcalCdylib>
+    <MailcalCdylib Condition="'$(MailcalCdylib)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\debug\mailcal_bindings.dll</MailcalCdylib>
     <!-- The MCP stdio relay (crates/mailcal-mcp-shim -> mailcal-mcp.exe, docs/mcp.md). An MCP client
          executes it as a child process, so it ships BESIDE the app's exe (and at the MSIX package
          root, where the App Execution Alias in Package.appxmanifest points). Resolved exactly like
-         $(NativeLib) above, per-arch and per-configuration, and overridable the same way. -->
+         $(MailcalCdylib) above, per-arch and per-configuration, and overridable the same way. -->
     <McpRelay Condition="'$(McpRelay)' == '' and '$(_RustTriple)' != ''">$(MSBuildThisFileDirectory)..\..\..\target\$(_RustTriple)\$(Configuration.ToLowerInvariant())\mailcal-mcp.exe</McpRelay>
     <McpRelay Condition="'$(McpRelay)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\debug\mailcal-mcp.exe</McpRelay>
   </PropertyGroup>
@@ -157,7 +163,7 @@
   <ItemGroup>
     <!-- [DllImport("mailcal_bindings")] resolves to this DLL next to the exe. The script
          builds the Rust cdylib first, so it exists by the time MSBuild copies it. -->
-    <Content Include="$(NativeLib)" Link="mailcal_bindings.dll" Condition="Exists('$(NativeLib)')">
+    <Content Include="$(MailcalCdylib)" Link="mailcal_bindings.dll" Condition="Exists('$(MailcalCdylib)')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\..\composer\dist\editor.html" Link="composer\editor.html">
@@ -210,8 +216,8 @@
   <!-- The Content copy above is conditional, so a missing cdylib would otherwise build green
        and only fail with DllNotFoundException at the first P/Invoke. Surface it at build time
        instead (e.g. when building from Visual Studio without running build-and-run.ps1). -->
-  <Target Name="WarnMissingNativeLib" BeforeTargets="Build" Condition="!Exists('$(NativeLib)')">
-    <Warning Text="Native library not found at '$(NativeLib)'. Build it first via clients/windows/build-and-run.ps1 (or pass -p:NativeLib=&lt;path&gt;); otherwise the app throws DllNotFoundException('mailcal_bindings') at startup." />
+  <Target Name="WarnMissingNativeLib" BeforeTargets="Build" Condition="!Exists('$(MailcalCdylib)')">
+    <Warning Text="Native library not found at '$(MailcalCdylib)'. Build it first via clients/windows/build-and-run.ps1 (or pass -p:MailcalCdylib=&lt;path&gt;); otherwise the app throws DllNotFoundException('mailcal_bindings') at startup." />
   </Target>
 
   <!-- The relay's Content copy is likewise conditional, and its absence is INVISIBLE: the app

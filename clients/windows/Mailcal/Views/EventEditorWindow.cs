@@ -21,7 +21,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Views;
 
 /// <summary>One event's editor window.</summary>
-internal sealed class EventEditorWindow : ReusableWindow
+internal sealed partial class EventEditorWindow : ReusableWindow
 {
     private const int DefaultWidth = 760;
     private const int DefaultHeight = 820;

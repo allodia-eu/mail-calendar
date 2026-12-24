@@ -16,6 +16,7 @@ NordSecurity's [`uniffi-bindgen-cs`](https://github.com/NordSecurity/uniffi-bind
 ./build-and-run.ps1 -Arch x64       # cross-build the x64 client (see the warning below)
 ./build-and-run.ps1 -Configuration Release -NoRun
 ./build-and-run.ps1 -SelfContained  # bundle the Windows App SDK, for a machine without its runtime
+./build-and-run.ps1 -Native -NoRun  # the Debug app as native code, for the UI suites
 ./uitests/run-ui-tests.ps1          # UI suites: assertions against the RUNNING app
 ```
 
@@ -210,9 +211,24 @@ Before the **first** upload, two things must be real:
    ([`docs/branding.md`](../../docs/branding.md)). `System.Drawing` makes this the one generator
    that cannot run off Windows, so a rebrand done elsewhere leaves these on the previous art.
 
-Native AOT and `PublishSingleFile` are intentionally **not** used: both have open
-WinUI 3 + .NET 10 regressions. ReadyToRun is a safe opt-in (`/p:PublishReadyToRun=true`) once the
-basic upload is proven.
+A Release build is **compiled to native code** (`PublishAot` in `Mailcal.csproj`), so the package
+carries no .NET runtime and nothing is compiled while the app starts. Four rules follow:
+
+- **Run the UI suites against the native app as well**: `build-and-run.ps1 -Native -NoRun`, then
+  `run-ui-tests.ps1`. The compiler accepts calls the native runtime refuses, and code that trimming
+  removed is missed only when something asks for it. CI runs the suites on the native
+  app at a tag, on a manual run and twice a week on `main`, not on a push or a PR.
+- **Never build a native app without optimisation.** The runtime deadlocks in its first garbage
+  collections ([dotnet/runtime#132034](https://github.com/dotnet/runtime/issues/132034)), so
+  `-Native` optimises a Debug build too.
+- **Nothing is reached by name alone.** JSON goes through `AppJson`, and a type a `{Binding}` or a
+  `DisplayMemberPath` reads carries `GeneratedBindableCustomProperty`. The analysers run in every
+  configuration, but none sees a `{Binding}`: on an unmarked type it draws nothing and logs nothing,
+  so a UI case reads the text it draws.
+- **The package is checked, not assumed.** The packaging targets can leave the native step out and
+  say nothing, so `package.ps1` opens what it built (`native-app.ps1`).
+
+`PublishSingleFile` is not used.
 
 The Store also rejects any package whose version has a **non-zero revision** (the fourth field),
 it reserves that field for its own repackaging. Partner Center only says so *after* the upload

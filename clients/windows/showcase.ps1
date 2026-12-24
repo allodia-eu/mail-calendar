@@ -103,13 +103,14 @@ function Stop-Running { Stop-OwnApp }
 # Release assembly ignores the flag entirely, and, having dropped the driver, won't carry its
 # strings either.
 function Assert-ShowcaseBinary([string] $exePath) {
+  # A native build (build-and-run.ps1 -Native) is one exe, with no assembly beside it.
   $dll = Join-Path (Split-Path -Parent $exePath) 'Mailcal.dll'
-  if (-not (Test-Path $dll)) { throw "no Mailcal.dll next to $exePath" }
+  if (-not (Test-Path $dll)) { $dll = $exePath }
   $haystack = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($dll))
   $needle = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes('MAILCAL_SHOWCASE_SCREEN'))
   if ($haystack.IndexOf($needle, [StringComparison]::Ordinal) -lt 0) {
     throw @"
-This Mailcal.dll has no showcase driver in it, it is stale, or a Release build.
+This build has no showcase driver in it, it is stale, or a Release build.
 Launching it with MAILCAL_SHOWCASE set would open YOUR REAL ACCOUNTS and photograph them.
 Rebuild first:  clients/windows/build-and-run.ps1 -NoRun
   assembly: $dll

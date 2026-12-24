@@ -11,7 +11,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Calendar;
 
 /// <summary>The timeline as a group of spoken nodes.</summary>
-internal sealed class SchedulingTimelinePeer(SchedulingTimeline owner) : FrameworkElementAutomationPeer(owner)
+internal sealed partial class SchedulingTimelinePeer(SchedulingTimeline owner) : FrameworkElementAutomationPeer(owner)
 {
     protected override string GetClassNameCore() => "SchedulingTimeline";
 
@@ -112,7 +112,7 @@ internal static class SchedulingSpoken
 }
 
 /// <summary>One spoken thing on the timeline, with its own name, id and live rectangle.</summary>
-internal sealed class SchedulingNode(
+internal sealed partial class SchedulingNode(
     string name, string id, Func<Rect> rect, Func<double> scale, FrameworkElementAutomationPeer parent)
     : AutomationPeer
 {

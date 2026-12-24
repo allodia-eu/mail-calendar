@@ -111,7 +111,8 @@ public sealed partial class ComposerView
             {
                 var dataUrl = MailcalBindingsMethods.ComposerImageDataUrl(picture.Path);
                 var payload = JsonSerializer.Serialize(
-                    new Dictionary<string, string> { ["data_url"] = dataUrl, ["file_name"] = picture.Name });
+                    new Dictionary<string, string> { ["data_url"] = dataUrl, ["file_name"] = picture.Name },
+                    AppJson.Default.DictionaryStringString);
                 await _editor.RunAsync($"window.insertComposerImage({EditorWebViewHost.Arg(payload)})");
             }
             catch (Exception ex)

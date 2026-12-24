@@ -76,6 +76,7 @@ if (-not $Version -and -not $Sign) { $Version = "$semver.0" }
 # Visual C++ Redistributable, including Microsoft's Store certification hosts, which is how 1.0.0.0
 # failed cert. See rust-crt.ps1.
 . (Join-Path $here 'rust-crt.ps1')
+. (Join-Path $here 'native-app.ps1')
 
 # The Store rejects any package whose Version has a NON-ZERO revision (the fourth field), it
 # reserves that field for its own repackaging. Partner Center only says so *after* the upload
@@ -194,6 +195,7 @@ $msbuild = Join-Path $msbuildBin "$msbuildArch\MSBuild.exe"
 if (-not (Test-Path $msbuild)) { $msbuild = Join-Path $msbuildBin 'MSBuild.exe' }   # 32-bit fallback
 if (-not (Test-Path $msbuild)) { throw "MSBuild not found under $msbuildBin." }
 Write-Host "==> Using MSBuild ($msbuildArch): $msbuild" -ForegroundColor DarkGray
+Add-VsWhereToPath
 
 # 4a2. Put this build's identity into the manifest, and take it back out afterwards.
 #      Package.appxmanifest is committed UNBRANDED (docs/branding.md), the public default, while
@@ -308,7 +310,7 @@ finally {
 }
 
 # 6b. Gate the SHIPPED container, not just the cdylibs under target/. Those are only the files
-#     MSBuild copies *from*: a stale bin/, a mis-resolved $(NativeLib), or a packaging step that
+#     MSBuild copies *from*: a stale bin/, a mis-resolved $(MailcalCdylib), or a packaging step that
 #     picked up a different DLL would all sail past the earlier assert and still upload a cdylib
 #     that crashes on a clean machine. So open the artifact and check the bytes actually inside it.
 #     Prefer the outermost container (the .msixupload nests the bundle, which nests both arches'
@@ -321,6 +323,7 @@ foreach ($ext in '*.msixupload', '*.msixbundle', '*.msix') {
 }
 if (-not $shipped) { throw "the build produced no .msixupload/.msixbundle/.msix to verify" }
 Assert-StaticCrtInPackage $shipped.FullName
+Assert-NativeAppInPackage $shipped.FullName
 
 # 6c. Stage the Windows App Runtime the package depends on, for the direct channel only.
 #

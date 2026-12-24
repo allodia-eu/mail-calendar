@@ -51,7 +51,7 @@ internal static class EditorMenu
         var steps = new HashSet<HistoryStep>();
         try
         {
-            if (encoded is null || JsonSerializer.Deserialize<string>(encoded) is not { } inner)
+            if (encoded is null || JsonSerializer.Deserialize(encoded, AppJson.Default.String) is not { } inner)
             {
                 return steps;
             }

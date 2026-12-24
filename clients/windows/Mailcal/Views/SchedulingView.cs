@@ -19,7 +19,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Views;
 
 /// <summary>The assistant over one editor's state.</summary>
-internal sealed class SchedulingView : Grid
+internal sealed partial class SchedulingView : Grid
 {
     private readonly MailboxModel _model;
     private readonly EventDraftEditor _state;

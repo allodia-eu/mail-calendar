@@ -250,16 +250,8 @@ internal sealed class TextLayoutCache(ICanvasResourceCreator device) : IDisposab
             layout.TrimmingGranularity = CanvasTextTrimmingGranularity.Character;
             layout.TrimmingSign = CanvasTrimmingSign.Ellipsis;
         }
-        var lines = layout.LineMetrics;
-        var bottoms = new float[lines.Length];
-        var bottom = 0f;
-        for (var i = 0; i < lines.Length; i++)
-        {
-            bottom += lines[i].Height;
-            bottoms[i] = bottom;
-        }
         var bounds = layout.LayoutBounds;
-        var shaped = new ShapedText(layout, (float)bounds.Width, (float)bounds.Height, bottoms);
+        var shaped = new ShapedText(layout, (float)bounds.Width, (float)bounds.Height, LineBottoms(layout, key.Text.Length));
 
         if (_cache.Count >= Capacity && _order.TryDequeue(out var oldest) && _cache.Remove(oldest, out var evicted))
         {
@@ -268,6 +260,23 @@ internal sealed class TextLayoutCache(ICanvasResourceCreator device) : IDisposab
         _cache[key] = shaped;
         _order.Enqueue(key);
         return shaped;
+    }
+
+    // Where each line ends, from the top. Read off the regions the text covers and not off
+    // CanvasTextLayout.LineMetrics, whose element holds a bool: a native build cannot marshal an
+    // array of those, and throws. A line in two writing directions has several regions of one height.
+    private static float[] LineBottoms(CanvasTextLayout layout, int length)
+    {
+        var bottoms = new List<float>(layout.LineCount);
+        foreach (var region in layout.GetCharacterRegions(0, length))
+        {
+            var bottom = (float)region.LayoutBounds.Bottom;
+            if (bottoms.Count == 0 || bottom > bottoms[^1] + 0.01f)
+            {
+                bottoms.Add(bottom);
+            }
+        }
+        return [.. bottoms];
     }
 
     /// <summary>Throws the lot away: the theme, the locale or the graphics device changed.</summary>

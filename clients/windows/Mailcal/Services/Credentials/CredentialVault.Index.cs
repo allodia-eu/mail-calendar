@@ -188,7 +188,7 @@ internal sealed partial class CredentialVault
         {
             return IndexWrite.NotKept;
         }
-        var payload = JsonSerializer.SerializeToUtf8Bytes(ids);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(ids, AppJson.Default.IReadOnlyListString);
         if (slots.Payload is not { } current || !current.AsSpan().SequenceEqual(payload))
         {
             _slots.Write(IndexSlotNames, payload, CredentialSlots.NoneSuperseded, slots);
@@ -202,7 +202,7 @@ internal sealed partial class CredentialVault
         var isSame = stored is { IsStored: true, IsUnreadable: false } && stored.Ids.SequenceEqual(ids, StringComparer.Ordinal);
         if (!isSame && (stored.IsStored || ids.Count > 0))
         {
-            var index = JsonSerializer.SerializeToUtf8Bytes(ids);
+            var index = JsonSerializer.SerializeToUtf8Bytes(ids, AppJson.Default.IReadOnlyListString);
             if (stored.IsRefused)
             {
                 _old.WriteOverUnread(OldIndexTarget, index);
@@ -236,7 +236,7 @@ internal sealed partial class CredentialVault
             {
                 return new([], IsStored: false, IsUnreadable: false);
             }
-            var ids = JsonSerializer.Deserialize<List<string?>>(Encoding.UTF8.GetString(json)) ?? [];
+            var ids = JsonSerializer.Deserialize(Encoding.UTF8.GetString(json), AppJson.Default.IReadOnlyListString) ?? [];
             return new([.. ids.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)], IsStored: true, IsUnreadable: false);
         }
         catch (Exception error) when (error is JsonException or CredentialStoreException)

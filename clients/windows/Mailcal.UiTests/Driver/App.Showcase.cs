@@ -43,20 +43,25 @@ internal sealed partial class App
     };
 
     /// <summary>
-    /// Guard 1: the built assembly knows MAILCAL_SHOWCASE_SCREEN. Searched as raw bytes, because a
-    /// .NET string literal sits in the assembly as UTF-16 at no guaranteed alignment; Latin-1 maps
+    /// Guard 1: the build knows MAILCAL_SHOWCASE_SCREEN: its assembly, or the exe itself where the
+    /// app is compiled to native code and has no assembly beside it. Searched as raw bytes, because
+    /// a .NET string literal sits in either as UTF-16 at no guaranteed alignment; Latin-1 maps
     /// each byte to one char, so an ordinal search of both is an alignment-free byte search. A
     /// Release build drops the driver and its strings with it.
     /// </summary>
     private static void AssertShowcaseDriver()
     {
-        var dll = Path.Combine(Path.GetDirectoryName(Exe())!, "Mailcal.dll");
-        var haystack = Encoding.Latin1.GetString(File.ReadAllBytes(dll));
+        var binary = Path.Combine(Path.GetDirectoryName(Exe())!, "Mailcal.dll");
+        if (!File.Exists(binary))
+        {
+            binary = Exe();
+        }
+        var haystack = Encoding.Latin1.GetString(File.ReadAllBytes(binary));
         var needle = Encoding.Latin1.GetString(Encoding.Unicode.GetBytes("MAILCAL_SHOWCASE_SCREEN"));
         if (!haystack.Contains(needle, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"{dll} has no showcase driver in it: it is stale, or a Release build, and launched with MAILCAL_SHOWCASE it would open the real accounts. Rebuild with clients/windows/build-and-run.ps1 -NoRun");
+                $"{binary} has no showcase driver in it: it is stale, or a Release build, and launched with MAILCAL_SHOWCASE it would open the real accounts. Rebuild with clients/windows/build-and-run.ps1 -NoRun");
         }
         // The showcase pins a 1440x900 window. Clipped, a screen grab past the edge returns black and
         // a NavigationView below its breakpoint changes display mode, both silently.

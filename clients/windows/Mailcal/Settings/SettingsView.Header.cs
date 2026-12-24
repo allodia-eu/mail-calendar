@@ -5,7 +5,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -95,32 +94,6 @@ public sealed partial class SettingsView
         _detailBar.Children.Clear();
         _detailBar.Visibility = Visibility.Collapsed;
         _passing.IsOpen = false;
-    }
-
-    /// <summary>One crumb of the title. Its text can change under the page, which the rule editor's
-    /// title does while its record is read again.</summary>
-    private sealed class Crumb(string text, string id, double opacity = 1) : INotifyPropertyChanged
-    {
-        private string _text = text;
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        public string Text
-        {
-            get => _text;
-            set
-            {
-                _text = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
-            }
-        }
-
-        public string Id { get; } = id;
-
-        public double Opacity { get; } = opacity;
-
-        // The name assistive technology and tests read the crumb by.
-        public override string ToString() => _text;
     }
 
     // A crumb drawn at the size Windows' own Settings gives its page titles.

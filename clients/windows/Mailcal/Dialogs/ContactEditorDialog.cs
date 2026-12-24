@@ -24,7 +24,7 @@ using ListView = Microsoft.UI.Xaml.Controls.ListView;
 namespace Allodia.Mailcal.Dialogs;
 
 /// <summary>The create/edit contact form. Read <see cref="Intent"/> after a Primary result.</summary>
-public sealed class ContactEditorDialog : ContentDialog
+public sealed partial class ContactEditorDialog : ContentDialog
 {
     private readonly EditedCard? _editing;
     private readonly IReadOnlyList<ContactBookChoice> _books;
@@ -263,7 +263,7 @@ public sealed class ContactEditorDialog : ContentDialog
 /// user change accounts mid-edit would have to throw away what they had typed. A delete asks the
 /// same question, because it removes one account's card and leaves the others.
 /// </remarks>
-public sealed class ContactCardChoiceDialog : ContentDialog
+public sealed partial class ContactCardChoiceDialog : ContentDialog
 {
     private readonly IReadOnlyList<ContactCardChoice> _cards;
     private readonly ListView _list = new();
@@ -313,7 +313,7 @@ public sealed class ContactCardChoiceDialog : ContentDialog
 /// account's card, and the others stay. Cancel is the default, since the delete reaches the server
 /// and every device that uses the account.
 /// </remarks>
-public sealed class ContactDeleteDialog : ContentDialog
+public sealed partial class ContactDeleteDialog : ContentDialog
 {
     internal ContactDeleteDialog(string account)
     {

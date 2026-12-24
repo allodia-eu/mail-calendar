@@ -23,7 +23,7 @@ using Windows.Foundation;
 namespace Allodia.Mailcal.Calendar;
 
 /// <summary>The grid, as a screen reader sees it.</summary>
-internal sealed class CalendarSurfaceAutomationPeer(CalendarSurface owner)
+internal sealed partial class CalendarSurfaceAutomationPeer(CalendarSurface owner)
     : FrameworkElementAutomationPeer(owner)
 {
     protected override string GetClassNameCore() => "CalendarSurface";
@@ -64,7 +64,7 @@ internal sealed class CalendarSurfaceAutomationPeer(CalendarSurface owner)
 /// zoom without being rebuilt.
 /// </para>
 /// </remarks>
-internal sealed class CalendarItemPeer(
+internal sealed partial class CalendarItemPeer(
     string name,
     Func<GridRect> rect,
     Func<double> scale,

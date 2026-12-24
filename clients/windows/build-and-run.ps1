@@ -12,6 +12,7 @@
 #   ./build-and-run.ps1 -Arch x64       # cross-build the x64 client
 #   ./build-and-run.ps1 -Configuration Release -NoRun
 #   ./build-and-run.ps1 -SelfContained  # bundle the runtime, for a machine that has none
+#   ./build-and-run.ps1 -Native -NoRun  # the Debug app compiled to native code, as the package is
 [CmdletBinding()]
 param(
   [ValidateSet('arm64', 'x64')] [string] $Arch,
@@ -23,7 +24,11 @@ param(
   # Microsoft.WindowsAppRuntime.2`) and cannot register one with
   # uitests/install-windows-app-runtime.ps1; without one, the default build stops before launching
   # and says which version it needs.
-  [switch] $SelfContained
+  [switch] $SelfContained,
+  # Compile the Debug app to native code, as a Release build is, keeping the sample data and the test
+  # agent the UI suites need. What trimming removed, or the native runtime refuses, shows only when
+  # that code runs, so the suites are what finds it.
+  [switch] $Native
 )
 $ErrorActionPreference = 'Stop'
 
@@ -298,18 +303,34 @@ if (Get-Command bun -ErrorAction SilentlyContinue) {
 
 # 6. Build the WinUI 3 app for the paired RID, bundling the arch-matched native DLL.
 Write-Host "==> Building the WinUI app ($rid)" -ForegroundColor Cyan
-$appArgs = @("-p:Platform=$platform", "-p:NativeLib=$nativeLib", "-p:McpRelay=$mcpRelay")
+$appArgs = @("-p:Platform=$platform", "-p:MailcalCdylib=$nativeLib", "-p:McpRelay=$mcpRelay")
 if ($SelfContained) {
   Write-Host "==> Self-contained: this build bundles the Windows App SDK rather than using the installed runtime" -ForegroundColor Yellow
   $appArgs += '-p:WindowsAppSDKSelfContained=true'
 }
-Invoke-WithPinnedSdk { & dotnet build (Join-Path $here 'Mailcal') -c $Configuration -r $rid @appArgs }
-if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
+if ($Native) {
+  Write-Host "==> Compiling the app to native code" -ForegroundColor Cyan
+  . (Join-Path $here 'native-app.ps1')
+  Add-VsWhereToPath
+  # Optimised in Debug too: without optimisation the native runtime deadlocks in its first garbage
+  # collections (README.md, "compiled to native code").
+  Invoke-WithPinnedSdk { & dotnet publish (Join-Path $here 'Mailcal') -c $Configuration -r $rid @appArgs -p:PublishAot=true -p:Optimize=true }
+  if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+}
+else {
+  Invoke-WithPinnedSdk { & dotnet build (Join-Path $here 'Mailcal') -c $Configuration -r $rid @appArgs }
+  if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
+}
 
-# Locate the built exe robustly (the Platform + RID nest into the output path).
-$exe = Get-ChildItem -Path (Join-Path $here 'Mailcal/bin') -Recurse -Filter 'Mailcal.exe' |
-Where-Object { $_.FullName -match [regex]::Escape($rid) } |
+# The exe this run built, by the directory it goes to: a native build leaves the linker's own copy
+# and the ordinary app beside it. Everything that launches the app takes the newest, and a build
+# that changed little rewrites no exe, so this one is made the newest.
+$exeDir = if ($Native) { 'publish' } else { $rid }
+$exe = Get-ChildItem -Path (Join-Path $here "Mailcal/bin/$platform/$Configuration") -Recurse -Filter 'Mailcal.exe' |
+Where-Object { $_.Directory.Name -eq $exeDir -and $_.FullName -match [regex]::Escape($rid) } |
 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $exe) { throw "the build left no Mailcal.exe in a '$exeDir' directory under Mailcal/bin/$platform/$Configuration" }
+$exe.LastWriteTime = Get-Date
 
 Write-Host "==> WinUI app built: $($exe.FullName)" -ForegroundColor Green
 

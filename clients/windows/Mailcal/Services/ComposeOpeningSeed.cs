@@ -102,7 +102,7 @@ internal static class ComposeOpeningSeed
         var headers = new JsonArray();
         foreach (var (label, value) in words.Headers)
         {
-            headers.Add(new JsonObject { ["label"] = label, ["value"] = value });
+            headers.Add((JsonNode)new JsonObject { ["label"] = label, ["value"] = value });
         }
         return new JsonObject { ["line"] = words.Line, ["headers"] = headers };
     }
