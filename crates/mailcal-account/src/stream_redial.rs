@@ -7,10 +7,10 @@
 use std::{future::Future, sync::Arc};
 
 use engine_core::{
-    ids::AccountId,
+    ids::{AccountId, ProviderKey},
     sync::{MailboxWindows, SyncState},
 };
-use engine_provider::{EmailStream, Provider, ProviderResult};
+use engine_provider::{EmailStream, PassMode, Provider, ProviderResult};
 use futures::StreamExt;
 
 /// Streams one pass from the delegate `delegate` hands out, forwarding each chunk as it arrives.
@@ -19,9 +19,14 @@ use futures::StreamExt;
 ///
 /// A failure on a dead connection ([`should_reconnect`](crate::shared_client::should_reconnect):
 /// a socket that died while the machine slept) drops the delegate through `invalidate` and runs the
-/// pass again, once, on a fresh one; the chunks already passed on are written again, which is
+/// pass again, once, on a fresh one; the messages already passed on are written again, which is
 /// harmless. Any other failure, or a second drop, ends the pass with what was already passed on
 /// committed, and a second drop still drops the delegate, so the next call dials afresh.
+///
+/// The keys a listing ([`PassMode::Reconcile`]) saw are held back and passed on with its last
+/// chunk, those of the attempt that ended alone. The sync adds up the keys of a pass's chunks and
+/// removes every message they do not name, so a message that only the first attempt saw, destroyed
+/// since, would be kept for good: no later pass reports it.
 pub(crate) fn redialling_stream<'a, P, G, D, F>(
     delegate: D,
     invalidate: impl Fn(G) + Send + 'a,
@@ -43,6 +48,7 @@ where
         let mut retried = false;
         'attempt: loop {
             let (built_on, provider) = delegate().await?;
+            let mut present: Vec<ProviderKey> = Vec::new();
             let mut stream = provider.stream_email(
                 &account,
                 cursor.as_ref(),
@@ -52,7 +58,15 @@ where
             );
             while let Some(chunk) = stream.next().await {
                 match chunk {
-                    Ok(chunk) => yield chunk,
+                    Ok(mut chunk) => {
+                        if chunk.mode == PassMode::Reconcile {
+                            present.append(&mut chunk.present);
+                        }
+                        if chunk.is_reconcile_final() {
+                            chunk.present = std::mem::take(&mut present);
+                        }
+                        yield chunk;
+                    }
                     Err(err) if crate::shared_client::should_reconnect(&err) => {
                         invalidate(built_on);
                         if retried {
@@ -72,3 +86,7 @@ where
 #[cfg(test)]
 #[path = "stream_redial_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stream_redial_listing_tests.rs"]
+mod listing_tests;
