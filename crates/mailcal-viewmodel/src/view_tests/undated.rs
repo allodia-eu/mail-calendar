@@ -1,15 +1,15 @@
-//! Messages the server gave no readable arrival for: dated by their `Date` header, and last in
-//! the list when that names no instant either.
+//! Rows that carry no arrival, which no store has dated: last in the list and without a date,
+//! whatever the `Date` header says.
 
 use mailcal_rules::list_view::{ListSort, ListSortDirection, ListSortKey};
 
 use super::*;
 
-/// `id`, a message of unknown arrival that says it was sent at `sent`.
-fn unknown_arrival(id: &str, sent: Option<&str>, thread: Option<&str>) -> AccountMessage {
+/// `id`, a message of unknown arrival whose sender dated it years ahead.
+fn unknown_arrival(id: &str, thread: Option<&str>) -> AccountMessage {
     let mut message = message(id, id, 0, thread);
     message.received_at = None;
-    message.sent_at = sent.map(|raw| raw.parse().unwrap());
+    message.sent_at = Some("2093-01-01T00:00:00Z".parse().unwrap());
     at("a", &message)
 }
 
@@ -35,31 +35,29 @@ fn dated(snapshot: &MailboxListSnapshot) -> Vec<(&str, &str)> {
 }
 
 #[test]
-fn a_message_of_unknown_arrival_is_placed_and_dated_by_when_it_was_sent() {
+fn the_date_header_neither_places_nor_dates_a_message() {
     let messages = [
-        unknown_arrival("undated", None, None),
+        unknown_arrival("undated", None),
         at("a", &message("early", "early", 10, None)),
-        unknown_arrival("sent", Some("2026-06-01T09:20:00Z"), None),
         at("a", &message("late", "late", 30, None)),
     ];
     let early = ("early", "2026-06-01T09:10:00Z");
-    let sent = ("sent", "2026-06-01T09:20:00Z");
     let late = ("late", "2026-06-01T09:30:00Z");
     let undated = ("undated", "");
     for mode in [ViewMode::Flat, ViewMode::Threaded] {
         let newest = by_date(&messages, mode, ListSortDirection::Descending);
-        assert_eq!(dated(&newest), [late, sent, early, undated], "{mode:?}");
+        assert_eq!(dated(&newest), [late, early, undated], "{mode:?}");
         let oldest = by_date(&messages, mode, ListSortDirection::Ascending);
-        assert_eq!(dated(&oldest), [early, sent, late, undated], "{mode:?}");
+        assert_eq!(dated(&oldest), [early, late, undated], "{mode:?}");
     }
     let found = search_results(&messages, &[], vec![], ViewMode::Flat, ALL);
-    assert_eq!(dated(&found), [late, sent, early, undated]);
+    assert_eq!(dated(&found), [late, early, undated]);
 }
 
 #[test]
 fn an_undated_message_neither_places_nor_dates_its_conversation() {
     let messages = [
-        unknown_arrival("undated", None, Some("t1")),
+        unknown_arrival("undated", Some("t1")),
         at("a", &message("dated", "dated", 20, Some("t1"))),
         at("a", &message("other", "other", 10, None)),
     ];

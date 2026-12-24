@@ -282,8 +282,9 @@ fn newly_arrived(
                     .any(|mailbox| mailbox.as_str() == inbox)
         })
         .collect();
-    // The row's instant is the delivery date falling back to the `Date` header: the same one the
-    // list orders by, so a notification and its row cannot disagree about when mail arrived.
+    // The row's instant is when the message arrived, and never the `Date` header, which its sender
+    // writes: one years ahead would hold the mark there and silence everything after it. The list
+    // orders by the same instant, so a notification and its row cannot disagree.
     // Newest first; undated (`None`) sinks last and is excluded from previews anyway.
     inbound.sort_by_key(|row| std::cmp::Reverse(row.mail.date_utc));
     // With the sort above, the first element carries the newest instant (undated sinks last, so a

@@ -439,11 +439,10 @@ async fn a_live_commit_keeps_the_senders_photos() {
 #[tokio::test]
 async fn a_live_commit_that_changes_nothing_leaves_the_list_as_it_was() {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let mut held = message("m1", "a", "From one");
+    held.received_at = Some("2026-06-01T09:00:00Z".parse().unwrap());
     let app = app(
-        vec![account(
-            "acct-1",
-            FakeProvider::with(vec![message("m1", "a", "From one")]),
-        )],
+        vec![account("acct-1", FakeProvider::with(vec![held.clone()]))],
         &surfaces,
     );
     app.dispatch(Intent::RefreshMail).await;
@@ -456,7 +455,7 @@ async fn a_live_commit_that_changes_nothing_leaves_the_list_as_it_was() {
     );
 
     let one = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")], &[], 0);
+    app.apply_live_mail_delta(&one, &[held], &[], 0);
 
     assert_eq!(app.mailbox_list(), before);
 }

@@ -40,10 +40,10 @@ fn row_key(item: &AccountMessage) -> (&str, &str) {
 
 /// A message's display/ordering instant.
 ///
-/// The engine already resolved it to the delivery date falling back to the `Date`-header instant,
-/// so a Sent reply (whose stored copy may carry only `sent_at`) still sorts, and can be picked as
-/// a thread's latest, and opening a conversation lands on the newest message whether it was
-/// received or sent. Ordering lives in the core.
+/// It is when the message arrived: what the server said, or when this device first stored it where
+/// the server gave nothing readable. The engine's store resolved it, and never from the `Date`
+/// header, which is the sender's word. A row that no store dated has none, and is listed last.
+/// Ordering lives in the core.
 fn instant(row: &MailRow) -> Option<UtcDateTime> {
     row.date_utc
 }
@@ -86,9 +86,7 @@ pub(crate) fn flat_row(item: &AccountMessage) -> FlatRow {
         from: sender(row),
         from_address: sender_address(row),
         avatar: avatar_for(row),
-        // The same instant the row is ordered by (delivery date, else the `Date` header), so a
-        // Sent copy carrying only `sent_at` shows a date instead of a blank; search lists them
-        // beside received mail.
+        // The same instant the row is ordered by.
         date: instant(row).map_or_else(String::new, format_instant),
         unread: row.flags.is_unread(),
         flagged: row.flags.flagged(),
@@ -157,10 +155,8 @@ pub(crate) fn build_flat(
 /// engine's ranking still decides *which* hits get here (it caps each account's query); this
 /// decides the order they are shown in.
 ///
-/// Unlike [`build_flat`] the key is [`instant`], not `received_at` alone: search reaches into
-/// Sent, whose stored copies can carry only `sent_at`, and those must sort by when they were
-/// sent instead of sinking below every dated message. Ties break on [`row_key`], the same total
-/// order the rest of this module keeps.
+/// The key is [`instant`], and ties break on [`row_key`], the same total order the rest of this
+/// module keeps.
 pub(crate) fn build_search(hits: &[&AccountMessage], limit: usize) -> MailboxListSnapshot {
     let mut ordered: Vec<&AccountMessage> = hits.to_vec();
     ordered.sort_by(|a, b| {

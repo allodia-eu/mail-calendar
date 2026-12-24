@@ -1,5 +1,5 @@
-//! Settings → Notifications: what a pass announces while new-mail notifications are off, and
-//! after they are turned on again.
+//! What a pass announces: nothing while new-mail notifications are off, and each message once,
+//! whatever its sender dated it.
 
 use std::{
     sync::{Arc, Mutex},
@@ -72,6 +72,39 @@ async fn mail_that_arrives_while_notifications_are_off_is_never_announced() {
         ["m3"],
         "m2 arrived while they were off, so it counts as seen",
     );
+}
+
+#[tokio::test]
+async fn a_message_dated_ahead_by_its_sender_does_not_silence_the_mail_after_it() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = fakes::FakeProvider::with(vec![received("m1", 3)]);
+    let late = provider.late_delivery();
+    let app = fakes::app_with_prefs(
+        vec![fakes::account("acct-1", provider)],
+        scratch.path().join("preferences.toml"),
+        &surfaces,
+    );
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), [""; 0]);
+
+    // The server gave no arrival that can be read, and the sender's clock is a year ahead.
+    let mut ahead = received("ahead", -24 * 365);
+    ahead.sent_at = ahead.received_at.take();
+    late.lock().unwrap().push(ahead.clone());
+    assert_eq!(
+        announced(&app.run_background_sync(BUDGET).await),
+        ["ahead"],
+        "it arrived now"
+    );
+    late.lock().unwrap().push(ahead);
+    assert_eq!(
+        announced(&app.run_background_sync(BUDGET).await),
+        [""; 0],
+        "and only once, though the server reports it again"
+    );
+
+    late.lock().unwrap().push(received("next", -1));
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), ["next"]);
 }
 
 #[tokio::test]

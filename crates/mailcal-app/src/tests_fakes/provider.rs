@@ -224,8 +224,7 @@ impl Provider for FakeProvider {
         let messages: Vec<Message> = match &self.windowed {
             Some(seen) => {
                 seen.lock().unwrap().push(window.clone());
-                let date = |m: &Message| m.received_at.or(m.sent_at);
-                let admits = |m: &&Message| window.admits(m.mailboxes.iter(), date(m));
+                let admits = |m: &&Message| window.admits(m.mailboxes.iter(), m.received_at);
                 self.messages.iter().filter(admits).cloned().collect()
             }
             None => self.messages.clone(),

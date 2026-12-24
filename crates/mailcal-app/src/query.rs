@@ -156,7 +156,6 @@ impl<P: Provider> App<P> {
             bcc: snapshot.bcc,
             date: original
                 .received_at
-                .or(original.sent_at)
                 .map_or_else(String::new, format_instant),
             unread: !original.has_system_keyword(SystemKeyword::Seen),
             flagged: original.has_system_keyword(SystemKeyword::Flagged),

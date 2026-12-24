@@ -85,30 +85,6 @@ fn search_results_break_date_ties_on_the_row_key() {
 }
 
 #[test]
-fn search_results_order_a_sent_copy_by_its_sent_instant() {
-    // A Sent copy can carry only `sent_at` (no delivery date). It must sort, and show a date
-    //, by when it was sent, rather than sinking below every received message.
-    let mut sent = message("s1", "Sent reply", 0, None);
-    sent.sent_at = sent
-        .received_at
-        .map(|_| "2026-06-01T09:45:00Z".parse().unwrap());
-    sent.received_at = None;
-    let hits = vec![
-        at("a", &message("m1", "Received earlier", 30, None)),
-        at("a", &sent),
-    ];
-    let snapshot = search_results(&hits, &[], vec![], ViewMode::Flat, 100);
-    assert_eq!(
-        flat_subjects(&snapshot),
-        vec!["Sent reply", "Received earlier"]
-    );
-    let SnapshotRow::Flat(row) = &snapshot.rows[0] else {
-        panic!("expected a flat row");
-    };
-    assert_eq!(row.date, "2026-06-01T09:45:00Z");
-}
-
-#[test]
 fn search_results_cap_the_merged_list_at_the_limit() {
     // The overall cap applies after the merge: the newest hits survive, the oldest are
     // dropped, whichever account they came from.
