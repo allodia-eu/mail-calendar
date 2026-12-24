@@ -1,10 +1,11 @@
 //! A JMAP server that holds mail and answers what it is asked, for the tests of a pass that takes
-//! several requests: `Email/query` pages by anchor, `Email/changes` by `maxChanges`, and
-//! `Email/get` resolves back-references (RFC 8620 §3.7). It loses the connection of whichever
-//! request for mail a test names, and may change what it holds as it does.
+//! several requests: `Email/query` pages by anchor and applies one `after` condition,
+//! `Email/changes` pages the net changes by `maxChanges`, and `Email/get` resolves back-references
+//! (RFC 8620 §3.7). It loses the connection of whichever request for mail a test names, and may
+//! change what it holds as it does.
 
 use std::{
-    collections::{BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{Arc, Mutex},
 };
 
@@ -12,6 +13,9 @@ use serde_json::{Map, Value, json};
 
 use super::fake_server::session;
 use crate::http_fake::{self, Received, Reply};
+
+/// When every message was received.
+const RECEIVED_AT: &str = "2026-01-05T10:00:00Z";
 
 /// One change, whose place in the log is the state it produced.
 enum Change {
@@ -131,7 +135,13 @@ fn answer(mail: &Mail, body: &str) -> Value {
     for call in calls_of(&request) {
         let args = resolved(&call[1], &responses);
         let result = match call[0].as_str().unwrap_or_default() {
-            "Email/query" => query(mail, &args),
+            "Email/query" => match query(mail, &args) {
+                Ok(page) => page,
+                Err(refused) => {
+                    responses.push(json!(["error", { "type": refused }, call[2]]));
+                    continue;
+                }
+            },
             "Email/get" => get(mail, &args),
             "Email/changes" => changes(mail, &args),
             "Mailbox/query" => json!({
@@ -185,18 +195,30 @@ fn count(value: &Value) -> usize {
         .map_or(usize::MAX, |n| usize::try_from(n).unwrap())
 }
 
-fn query(mail: &Mail, args: &Value) -> Value {
-    let ids: Vec<&str> = mail.messages.iter().copied().collect();
-    let from = args["anchor"].as_str().map_or(0, |anchor| {
-        1 + ids.iter().position(|id| *id == anchor).expect("the anchor")
-    });
-    json!({
+/// A page of what the server holds, or the type of the error that refuses it (RFC 8620 §5.5).
+fn query(mail: &Mail, args: &Value) -> Result<Value, &'static str> {
+    let listed = match &args["filter"] {
+        Value::Null => true,
+        Value::Object(condition) if condition.keys().eq(["after"]) => {
+            condition["after"].as_str().unwrap() <= RECEIVED_AT
+        }
+        _ => return Err("unsupportedFilter"),
+    };
+    let ids: Vec<&str> = mail.messages.iter().copied().filter(|_| listed).collect();
+    let from = match args["anchor"].as_str() {
+        None => 0,
+        Some(anchor) => {
+            let at = ids.iter().position(|id| *id == anchor);
+            1 + at.ok_or("anchorNotFound")?
+        }
+    };
+    Ok(json!({
         "queryState": mail.log.len().to_string(),
         "canCalculateChanges": false,
         "position": from,
         "total": ids.len(),
         "ids": ids.iter().skip(from).take(count(&args["limit"])).collect::<Vec<_>>(),
-    })
+    }))
 }
 
 fn get(mail: &Mail, args: &Value) -> Value {
@@ -215,7 +237,7 @@ fn get(mail: &Mail, args: &Value) -> Value {
                 "id": id,
                 "mailboxIds": { "inbox": true },
                 "keywords": {},
-                "receivedAt": "2026-01-05T10:00:00Z",
+                "receivedAt": RECEIVED_AT,
                 "size": 100,
             })
         })
@@ -223,24 +245,42 @@ fn get(mail: &Mail, args: &Value) -> Value {
     json!({ "state": mail.log.len().to_string(), "list": list, "notFound": gone })
 }
 
+/// The net changes since the state asked, each id once at its latest: one both created and
+/// destroyed since is left out, as a server may do (RFC 8620 §5.2).
 fn changes(mail: &Mail, args: &Value) -> Value {
     let since: usize = args["sinceState"].as_str().unwrap().parse().unwrap();
-    let to = since
-        .saturating_add(count(&args["maxChanges"]))
-        .min(mail.log.len());
-    let (mut created, mut destroyed) = (Vec::new(), Vec::new());
-    for change in &mail.log[since..to] {
-        match change {
-            Change::Created(id) => created.push(id),
-            Change::Destroyed(id) => destroyed.push(id),
+    // By the state the latest change of the id produced: the id, and whether it was held before.
+    let mut net: BTreeMap<usize, (&str, bool)> = BTreeMap::new();
+    for (at, change) in mail.log.iter().enumerate().skip(since) {
+        let (id, held_before) = match change {
+            Change::Created(id) => (*id, false),
+            Change::Destroyed(id) => (*id, true),
+        };
+        let earlier = net.iter().find(|(_, (named, _))| *named == id);
+        let earlier = earlier.map(|(state, (_, held_before))| (*state, *held_before));
+        if let Some((state, _)) = earlier {
+            net.remove(&state);
         }
+        let held_before = earlier.map_or(held_before, |(_, first)| first);
+        net.insert(at + 1, (id, held_before));
     }
+    net.retain(|_, (id, held_before)| *held_before || mail.messages.contains(id));
+    let page: Vec<_> = net.iter().take(count(&args["maxChanges"])).collect();
+    let more = page.len() < net.len();
+    let to = match page.last() {
+        Some((state, _)) if more => **state,
+        _ => mail.log.len(),
+    };
+    let (held, gone): (Vec<&str>, Vec<&str>) = page
+        .iter()
+        .map(|(_, (id, _))| *id)
+        .partition(|id| mail.messages.contains(id));
     json!({
         "oldState": since.to_string(),
         "newState": to.to_string(),
-        "hasMoreChanges": to < mail.log.len(),
-        "created": created,
+        "hasMoreChanges": more,
+        "created": held,
         "updated": [],
-        "destroyed": destroyed,
+        "destroyed": gone,
     })
 }

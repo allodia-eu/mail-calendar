@@ -1,9 +1,9 @@
 //! A JMAP account's mail through its feed: that the sync reads it there at all, and what becomes
-//! of a pass whose connection dies before its first item and after it.
+//! of a listing and of a delta whose connection dies partway.
 
 use engine_api::{Engine, IgnoreCommits, MailSyncReport, StreamTuning};
 use engine_core::{
-    ids::{AccountId, MessageId},
+    ids::{AccountId, MessageId, ProviderKey},
     mail::SystemKeyword,
     sync::{MailboxWindows, SyncWindow},
     time::CalendarDate,
@@ -90,8 +90,9 @@ async fn a_connection_dead_before_the_first_item_is_redialled_and_the_pass_compl
     assert_eq!(server.connects(), 3);
 }
 
-/// Were the feed not forwarded, the pass would be redialled and made again from the cursor it
-/// began with: nothing else tells that the mail is not read through it.
+/// The pass hands on `m3`, which is then destroyed. Made again from where it began, it would not
+/// hear of `m3`, created and destroyed since; from the page that named it, it does. This is also
+/// what fails when the wrapper does not forward the feed, for the plain stream is made again so.
 #[tokio::test]
 async fn a_delta_that_dies_partway_fails_and_the_next_pass_goes_on_from_its_last_page() {
     let server = FakeMail::holding(&["m1", "m2"]);
@@ -104,7 +105,7 @@ async fn a_delta_that_dies_partway_fails_and_the_next_pass_goes_on_from_its_last
             mail.arrive(id);
         }
     });
-    server.hang_up_after(1, |mail| mail.destroy("m1"));
+    server.hang_up_after(1, |mail| mail.destroy("m3"));
     let died = sync(&engine, &providers).await;
     assert!(!died.is_ok());
     assert_eq!(server.connects(), 1, "not made again");
@@ -112,7 +113,7 @@ async fn a_delta_that_dies_partway_fails_and_the_next_pass_goes_on_from_its_last
 
     ended(&sync(&engine, &providers).await);
     assert_eq!(server.connects(), 2, "the dead provider was dropped");
-    assert_eq!(held(&engine).await, unflagged(&["m2", "m3", "m4", "m5"]));
+    assert_eq!(held(&engine).await, unflagged(&["m1", "m2", "m4", "m5"]));
     assert_eq!(
         walked_from(&server),
         ["2", "4", "4"],
@@ -120,21 +121,79 @@ async fn a_delta_that_dies_partway_fails_and_the_next_pass_goes_on_from_its_last
     );
 }
 
-/// A listing cannot be resumed, so the next pass lists anew, and what was destroyed since the
-/// listing that died is not in it.
+/// A listing has no checkpoint, so one that failed would be read from the top by the next pass:
+/// it is made again at once. What only the first attempt saw is not in the mailbox any more.
 #[tokio::test]
-async fn a_message_destroyed_after_a_listing_died_is_removed_by_the_next_pass() {
+async fn a_listing_that_dies_partway_is_made_again_and_keeps_nothing_destroyed_meanwhile() {
     let server = FakeMail::holding(&["m1", "m2", "m3"]);
     let providers = connected(&server).await;
     let engine = Engine::open_in_memory().unwrap();
 
     server.hang_up_after(1, |mail| mail.destroy("m1"));
-    assert!(!sync(&engine, &providers).await.is_ok());
-    assert_eq!(server.connects(), 1, "not made again");
-    assert_eq!(held(&engine).await, unflagged(&["m1", "m2"]));
+    ended(&sync(&engine, &providers).await);
+    assert_eq!(server.connects(), 2);
+    assert_eq!(held(&engine).await, unflagged(&["m2", "m3"]));
 
     ended(&sync(&engine, &providers).await);
     assert_eq!(held(&engine).await, unflagged(&["m2", "m3"]));
+}
+
+/// Neither attempt's keys are complete, so the pass removes nothing; the next one lists from the
+/// top and does.
+#[tokio::test]
+async fn a_listing_that_dies_twice_concludes_nothing_and_the_next_one_does() {
+    let server = FakeMail::holding(&["m1", "m2", "m3", "m4", "m5"]);
+    let providers = connected(&server).await;
+    let engine = Engine::open_in_memory().unwrap();
+
+    server.hang_up_after(1, |mail| mail.destroy("m1"));
+    server.hang_up_after(1, |mail| mail.destroy("m2"));
+    assert!(!sync(&engine, &providers).await.is_ok());
+    assert_eq!(server.connects(), 2, "redialled once");
+    assert_eq!(held(&engine).await, unflagged(&["m1", "m2", "m3"]));
+
+    ended(&sync(&engine, &providers).await);
+    assert_eq!(held(&engine).await, unflagged(&["m3", "m4", "m5"]));
+}
+
+/// Another request met the dead connection first and the provider was connected again: the pass
+/// still reading on the old one goes over to that provider, and does not drop it.
+#[tokio::test]
+async fn a_listing_whose_provider_was_replaced_meanwhile_goes_on_with_the_new_one() {
+    let server = FakeMail::holding(&["m1", "m2", "m3"]);
+    let providers = connected(&server).await;
+    let feed = providers[0].mail_feed(&account()).expect("a feed");
+    let scope = feed.scopes().remove(0);
+    let tuning = FeedTuning {
+        fetch_batch: 2,
+        chunk_size: 0,
+    };
+    let full = || MailboxWindows::new(SyncWindow::full());
+
+    let mut slow = feed.pass(&scope, None, full(), tuning);
+    let first = slow.next().await.unwrap();
+    assert!(matches!(first, FeedItem::Changes(..)), "{first:?}");
+
+    server.hang_up_after(0, |_| {});
+    let mut other = feed.pass(&scope, None, full(), tuning);
+    other.next().await.unwrap();
+    assert_eq!(server.connects(), 2);
+
+    server.hang_up_after(0, |_| {});
+    let mut present = Vec::new();
+    loop {
+        match slow.next().await.unwrap() {
+            FeedItem::Changes(_, changes) => present.extend(changes.present),
+            FeedItem::End(outcome) => {
+                assert!(matches!(outcome, PassOutcome::Complete { .. }));
+                break;
+            }
+            FeedItem::Checkpoint(at) => panic!("a listing has no checkpoint: {at:?}"),
+        }
+    }
+    let named: Vec<_> = present.iter().map(ProviderKey::as_str).collect();
+    assert_eq!(named, ["m1", "m2", "m3"], "each once");
+    assert_eq!(server.connects(), 2, "the new provider was kept");
 }
 
 /// The server never made the change whose answer was lost. The pass that died cannot say so,

@@ -1,18 +1,22 @@
 //! A JMAP account's mail as the engine's [`MailFeed`], read on the provider in use and on one
 //! connected again after a dead connection (`crate::redialled`).
 //!
-//! A pass is made again only while it has handed nothing on. Made again after that, a listing
-//! would name as present the messages either attempt saw, and the sync would keep one destroyed
-//! between them for good; a delta would hand on again what the sync has stored a checkpoint past.
-//! So a later failure ends the pass, and the next one goes on from the last checkpoint.
+//! A listing is made again once, wherever its connection died: it has no checkpoint before its
+//! end, so a pass that failed instead would leave the next one to list from the top. The keys it
+//! names as present are held back until it is complete, and only those of the attempt that ended
+//! are handed on: the sync removes what a listing did not name, so a message only the first
+//! attempt saw, destroyed since, would stay for good.
+//!
+//! A delta is made again only while it has handed nothing on. After that its failure ends the
+//! pass, and the next one goes on from the last checkpoint.
 
 use engine_core::{
-    ids::{AccountId, MailboxId},
+    ids::{AccountId, MailboxId, ProviderKey},
     sync::MailboxWindows,
 };
 use engine_provider::{
-    Account, Checkpoint, FeedGuarantee, FeedItem, FeedPass, FeedScope, FeedTuning, MailFeed,
-    PassFailure, refuse_mismatch,
+    Account, Checkpoint, FeedChanges, FeedGuarantee, FeedItem, FeedPass, FeedScope, FeedTuning,
+    MailFeed, PassFailure, PassOutcome, SyncKind, refuse_mismatch,
 };
 use provider_jmap::{JmapAccount, JmapProvider};
 
@@ -69,8 +73,9 @@ impl MailFeed for ReconnectingJmapFeed<'_> {
                 let (generation, provider) = self.provider.get().await?;
                 let current = JmapAccount::new(provider, self.account.clone());
                 let mut pass = current.pass(scope, from, window.clone(), tuning);
+                let mut listed: Vec<ProviderKey> = Vec::new();
                 loop {
-                    let item = match pass.next().await {
+                    let mut item = match pass.next().await {
                         Ok(item) => item,
                         Err(failure) => {
                             if is_dead(&failure) {
@@ -82,7 +87,20 @@ impl MailFeed for ReconnectingJmapFeed<'_> {
                             Err(failure)?
                         }
                     };
-                    may_redial = false;
+                    match &mut item {
+                        FeedItem::Changes(SyncKind::Snapshot, changes) => {
+                            listed.append(&mut changes.present);
+                        }
+                        FeedItem::Changes(SyncKind::Delta, _) | FeedItem::Checkpoint(_) => {
+                            may_redial = false;
+                        }
+                        FeedItem::End(PassOutcome::Complete { .. }) => {
+                            let present = std::mem::take(&mut listed);
+                            let changes = FeedChanges { present, ..FeedChanges::default() };
+                            yield FeedItem::Changes(SyncKind::Snapshot, changes);
+                        }
+                        FeedItem::End(_) => {}
+                    }
                     let ended = matches!(item, FeedItem::End(_));
                     yield item;
                     if ended {

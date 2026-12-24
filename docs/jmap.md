@@ -146,12 +146,13 @@ optional OAuth sign-in, and secure storage of the resulting config.
    ([`provider-oauth.md`](provider-oauth.md) rule 12).
 
 10. **Mail is read through the engine's feed, and only a pass that proves its end concludes
-    anything.** The feed says how each pass ended. A message the pass did not name is removed, and
-    a change whose answer was lost is settled, only where it ended whole; after any other ending
-    the store keeps what it has and the next pass goes on from the last checkpoint. The account's
-    provider is connected again after a dead connection, and the pass is made again **only while it
-    has handed nothing on**: a listing made again after that would name as present a message
-    destroyed between its two attempts, which would then stay for good
+    anything.** The feed says how each pass ended. A message a listing did not name is removed, and
+    a change whose answer was lost is settled, only where the pass ended whole; a delta removes only
+    what it names. After any other ending the store keeps what it has, and the next pass goes on
+    from the last checkpoint, or lists from the top where there is none. The account's provider is
+    connected again after a dead connection. **A listing is then made again once**, with only the
+    messages the attempt that ended saw counted as present: one destroyed between the two would
+    otherwise stay for good. **A delta is made again only while it has handed nothing on**
     ([`reconnecting_feed.rs`](../crates/mailcal-account/src/jmap/reconnecting_feed.rs)).
 
 ## What works today

@@ -8,11 +8,11 @@
 //! connection died, and only the next request goes out on the new provider. Every connect binds
 //! the same contact book and shared mailbox, so a provider connected again writes where the
 //! first did. The mail feed is in `reconnecting_feed`, the calendar and contacts halves in
-//! `reconnecting_pim`, and the out-of-office
-//! reply and the mail rules in `reconnecting_settings`. The importers (`mail_importer`,
-//! `rules_importer`) are deliberately not forwarded, because they exist only behind the engine's
-//! `import` feature and the app never enables it. Enabling that feature must forward them here
-//! too, or this wrapper answers `None` where the engine's provider offers them.
+//! `reconnecting_pim`, and the out-of-office reply and the mail rules in `reconnecting_settings`.
+//! The importers (`mail_importer`, `rules_importer`) are deliberately not forwarded, because they
+//! exist only behind the engine's `import` feature and the app never enables it. Enabling that
+//! feature must forward them here too, or this wrapper answers `None` where the engine's provider
+//! offers them.
 
 use async_trait::async_trait;
 use engine_api::{DraftReceipt, ProviderKey};
