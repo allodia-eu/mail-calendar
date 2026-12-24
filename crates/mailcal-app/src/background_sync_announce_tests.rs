@@ -6,8 +6,9 @@ use std::{
     time::Duration,
 };
 
-use engine_core::mail::Message;
+use engine_core::{mail::Message, time::UtcDateTime};
 
+use super::moved_mark;
 use crate::{Surface, tests_fakes as fakes};
 
 const BUDGET: Duration = Duration::from_secs(5);
@@ -105,6 +106,75 @@ async fn a_message_dated_ahead_by_its_sender_does_not_silence_the_mail_after_it(
 
     late.lock().unwrap().push(received("next", -1));
     assert_eq!(announced(&app.run_background_sync(BUDGET).await), ["next"]);
+}
+
+/// The mark of a device that met a message its sender dated years ahead, written before a message
+/// without a readable arrival counted as arriving when it was stored.
+#[tokio::test]
+async fn a_mark_left_years_ahead_does_not_silence_an_account_for_good() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join("preferences.toml");
+    std::fs::write(&path, "[notify_marks]\nacct-1 = \"2093-01-01T00:00:00Z\"\n").unwrap();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = fakes::FakeProvider::with(vec![received("m1", 3)]);
+    let late = provider.late_delivery();
+    let app = fakes::app_with_prefs(vec![fakes::account("acct-1", provider)], path, &surfaces);
+    assert_eq!(
+        announced(&app.run_background_sync(BUDGET).await),
+        [""; 0],
+        "what is there already is not new"
+    );
+
+    late.lock().unwrap().push(received("m2", -1));
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), ["m2"]);
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), [""; 0]);
+}
+
+/// A server whose clock is ahead of the device's dates mail in the device's future. The mark that
+/// mail leaves is right, and holds.
+#[tokio::test]
+async fn mail_the_server_dates_ahead_is_announced_once() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = fakes::FakeProvider::with(vec![received("m1", 3)]);
+    let late = provider.late_delivery();
+    let app = fakes::app_with_prefs(
+        vec![fakes::account("acct-1", provider)],
+        scratch.path().join("preferences.toml"),
+        &surfaces,
+    );
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), [""; 0]);
+    late.lock().unwrap().push(received("m2", -2));
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), ["m2"]);
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), [""; 0]);
+    late.lock().unwrap().push(received("m3", -3));
+    assert_eq!(announced(&app.run_background_sync(BUDGET).await), ["m3"]);
+}
+
+#[test]
+fn a_mark_goes_back_only_from_a_future_that_holds_no_mail() {
+    let day = |day: u8| UtcDateTime::new(2026, 6, day, 12, 0, 0).unwrap();
+    let now = day(10);
+    for (mark, high_water, expected) in [
+        // At or before now, a mark only ever moves on.
+        (day(5), Some(day(6)), Some(day(6))),
+        (day(5), Some(day(5)), None),
+        (day(5), Some(day(4)), None),
+        (day(5), None, None),
+        // Ahead of now with its mail held, or moving on to mail held there: it stands.
+        (day(12), Some(day(12)), None),
+        (day(12), Some(day(13)), Some(day(13))),
+        // Ahead of now with nothing there: back to now, and never behind mail already held.
+        (day(20), Some(day(6)), Some(now)),
+        (day(20), Some(day(12)), Some(day(12))),
+        (day(20), None, Some(now)),
+    ] {
+        assert_eq!(
+            moved_mark(mark, high_water, now),
+            expected,
+            "{mark} {high_water:?}"
+        );
+    }
 }
 
 #[tokio::test]

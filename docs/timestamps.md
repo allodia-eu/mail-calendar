@@ -39,8 +39,10 @@ an already-formatted value is not a no-op: every `localDateTime` finds no `Z` an
 word: a clock set years ahead would hold a message at the top of every list. Where the server gives
 no arrival that can be read, the engine's store dates the message by when this device first stored
 it, and that one date orders the list and search, answers `before:` and `after:`, and decides what
-is announced ([`background-sync.md`](background-sync.md)). A sync, a restart or a re-read does not
-move it, and an arrival the server gives later replaces it. It is this device's: another device, or
+is announced ([`background-sync.md`](background-sync.md)). Mail that a longer sync window adds is
+dated just before the window it was outside of, as it is older than what was held. A sync, a restart
+or a re-read does not move the date, unless it lies ahead of the clock, which brings it back; an
+arrival the server gives later replaces it. It is this device's: another device, or
 this one after its account is added again, can show another day. The message stays on the device
 however short the sync window is set, as the server's own date is what the window compares. The
 opened message shows the same date.
