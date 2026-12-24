@@ -157,7 +157,9 @@ heavier reload.
 Keystore and Credential Manager store it or refuse by themselves. So nobody can decline one, and the
 core raises no such notice. The client would draw it as it draws every other.
 
-² Only a build on the file keychain, which can ask: the Developer ID `.dmg` and a development build.
+² Only a build on the file keychain: the Developer ID `.dmg` and a development build. There a save
+asks only when the keychain is locked, and declining means cancelling that unlock; never through the
+Allow/Deny dialog, which a save does not raise ([`client-traps.md`](client-traps.md#apple)).
 The Mac App Store build, the one the app is offered as ([`README.md`](../README.md#getting-it)),
 uses the data-protection keychain and is as in ¹.
 

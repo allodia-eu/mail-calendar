@@ -512,7 +512,7 @@ nothing else calls the port. The locks and the accounts they guard are the data 
 
   | Host | Declined is |
   |---|---|
-  | macOS | `errSecUserCanceled`. A Keychain that is locked and did not ask is `Store` |
+  | macOS | a save that the Keychain reports as cancelled by the person (`errSecUserCanceled`). Only a build on the file keychain asks during a save, and only when that keychain is locked: declining means cancelling the unlock, never Deny in the Allow/Deny dialog, which a save does not raise ([`client-traps.md`](client-traps.md#apple)). A Keychain that is locked and did not ask is `Store` |
   | Linux | a Secret Service prompt that was dismissed (`oo7`'s `Dismissed`). A keyring that is locked and did not ask is `Store`. The keyring file of a sandbox asks nobody once it is open |
   | iOS, iPadOS, Android, Windows | never: nobody is asked |
 - **Android stores every account in one sealed vault**, under one key of the Keystore. When that key is lost while the
