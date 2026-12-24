@@ -86,8 +86,9 @@ const REFUSED: &[&str] = &[
 pub(crate) fn run(root: &Path) -> Result<bool, String> {
     let lock = git::read(root, "Cargo.lock")?;
     let manifest = git::read(root, MANIFEST)?;
-    let mut report = findings(&packages(&lock))?;
-    for finding in switched_on(&manifest) {
+    let packages = packages(&lock);
+    let mut report = findings(&packages)?;
+    for finding in switched_on(&manifest, &packages[CRATE].dependencies) {
         report.note(finding);
     }
     if report.failed() {
@@ -136,41 +137,81 @@ fn findings(packages: &BTreeMap<String, Package>) -> Result<Report, String> {
     Ok(report)
 }
 
-/// What in the crate's manifest would build one of [`OPTIONAL`] for a host that did not ask for it:
-/// a dependency of any table that is not `optional`, and any default feature.
+/// What in the crate's manifest would build one of [`OPTIONAL`] for a host that did not ask for it.
+/// `locked` holds the crate's own dependencies in the lockfile.
 ///
-/// Not a TOML parser. It reads a dependency written on one line of a dependency table, and reports
-/// any other spelling, so a form it does not know is a finding and never a pass.
-fn switched_on(manifest: &str) -> Vec<String> {
+/// Not a TOML parser. A line that names one of them passes in two spellings only, its feature
+/// (`uniffi = ["dep:uniffi"]`) and its dependency on one line of `[dependencies]` with
+/// `optional = true`; every other line naming it is a finding. So is a dependency under a name
+/// nobody judged, since the workspace's table may give a crate another name, any default feature,
+/// and a line this cannot place in a table.
+fn switched_on(manifest: &str, locked: &BTreeSet<String>) -> Vec<String> {
     let mut findings = Vec::new();
-    let mut table = "";
+    let mut declared = BTreeSet::new();
+    let mut table = String::new();
     for line in manifest.lines().map(str::trim) {
-        if line.starts_with('#') {
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        if line.starts_with('[') {
-            table = line.trim_matches(['[', ']']);
+        // A `#` inside a string cuts the line short too, which can only fail a spelling below:
+        // whether the line names a crate is asked of the whole of it.
+        let code = line.split('#').next().unwrap_or_default().trim_end();
+        let header = code.starts_with('[');
+        if header {
+            table = code.replace(['[', ']', '"', '\'', ' '], "");
         }
-        let key = line.split(['=', '.', ' ']).next().unwrap_or_default();
-        if table == "features" && key.trim_matches('"') == "default" {
+        if table.is_empty() || (header && !code.ends_with(']')) {
+            findings.push(format!(
+                "{MANIFEST}: a line in no table it can read: `{line}`"
+            ));
+            continue;
+        }
+        let key = code.split(['=', '.', ' ']).next().unwrap_or_default();
+        let key = key.trim_matches('"');
+        let named = |name: &str| {
+            line.split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+                .any(|word| word == name)
+        };
+
+        if table == "features" && named("default") {
             findings.push(format!(
                 "{MANIFEST}: a default feature, which every host builds: `{line}`"
             ));
         }
-        if !table.contains("dependencies") {
-            continue;
-        }
-        for name in OPTIONAL {
-            // The table's own name counts, for `[dependencies.uniffi]`.
-            let named = line.split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_');
-            let named = named.into_iter().any(|word| word == *name);
-            let optional = table == "dependencies" && key == *name;
-            if named && !(optional && line.contains("optional = true")) {
+        let optional = OPTIONAL.iter().find(|name| named(name));
+        if let Some(name) = optional {
+            let dependency =
+                table == "dependencies" && key == *name && code.contains("optional = true");
+            let feature = table == "features" && code == format!("{name} = [\"dep:{name}\"]");
+            if dependency {
+                declared.insert(*name);
+            } else if !feature {
                 findings.push(format!(
-                    "{MANIFEST}: {name} is not an optional dependency on one line of \
-                     [dependencies]: `{line}`"
+                    "{MANIFEST}: {name} may be named by a feature of its own and by one optional \
+                     line of [dependencies]: `{line}`"
                 ));
             }
+        } else if table.contains("dependencies") {
+            // `[dependencies.name]` names its crate in the header, and only there.
+            let whole = table.ends_with("dependencies");
+            let judged = if header {
+                whole
+            } else {
+                whole && DIRECT.contains(&key)
+            };
+            if !judged {
+                findings.push(format!(
+                    "{MANIFEST}: a dependency that is not one line under a judged name: `{line}`"
+                ));
+            }
+        }
+    }
+    for name in OPTIONAL {
+        if locked.contains(*name) && !declared.contains(name) {
+            findings.push(format!(
+                "{MANIFEST}: Cargo.lock gives the crate {name}, and no optional line of \
+                 [dependencies] does"
+            ));
         }
     }
     findings
@@ -209,201 +250,5 @@ fn packages(lock: &str) -> BTreeMap<String, Package> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{findings, packages, switched_on};
-
-    /// A lockfile of `(name, source, dependencies)`.
-    fn lock(crates: &[(&str, &str, &[&str])]) -> String {
-        let mut out = "version = 4\n".to_owned();
-        for (name, source, dependencies) in crates {
-            out.push_str("\n[[package]]\nname = \"");
-            out.push_str(name);
-            out.push_str("\"\nversion = \"0.1.0\"\n");
-            if !source.is_empty() {
-                out.push_str("source = \"");
-                out.push_str(source);
-                out.push_str("\"\n");
-            }
-            if !dependencies.is_empty() {
-                out.push_str("dependencies = [\n");
-                for dependency in *dependencies {
-                    out.push_str(" \"");
-                    out.push_str(dependency);
-                    out.push_str("\",\n");
-                }
-                out.push_str("]\n");
-            }
-        }
-        out
-    }
-
-    const ENGINE: &str = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=1#1";
-    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
-
-    fn failed(lock: &str) -> bool {
-        findings(&packages(lock)).unwrap().failed()
-    }
-
-    #[test]
-    fn the_pure_crates_pass_with_what_they_need() {
-        assert!(!failed(&lock(&[
-            ("mailcal-rules", "", &["engine-core", "engine-html"]),
-            ("engine-core", ENGINE, &["serde"]),
-            ("engine-html", ENGINE, &["engine-core"]),
-            ("serde", REGISTRY, &[]),
-        ])));
-    }
-
-    #[test]
-    fn a_direct_dependency_nobody_judged_fails() {
-        // `web-sys` reaches the network through the browser and builds for wasm32.
-        for name in ["web-sys", "log"] {
-            assert!(
-                failed(&lock(&[
-                    ("mailcal-rules", "", &["engine-core", name]),
-                    ("engine-core", ENGINE, &[]),
-                    (name, REGISTRY, &[]),
-                ])),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_dependency_kept_to_other_targets_fails() {
-        // As cargo writes the lockfile for a manifest with `ureq` under
-        // `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`: one list, no target.
-        let lock = "version = 4\n\n[[package]]\nname = \"mailcal-rules\"\nversion = \"0.1.0\"\n\
-                    dependencies = [\n \"serde\",\n \"ureq\",\n]\n\n[[package]]\n\
-                    name = \"serde\"\nversion = \"1.0.0\"\n\n[[package]]\n\
-                    name = \"ureq\"\nversion = \"3.0.0\"\n";
-        assert!(failed(lock));
-    }
-
-    #[test]
-    fn a_runtime_any_depth_down_fails() {
-        assert!(failed(&lock(&[
-            ("mailcal-rules", "", &["engine-core"]),
-            ("engine-core", ENGINE, &["helper 1.0.0"]),
-            ("helper", REGISTRY, &["tokio"]),
-            ("tokio", REGISTRY, &[]),
-        ])));
-    }
-
-    #[test]
-    fn an_engine_crate_nobody_judged_fails() {
-        for name in ["engine-api", "engine-store", "engine-something-new"] {
-            assert!(
-                failed(&lock(&[
-                    ("mailcal-rules", "", &[name]),
-                    (name, ENGINE, &[]),
-                ])),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_foreign_interface_may_be_named_by_the_crate_itself() {
-        assert!(!failed(&lock(&[
-            ("mailcal-rules", "", &["engine-core", "uniffi"]),
-            ("engine-core", ENGINE, &[]),
-            ("uniffi", REGISTRY, &["uniffi_core"]),
-            ("uniffi_core", REGISTRY, &[]),
-        ])));
-    }
-
-    #[test]
-    fn the_foreign_interface_below_another_crate_fails() {
-        // Even where the crate names it too: there, nothing makes it optional.
-        for direct in [&["engine-core"][..], &["engine-core", "uniffi"]] {
-            assert!(
-                failed(&lock(&[
-                    ("mailcal-rules", "", direct),
-                    ("engine-core", ENGINE, &["uniffi"]),
-                    ("uniffi", REGISTRY, &[]),
-                ])),
-                "{direct:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_runtime_below_the_foreign_interface_fails() {
-        assert!(failed(&lock(&[
-            ("mailcal-rules", "", &["uniffi"]),
-            ("uniffi", REGISTRY, &["uniffi_core"]),
-            ("uniffi_core", REGISTRY, &["async-compat"]),
-            ("async-compat", REGISTRY, &["tokio"]),
-            ("tokio", REGISTRY, &[]),
-        ])));
-    }
-
-    #[test]
-    fn an_optional_foreign_interface_with_a_feature_of_its_own_passes() {
-        let manifest = "[features]\nserde = [\"dep:serde\"]\nuniffi = [\"dep:uniffi\"]\n\n\
-                        [dependencies]\n# uniffi, for the native clients\n\
-                        serde = { workspace = true, optional = true }\n\
-                        uniffi = { workspace = true, optional = true }\n";
-        assert_eq!(switched_on(manifest), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_foreign_interface_every_host_builds_fails() {
-        for manifest in [
-            "[dependencies]\nuniffi = { workspace = true }",
-            "[dependencies]\nuniffi.workspace = true",
-            "[dependencies]\nuniffi = \"1\"",
-            "[dependencies]\nuniffi = { workspace = true, optional = false }",
-            "[dependencies]\nffi = { package = \"uniffi\", version = \"1\" }",
-            "[dependencies.uniffi]\nworkspace = true",
-            "[dev-dependencies]\nuniffi = { workspace = true, optional = true }",
-            "[target.'cfg(unix)'.dependencies]\nuniffi = { workspace = true }",
-        ] {
-            assert_eq!(switched_on(manifest).len(), 1, "{manifest}");
-        }
-    }
-
-    #[test]
-    fn a_default_feature_fails() {
-        for manifest in [
-            "[features]\ndefault = [\"uniffi\"]",
-            "[features]\ndefault=[\"serde\"]",
-        ] {
-            assert_eq!(switched_on(manifest).len(), 1, "{manifest}");
-        }
-    }
-
-    #[test]
-    fn a_crate_of_this_workspace_fails() {
-        assert!(failed(&lock(&[
-            ("mailcal-rules", "", &["mailcal-app"]),
-            ("mailcal-app", "", &[]),
-        ])));
-    }
-
-    #[test]
-    fn what_only_other_crates_reach_is_not_the_rules_concern() {
-        assert!(!failed(&lock(&[
-            ("mailcal-rules", "", &["engine-core"]),
-            ("mailcal-app", "", &["mailcal-rules", "tokio"]),
-            ("engine-core", ENGINE, &[]),
-            ("tokio", REGISTRY, &[]),
-        ])));
-    }
-
-    #[test]
-    fn a_store_below_an_allowed_crate_fails() {
-        assert!(failed(&lock(&[
-            ("mailcal-rules", "", &["engine-core", "engine-recurrence"]),
-            ("engine-core", ENGINE, &[]),
-            ("engine-recurrence", ENGINE, &["engine-store"]),
-            ("engine-store", ENGINE, &[]),
-        ])));
-    }
-
-    #[test]
-    fn a_lockfile_without_the_crate_is_an_error_not_a_pass() {
-        assert!(findings(&packages(&lock(&[("mailcal-app", "", &[])]))).is_err());
-    }
-}
+#[path = "rules_crate_tests.rs"]
+mod tests;

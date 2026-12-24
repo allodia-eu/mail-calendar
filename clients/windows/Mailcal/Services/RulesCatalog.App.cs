@@ -1,6 +1,5 @@
 // The catalog's words for RulesWords, in the language the app is shown in.
 
-using uniffi.mailcal_bindings;
 using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Services;

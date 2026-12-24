@@ -349,7 +349,7 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `clients/android/build/reports/problems/problems-report.html`. C#: `TreatWarningsAsErrors` and the
   WinUI analyzer, which reaches XAML: **every `x:Bind` states its `Mode`**, since a binding that
   should follow a change without `OneWay` draws its first value forever. Opt-outs, because UniFFI emits
-  unsafe, undocumented code: `mailcal-bindings`, `MailcalBindings` and the generated Kotlin file. Suppress a misfiring rule beside
+  unsafe, undocumented code: `mailcal-bindings`, `MailcalBindings` and the generated Kotlin files. Suppress a misfiring rule beside
   the code with its reason, never project-wide.
 - **The Rust toolchain is pinned** in [`rust-toolchain.toml`](rust-toolchain.toml); bumping it is a
   standalone PR.
