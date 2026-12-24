@@ -115,7 +115,7 @@ impl FakeJmap {
 
 /// A session with mail, calendars, contacts, an out-of-office reply and mail rules on the account's
 /// own JMAP account, and mail and calendars on one shared with it. It names an event stream.
-fn session() -> Value {
+pub(super) fn session() -> Value {
     let core = "urn:ietf:params:jmap:core";
     let mail = "urn:ietf:params:jmap:mail";
     let calendars = "urn:ietf:params:jmap:calendars";

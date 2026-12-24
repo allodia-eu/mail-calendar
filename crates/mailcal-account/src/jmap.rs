@@ -29,8 +29,11 @@ use serde::Deserialize;
 
 mod connect;
 #[cfg(test)]
+mod fake_mail;
+#[cfg(test)]
 mod fake_server;
 mod reconnecting;
+mod reconnecting_feed;
 mod reconnecting_pim;
 mod reconnecting_settings;
 mod setup;
