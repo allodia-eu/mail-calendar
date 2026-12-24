@@ -236,7 +236,10 @@ fn a_default_feature_fails() {
     for feature in ["default = []", "default=[\"serde\"]", "\"default\" = []"] {
         assert_eq!(switched(&manifest(feature, "")).len(), 1, "{feature}");
     }
-    assert!(!switched(&manifest("default = [\"uniffi\"]", "")).is_empty());
+    assert_ne!(
+        switched(&manifest("default = [\"uniffi\"]", "")),
+        [] as [String; 0]
+    );
 }
 
 #[test]
