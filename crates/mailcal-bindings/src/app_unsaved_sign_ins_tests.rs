@@ -1,7 +1,13 @@
 //! A sign-in a person declined to have stored: the notice that says so, when it goes, and its
 //! Retry.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use crate::{
     Intent, MailcalApp, Notice, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens,
@@ -230,7 +236,10 @@ fn nobody_is_asked_about_another_sign_in_while_a_retry_asks() {
         rotate(&app, "t0", "t1");
         app.store_account(CLOUD_ID).expect_err("declined");
         store.arm(retried);
-        app.credential_store.offer_now(retried, || ());
+        let ended = Arc::new(AtomicBool::new(false));
+        let retry_ended = Arc::clone(&ended);
+        app.credential_store
+            .offer_now(retried, move || retry_ended.store(true, Ordering::Relaxed));
         assert!(wait_until(SOON, || store.holds_a_write()));
         let asked = store.writes();
 
@@ -238,7 +247,10 @@ fn nobody_is_asked_about_another_sign_in_while_a_retry_asks() {
 
         assert_eq!(store.writes(), asked, "{other} was asked about");
         store.release(false);
-        assert!(wait_until(SOON, || unsaved(&app).len() == 1));
+        // The retry stops being under way after its notice goes, and a round that meets it under
+        // way leaves the other sign-in for the next one.
+        assert!(wait_until(SOON, || ended.load(Ordering::Relaxed)));
+        assert_eq!(unsaved(&app).len(), 1);
         // Its one time is still to come.
         app.credential_store.store_refused(Offer::OnceMore);
         assert!(unsaved(&app).is_empty(), "{other} was forgotten");
