@@ -1,6 +1,6 @@
 //! A JMAP server for the connect tests, on the crate's test server (`crate::http_fake`): it
-//! serves a session and answers every `Foo/get`, and refuses whichever `Authorization` values a
-//! test has revoked with a `Bearer` challenge.
+//! serves a session, answers every `Foo/get` and `Foo/query`, and refuses whichever `Authorization`
+//! values a test has revoked with a `Bearer` challenge.
 
 use std::sync::{
     Arc, Mutex,
@@ -151,8 +151,8 @@ fn session() -> Value {
     })
 }
 
-/// The answer to every `Foo/get` in `body`: no objects but the one address book and the reply,
-/// which is off.
+/// The answer to every `Foo/get` and `Foo/query` in `body`: no objects but the one address book and
+/// the reply, which is off.
 fn answer(body: &str) -> Value {
     let request: Value = serde_json::from_str(body).unwrap_or_default();
     let calls = request["methodCalls"]
@@ -163,6 +163,16 @@ fn answer(body: &str) -> Value {
         .iter()
         .map(|call| {
             let name = call[0].as_str().unwrap_or_default();
+            if name.ends_with("/query") {
+                let result = json!({
+                    "accountId": call[1]["accountId"],
+                    "queryState": "query-1",
+                    "canCalculateChanges": false,
+                    "position": 0,
+                    "ids": [],
+                });
+                return json!([name, result, call[2]]);
+            }
             let list = if name == "AddressBook/get" {
                 json!([{
                     "id": BOOK,

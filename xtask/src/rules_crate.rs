@@ -45,14 +45,6 @@ const ALLOWED: &[&str] = &[
     "engine-recurrence",
 ];
 
-/// Crates the rules may reach through the one crate named beside them and no other.
-///
-/// `engine-recurrence` names two types of `engine-store`: the row an occurrence is stored as, and
-/// the tz database version the row carries. That crate is the store's contract, types and traits
-/// with no database behind them, and it is still a store: nothing else here may lean on it, and an
-/// entry the lockfile no longer needs is a finding too, so it goes with the edge.
-const THROUGH: &[(&str, &str)] = &[("engine-store", "engine-recurrence")];
-
 /// Crates from elsewhere that bring a runtime, a store or the network, refused at any depth. The
 /// list names what these repositories use or could, so it is no proof about a crate it does not
 /// name: that is judged when the direct dependency bringing it is added to [`DIRECT`].
@@ -81,22 +73,13 @@ const REFUSED: &[&str] = &[
 /// Propagates a filesystem failure, and a lockfile that does not name the crate.
 pub(crate) fn run(root: &Path) -> Result<bool, String> {
     let lock = git::read(root, "Cargo.lock")?;
-    let report = findings(&packages(&lock), THROUGH)?;
+    let report = findings(&packages(&lock))?;
     if report.failed() {
         eprintln!("ERROR: {CRATE} must need no store, no runtime, no network and no facade:");
         report.emit();
         return Ok(false);
     }
-    let through: Vec<String> = THROUGH
-        .iter()
-        .map(|(name, from)| format!("{name}, named by {from} alone"))
-        .collect();
-    let except = if through.is_empty() {
-        String::new()
-    } else {
-        format!(" (but for {})", through.join("; "))
-    };
-    println!("OK: {CRATE} reaches no store, runtime, network or engine facade{except}.");
+    println!("OK: {CRATE} reaches no store, runtime, network or engine facade.");
     Ok(true)
 }
 
@@ -108,10 +91,7 @@ struct Package {
     dependencies: BTreeSet<String>,
 }
 
-fn findings(
-    packages: &BTreeMap<String, Package>,
-    through: &[(&str, &str)],
-) -> Result<Report, String> {
+fn findings(packages: &BTreeMap<String, Package>) -> Result<Report, String> {
     if !packages.contains_key(CRATE) {
         return Err(format!("Cargo.lock names no {CRATE}"));
     }
@@ -127,21 +107,12 @@ fn findings(
             let mut path = path.clone();
             path.push(name);
             let ours = packages.get(name).is_some_and(|package| package.ours);
-            let allowed = ALLOWED.contains(&name) || through.contains(&(name, from));
             let unjudged = from == CRATE && !DIRECT.contains(&name);
-            if unjudged || REFUSED.contains(&name) || (ours && !allowed) {
+            if unjudged || REFUSED.contains(&name) || (ours && !ALLOWED.contains(&name)) {
                 report.note(path.join(" -> "));
             } else if seen.insert(name) {
                 queue.push_back(path);
             }
-        }
-    }
-    for (name, from) in through {
-        if !seen.contains(name) {
-            report.note(format!(
-                "{from} no longer reaches {name}: take the pair out of THROUGH in \
-                 xtask/src/rules_crate.rs"
-            ));
         }
     }
     Ok(report)
@@ -212,11 +183,7 @@ mod tests {
     const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
     fn failed(lock: &str) -> bool {
-        failed_with(lock, &[])
-    }
-
-    fn failed_with(lock: &str, through: &[(&str, &str)]) -> bool {
-        findings(&packages(lock), through).unwrap().failed()
+        findings(&packages(lock)).unwrap().failed()
     }
 
     #[test]
@@ -297,26 +264,17 @@ mod tests {
     }
 
     #[test]
-    fn a_store_named_by_one_crate_alone_is_refused_from_any_other_and_once_unused() {
-        let through = &[("engine-store", "engine-recurrence")][..];
-        let named_by = |core: &[&str], recurrence: &[&str]| {
-            lock(&[
-                ("mailcal-rules", "", &["engine-core", "engine-recurrence"]),
-                ("engine-core", ENGINE, core),
-                ("engine-recurrence", ENGINE, recurrence),
-                ("engine-store", ENGINE, &[]),
-            ])
-        };
-        assert!(!failed_with(&named_by(&[], &["engine-store"]), through));
-        assert!(failed_with(
-            &named_by(&["engine-store"], &["engine-store"]),
-            through
-        ));
-        assert!(failed_with(&named_by(&[], &[]), through));
+    fn a_store_below_an_allowed_crate_fails() {
+        assert!(failed(&lock(&[
+            ("mailcal-rules", "", &["engine-core", "engine-recurrence"]),
+            ("engine-core", ENGINE, &[]),
+            ("engine-recurrence", ENGINE, &["engine-store"]),
+            ("engine-store", ENGINE, &[]),
+        ])));
     }
 
     #[test]
     fn a_lockfile_without_the_crate_is_an_error_not_a_pass() {
-        assert!(findings(&packages(&lock(&[("mailcal-app", "", &[])])), &[]).is_err());
+        assert!(findings(&packages(&lock(&[("mailcal-app", "", &[])]))).is_err());
     }
 }
