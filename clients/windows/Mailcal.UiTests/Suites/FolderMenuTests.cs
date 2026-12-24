@@ -7,7 +7,7 @@
 //
 // WHY THE HARNESS. The showcase engine cannot change folders, so its pane correctly offers nothing.
 //
-// Nothing here changes a folder: the menus and the Move to… picker are opened, read and shut. Making,
+// Nothing here changes a folder: the menus and the two dialogs are opened, read and shut. Making,
 // renaming, moving and deleting are the core's, proven in tests_folder_ops.rs (mailcal-app).
 
 using Allodia.Mailcal.UiTests.Driver;
@@ -162,5 +162,27 @@ public sealed class FolderMenuTests(HarnessApp harness)
         Assert.False(offered.ContainsKey("Archive"), "the folder itself is no destination");
         Assert.False(offered.ContainsKey("Archive / 2026"), "nor is anything inside it");
         Assert.True(offered["Projects"], $"another top-level folder is, got: {labels}");
+    });
+
+    [HarnessFact]
+    public void ANewFolderNameAlreadyTakenIsSaidAndCannotBeCreated() => Case(nameof(ANewFolderNameAlreadyTakenIsSaidAndCannotBeCreated), app =>
+    {
+        // Shown once the account's folders are listed, so the name is taken by the time it is typed.
+        FolderRow(app, "Archive");
+        var create = OpenMenu(app, AccountRow(app)).First(item => item.Name == Catalog.English("folder_action_new"));
+        app.Agent.Invoke(create);
+        var dialog = app.Dialog(Filter.ById("FolderNameField", "Edit"));
+        var field = app.Agent.Find(new Filter { Id = "FolderNameField", Type = "Edit", Under = dialog })!;
+        var taken = new Filter { Name = Catalog.English("folder_name_taken"), Type = "Text", Under = dialog };
+        bool CanCreate() => app.Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = dialog })!.Enabled;
+
+        app.TypeInto(field, "Archive");
+        Assert.NotNull(app.Agent.Wait(taken, TimeSpan.FromSeconds(5)));
+        Assert.False(CanCreate(), "a name already there cannot be created");
+
+        app.Agent.SetText(field, "Archive two");
+        Assert.True(app.Agent.WaitGone(taken, TimeSpan.FromSeconds(5)), "a free name is not refused");
+        Assert.True(CanCreate(), "and can be created");
+        app.CloseDialogs();
     });
 }
