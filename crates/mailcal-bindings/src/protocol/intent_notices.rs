@@ -15,9 +15,9 @@ pub enum NoticeIntent {
         id: String,
     },
     /// Run a notice's `Retry`: the core refreshes the notice's screen, which dials the account
-    /// again, and marks the notice `remedy_failed` if it still stands when that dial ends, which
-    /// only the core can tell. A host dispatches this rather than the refresh itself. Ignored for
-    /// a notice that does not offer Retry.
+    /// again, or stores what could not be saved, and marks the notice `remedy_failed` if it still
+    /// stands when that ends, which only the core can tell. A host dispatches this rather than the
+    /// refresh itself. Ignored for a notice that does not offer Retry.
     Retry {
         /// The notice's `id`.
         id: String,

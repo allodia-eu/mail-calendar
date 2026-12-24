@@ -79,7 +79,7 @@ mod uses;
 mod widened;
 
 pub(crate) use dial::{AccountDial, ConnectFailure, MAX_CONCURRENT_DIALS, dial_all};
-pub(crate) use documents::{Documents, Offer, Owed};
+pub(crate) use documents::{Documents, Offer, Offering, Owed};
 pub(crate) use nextcloud::issued as nextcloud_issued;
 pub(crate) use opened::{Live, OpenedAccount, SignIn};
 pub(crate) use registered::{Answered, Gone, Registered};

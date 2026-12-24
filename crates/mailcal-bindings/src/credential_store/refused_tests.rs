@@ -203,6 +203,33 @@ fn a_refusal_that_turns_into_a_persons_is_reported_once_more() {
     assert!(reported());
 }
 
+/// The last thing said of it was that nothing would offer it by itself any more.
+#[test]
+fn a_refusal_that_is_nobodys_again_is_reported_and_offered_by_itself() {
+    let store = HeldStore::new();
+    let app = app("refused-after-declined", &store, vec![mailbox("t0")]);
+    let clock = &app.credential_store.clock;
+    let waits = |count: usize| wait_until(SOON, || clock.asked().len() == count);
+    store.decline_next(2);
+    rotate(&app, "t0", "t1");
+    assert!(waits(1));
+    clock.end_a_wait();
+    let documents = app.registry.accounts().documents();
+    let parked = || documents.every_refused(Offer::OnceMore).is_empty();
+    assert!(wait_until(SOON, parked), "it is offered once more");
+
+    // Somebody asks for it, and the keyring is locked.
+    store.refuse_next(1);
+    app.credential_store.offer_now(MAILBOX_ID, || ());
+
+    assert!(waits(2), "nothing offers it again");
+    assert_eq!(clock.asked()[1], Duration::from_secs(1));
+    assert!(!app.credential_store.refused_before(MAILBOX_ID));
+    clock.end_a_wait();
+    assert!(wait_until(SOON, || token_stored_is(&store, "t1")));
+    assert_nothing_to_store(&app);
+}
+
 /// What decides whether a refusal is logged.
 #[test]
 fn a_store_that_goes_on_refusing_is_reported_once() {

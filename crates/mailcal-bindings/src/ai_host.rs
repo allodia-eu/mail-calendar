@@ -73,7 +73,7 @@ pub(crate) fn bring_up_to_date(configs: &mut Vec<String>, stored: &Arc<StoredAcc
         stored.writing(&id, || {
             let newest = documents.newest(&config);
             if documents.read(&id, &config) && alone {
-                documents.overtaken(&id);
+                documents.overtaken(&id, &config);
             }
             newest
         })

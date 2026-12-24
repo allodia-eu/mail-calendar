@@ -56,6 +56,18 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
         ),
         NoticeKind::TimeZoneChanged { zone } => text("notice_time_zone_changed", &[("zone", zone)]),
         NoticeKind::SettingsNotSaved => text("notice_settings_not_saved", &[]),
+        NoticeKind::SignInNotSaved { address } => {
+            text("notice_sign_in_not_saved", &[("address", address)])
+        }
+        NoticeKind::AccountChangesNotSaved { address } => {
+            text("notice_account_changes_not_saved", &[("address", address)])
+        }
+        NoticeKind::ZoomSignInNotSaved { address } => {
+            text("notice_zoom_sign_in_not_saved", &[("address", address)])
+        }
+        NoticeKind::AllodiaSignInNotSaved { address } => {
+            text("notice_allodia_sign_in_not_saved", &[("address", address)])
+        }
         NoticeKind::FolderChangeRefused {
             folder, problem, ..
         } => {
@@ -82,6 +94,14 @@ pub(crate) fn detail(kind: &NoticeKind) -> Option<NoticeText> {
         }
         NoticeKind::SettingsNotSaved => {
             return Some(text("notice_detail_settings_not_saved", &[]));
+        }
+        NoticeKind::SignInNotSaved { .. }
+        | NoticeKind::ZoomSignInNotSaved { .. }
+        | NoticeKind::AllodiaSignInNotSaved { .. } => {
+            return Some(text("notice_detail_sign_in_not_saved", &[]));
+        }
+        NoticeKind::AccountChangesNotSaved { .. } => {
+            return Some(text("notice_detail_account_changes_not_saved", &[]));
         }
         NoticeKind::ZoomSignInEnded { .. } => {
             return Some(text("notice_detail_zoom_sign_in_ended", &[]));
@@ -135,7 +155,7 @@ pub(crate) fn sign_in_detail(
     Some(text(key, &[]))
 }
 
-/// The few words an account's row says for `kind`, or `None` for a notice about the whole app.
+/// The few words an account's row says for `kind`, or `None` for one no account's row carries.
 pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
     let key = match kind {
         NoticeKind::SignInExpired => "notice_mark_signin_expired",
@@ -159,9 +179,13 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         NoticeKind::SentNotFiled { .. } => "notice_mark_sent_not_filed",
         NoticeKind::ReplyNotDelivered { .. } => "notice_mark_reply_not_delivered",
         NoticeKind::AutomaticRepliesOn => "notice_mark_automatic_replies_on",
+        NoticeKind::SignInNotSaved { .. } => "notice_mark_sign_in_not_saved",
+        NoticeKind::AccountChangesNotSaved { .. } => "notice_mark_account_changes_not_saved",
         NoticeKind::Offline
         | NoticeKind::AllodiaSignInEnded { .. }
         | NoticeKind::ZoomSignInEnded { .. }
+        | NoticeKind::ZoomSignInNotSaved { .. }
+        | NoticeKind::AllodiaSignInNotSaved { .. }
         | NoticeKind::AccountsSkipped { .. }
         | NoticeKind::TimeZoneChanged { .. }
         | NoticeKind::SettingsNotSaved => return None,

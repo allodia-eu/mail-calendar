@@ -71,7 +71,8 @@ pub enum CredentialStoreError {
     Store(String),
     /// A person was asked and said no, or dismissed the question. The core does not have them asked
     /// again soon: once after a few minutes, and with the next change to the account and as the app
-    /// closes.
+    /// closes. Until it is stored the `NoticeKind::SignInNotSaved` notice stands, whose Retry asks
+    /// them at once.
     #[error("credential store, declined: {0}")]
     Declined(String),
 }
@@ -170,7 +171,7 @@ pub(crate) mod held_store;
 mod closing_tests;
 
 #[cfg(test)]
-mod late_write_tests;
+pub(crate) mod late_write_tests;
 #[cfg(test)]
 mod refused_tests;
 #[cfg(test)]

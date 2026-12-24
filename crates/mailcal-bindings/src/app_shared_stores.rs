@@ -174,6 +174,7 @@ impl MailcalApp {
         }
         let was_chosen = self.registry.shared_parent(child.as_str()).is_some();
         let before = self.chosen_shared(&account_id);
+        let pinned = self.registry.pinned_id(&account_id);
         if !self.registry.set_shared_store(&account_id, choice, on) {
             return if self.registry.contains(&account_id) {
                 Ok(())
@@ -183,7 +184,8 @@ impl MailcalApp {
         }
         // Stored before anything is opened or deleted, so a refused write changes nothing.
         if let Err(err) = self.store_account(&account_id) {
-            self.registry.restore_shared_stores(&account_id, before);
+            self.registry
+                .restore_shared_stores(&account_id, pinned, before);
             // Another write may have stored the choice before it was undone.
             let _ = self.store_account(&account_id);
             return Err(err);

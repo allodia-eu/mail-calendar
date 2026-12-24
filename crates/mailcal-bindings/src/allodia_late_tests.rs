@@ -196,3 +196,30 @@ fn a_token_the_store_refused_is_offered_again() {
 
     assert_eq!(stored(&store).refresh_token, "a1");
 }
+
+/// It is no mail account, so no row or page carries the notice, which names it by its address.
+#[test]
+fn a_declined_allodia_sign_in_is_a_notice_of_the_whole_app() {
+    let store = HeldStore::new();
+    let app = app("allodia-late-declined", &store, Vec::new());
+    signed_in(&app, "a0");
+    let unsaved = || {
+        let mut notices = app.notices().notices;
+        notices.retain(|notice| {
+            matches!(notice.kind, crate::NoticeKind::AllodiaSignInNotSaved { .. })
+        });
+        notices
+    };
+    store.decline_next(1);
+    rotate(&app, "a0", "a1");
+    let [notice] = &unsaved()[..] else {
+        panic!("one notice: {:?}", unsaved());
+    };
+    assert_eq!((&notice.account, &notice.mark), (&None, &None));
+    assert_eq!(notice.title.key, "notice_allodia_sign_in_not_saved");
+    assert_eq!(notice.title.args["address"], "person@example.test");
+
+    // Its own notice asks for a new sign-in instead.
+    refused(&app, "a1");
+    assert!(unsaved().is_empty());
+}

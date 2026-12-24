@@ -145,6 +145,38 @@ fn a_try_again_that_fails_again_is_said_on_the_notice() {
         .any(|notice| notice.id == id && notice.remedy_failed)));
 }
 
+/// An account being dialled again meanwhile has not failed: that dial has not ended.
+#[test]
+fn a_try_again_that_ends_says_nothing_about_another_notice() {
+    // With no account of its own the app dials nothing, so no dial ends by itself.
+    let (app, dir, _rx) = app("preferences-failed-beside-a-dial");
+    let of = |kind: &NoticeKind| {
+        let notices = app.notices().notices;
+        notices.into_iter().find(|notice| notice.kind == *kind)
+    };
+    let account = engine_api::AccountId::try_from("a@example.org").unwrap();
+    app.app.note_account_unreachable(&account, None);
+    let dialled = of(&NoticeKind::Unreachable).expect("raised").id;
+    assert!(app.notice_book.lock().unwrap().note_retry(&dialled));
+
+    std::fs::create_dir_all(dir.join("preferences.toml.saving")).unwrap();
+    set(
+        &app,
+        PreferenceIntent::SetDarkMessageBackground { dark: false },
+    );
+    assert!(eventually(|| app.app.preferences_not_saved()));
+    let id = of(&NoticeKind::SettingsNotSaved).expect("raised").id;
+    app.dispatch(Intent::Notices {
+        intent: NoticeIntent::Retry { id },
+    });
+
+    assert!(eventually(
+        || of(&NoticeKind::SettingsNotSaved).is_some_and(|notice| notice.remedy_failed)
+    ));
+    let dialled = of(&NoticeKind::Unreachable).expect("it still stands");
+    assert!(!dialled.remedy_failed, "its dial has not ended");
+}
+
 /// A first launch asks the analytics question exactly when the build offers analytics. CI runs
 /// this crate's tests both with a relay baked in and without one (the from-source job), so each
 /// answer is exercised.

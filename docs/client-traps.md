@@ -222,6 +222,13 @@ that same file.
 - **Closing a menu that AppKit opened ends a `swift test` run, with exit status 0.** The tests after
   it are never reported, so the run reads as green. A MailcalKit test about a menu draws and
   announces one itself (`TestAgentMacTests`); a real menu is checked against the running app.
+- **On the Mac's file keychain, a save never raises the Allow/Deny dialog; a read of the value does.**
+  `SecItemUpdate` by a program that does not own the item succeeds without one (an item's `encrypt`
+  is open to any application, and only `decrypt` names the owner), and `SecItemAdd` makes a new item
+  with no access list to ask about. What can ask during a save is a locked keychain, whose dialog has
+  Cancel.
+- **`errSecAuthFailed` from a save can mean that the keychain is locked and nobody was asked.** Both
+  calls return it on a locked keychain with interaction disabled, so it does not count as declined.
 
 ## Windows
 

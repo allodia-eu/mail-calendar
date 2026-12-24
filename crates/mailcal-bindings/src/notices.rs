@@ -29,11 +29,12 @@ use order::{sorted, sorted_insecure, sorted_outages};
 #[path = "notices_replies.rs"]
 mod replies;
 
+#[path = "notices_unsaved.rs"]
+mod unsaved;
+pub(crate) use unsaved::{SETTINGS_NOT_SAVED, UnsavedSignIn};
+
 #[path = "notices_zoom.rs"]
 mod zoom;
-
-/// The id of the notice a failed save of the settings raises: its Try again writes them.
-pub(crate) const SETTINGS_NOT_SAVED: &str = "settings_not_saved";
 
 /// What the notices are built from: everything is read, nothing is kept.
 pub(crate) struct NoticeFacts<'a> {
@@ -56,6 +57,8 @@ pub(crate) struct NoticeFacts<'a> {
     pub(crate) replies_sending: &'a [mailcal_rules::automatic_replies::ReplySending],
     /// A change to the settings could not be saved.
     pub(crate) settings_not_saved: bool,
+    /// The sign-ins a person declined to have stored, and that still are not.
+    pub(crate) sign_ins_not_saved: &'a [UnsavedSignIn],
     /// The account whose browser sign-in is out, the Allodia account's being `ACCOUNT_ID`: a
     /// notice it answers is drawn running.
     pub(crate) signing_in: Option<&'a str>,
@@ -144,13 +147,13 @@ impl Raised {
         self
     }
 
-    /// Whether an answer is being carried out.
     /// Whether the core knows its remedy did not take (rule 10).
     fn failed(mut self, failed: bool) -> Self {
         self.failed = failed;
         self
     }
 
+    /// Whether an answer is being carried out.
     fn running(mut self, running: bool) -> Self {
         self.running = running;
         self
@@ -199,18 +202,7 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
             Some(NoticeAction::SignInToAllodia),
         ));
     }
-    if facts.settings_not_saved {
-        raised.push(Raised::new(
-            facts.address,
-            SETTINGS_NOT_SAVED,
-            None,
-            NoticeKind::SettingsNotSaved,
-            // Every setting still applies; none of them survives the app closing.
-            Degraded,
-            Everywhere,
-            Some(NoticeAction::Retry),
-        ));
-    }
+    unsaved::raise(facts, &mut raised);
     if facts.skipped_at_launch > 0 {
         let count = u32::try_from(facts.skipped_at_launch).unwrap_or(u32::MAX);
         raised.push(

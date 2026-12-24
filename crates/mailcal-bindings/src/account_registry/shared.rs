@@ -284,10 +284,23 @@ impl AccountRegistry {
             .for_shared(&child.choice)
     }
 
-    /// Puts back the stores `parent` is used for as they were, after storing a change failed.
-    pub(crate) fn restore_shared_stores(&self, parent: &str, stores: Vec<SharedStoreChoice>) {
+    /// The id `parent` is pinned to; `None` while its settings derive it.
+    pub(crate) fn pinned_id(&self, parent: &str) -> Option<AccountId> {
+        self.entries().get(parent)?.shape().id.clone()
+    }
+
+    /// Puts back the stores `parent` is used for and the id it was pinned to as they were, after
+    /// storing a change failed.
+    pub(crate) fn restore_shared_stores(
+        &self,
+        parent: &str,
+        pinned: Option<AccountId>,
+        stores: Vec<SharedStoreChoice>,
+    ) {
         if let Some(entry) = self.entries().get_mut(parent) {
-            entry.shape_mut().shared_stores = stores;
+            let shape = entry.shape_mut();
+            shape.id = pinned;
+            shape.shared_stores = stores;
         }
     }
 

@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use crate::{
-    FolderNotice, Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeScreens, NoticesSnapshot,
-    notices::{Dismissal, NoticeFacts, SETTINGS_NOT_SAVED, raise},
+    FolderNotice, Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens,
+    NoticesSnapshot,
+    notices::{Dismissal, NoticeFacts, raise},
 };
 
 #[uniffi::export]
@@ -37,6 +38,7 @@ impl MailcalApp {
             .browser
             .zoom()
             .is_some_and(|out| out.working);
+        let sign_ins_not_saved = self.unsaved_sign_ins(&connectivity, &addresses);
         let facts = NoticeFacts {
             connectivity: &connectivity,
             skipped_at_launch,
@@ -50,6 +52,7 @@ impl MailcalApp {
             zoom_sign_ins_ended: &zoom_sign_ins_ended,
             zoom_signing_in,
             settings_not_saved: self.app.preferences_not_saved(),
+            sign_ins_not_saved: &sign_ins_not_saved,
         };
         let raised = raise(&facts);
         // A pause ending, or a lookup replacing the question, reaches every client as this
@@ -133,22 +136,37 @@ impl MailcalApp {
                 }
             }
             NoticeIntent::Retry { id } => {
-                if !book.note_retry(&id) {
+                let Some(notice) = shown.notices.iter().find(|notice| notice.id == id) else {
                     return;
+                };
+                match notice.kind {
+                    // These store what could not be saved, and settle their own notice: a dial
+                    // that ends meanwhile says nothing about them.
+                    NoticeKind::SettingsNotSaved => {
+                        drop(book);
+                        self.retry_preferences_save();
+                    }
+                    NoticeKind::SignInNotSaved { .. }
+                    | NoticeKind::AccountChangesNotSaved { .. }
+                    | NoticeKind::ZoomSignInNotSaved { .. }
+                    | NoticeKind::AllodiaSignInNotSaved { .. } => {
+                        drop(book);
+                        self.retry_sign_in_save(id);
+                    }
+                    // The refresh of the notice's screen is what dials the account again; the dial
+                    // settles the retry when it ends (`settle_notice_retries`).
+                    _ => {
+                        if !book.note_retry(&id) {
+                            return;
+                        }
+                        drop(book);
+                        self.dispatch(match notice.screens {
+                            NoticeScreens::Calendar => Intent::RefreshCalendar,
+                            NoticeScreens::Contacts => Intent::RefreshContacts,
+                            NoticeScreens::Mail | NoticeScreens::Everywhere => Intent::RefreshMail,
+                        });
+                    }
                 }
-                drop(book);
-                if id == SETTINGS_NOT_SAVED {
-                    self.retry_preferences_save();
-                    return;
-                }
-                let screens = shown.notices.iter().find(|n| n.id == id).map(|n| n.screens);
-                // The refresh of the notice's screen is what dials the account again; the dial
-                // settles the retry when it ends (`settle_notice_retries`).
-                self.dispatch(match screens {
-                    Some(NoticeScreens::Calendar) => Intent::RefreshCalendar,
-                    Some(NoticeScreens::Contacts) => Intent::RefreshContacts,
-                    _ => Intent::RefreshMail,
-                });
             }
         }
     }
@@ -163,6 +181,20 @@ impl MailcalApp {
             .settle_retries();
         if !marked.is_empty() {
             log::info!("notices: {} retry(ies) did not get through", marked.len());
+            self.app.signal_notices();
+        }
+    }
+
+    /// The Retry of the notice `id`, which dials nothing, has ended: if it still stands, that did
+    /// not work, and it says so.
+    pub(crate) fn settle_retry_of(&self, id: &str) {
+        let _ = self.notices();
+        let marked = self
+            .notice_book
+            .lock()
+            .expect("notice-book mutex poisoned")
+            .note_remedy_failed(id);
+        if marked {
             self.app.signal_notices();
         }
     }

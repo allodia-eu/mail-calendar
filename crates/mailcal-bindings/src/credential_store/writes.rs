@@ -198,18 +198,24 @@ impl CredentialWrites {
 
     /// Stores `document`. It is what the account has to be opened from next whether or not the
     /// store took it, so it is noted either way, and offered again when it was refused
-    /// ([`Self::keep_trying`]).
+    /// ([`Self::keep_trying`]). One the store still has, after a person declined a change to it, is
+    /// not written again.
     fn persist(&self, id: &str, document: Option<Encoded>) -> Result<bool, MailcalError> {
         let Some(document) = document else {
             return Ok(false);
         };
         let document = document.map_err(MailcalError::Config)?;
         self.documents().supersede(id, &document);
+        // A person declined a change that has been undone since, so there is nothing to ask about.
+        if self.documents().is_undone(id) {
+            self.documents().settle(id);
+            return Ok(true);
+        }
         if let Err(err) = self.write(id, &document) {
             self.documents().refuse(id, err.is_declined());
             return Err(not_stored(err));
         }
-        self.documents().settle(id);
+        self.documents().taken(id);
         Ok(true)
     }
 
@@ -233,15 +239,20 @@ impl CredentialWrites {
         Ok(())
     }
 
-    pub(super) fn documents(&self) -> &Documents {
+    pub(crate) fn documents(&self) -> &Arc<Documents> {
         self.registry.accounts().documents()
     }
 
     /// Runs `change`, a write or an erase of `id`, under its lock. It counts as under way from
-    /// before it has the lock, for whoever closes the app meanwhile.
+    /// before it has the lock, for whoever closes the app meanwhile. While the last document of
+    /// `id` is one a person declined, `change` offers the store that account, so a Retry pressed
+    /// meanwhile asks nobody a second time.
     pub(super) fn changing<T>(&self, id: &str, change: impl FnOnce() -> T) -> T {
         let _under_way = self.documents().begin_change();
-        self.registry.accounts().writing(id, change)
+        self.registry.accounts().writing(id, || {
+            let _offering = self.documents().begin_write(id);
+            change()
+        })
     }
 }
 

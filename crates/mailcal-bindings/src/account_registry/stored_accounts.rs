@@ -219,7 +219,7 @@ impl StoredAccounts {
         self.waited.lock().unwrap().get(id).copied().unwrap_or(0)
     }
 
-    pub(crate) fn documents(&self) -> &Documents {
+    pub(crate) const fn documents(&self) -> &Arc<Documents> {
         &self.documents
     }
 

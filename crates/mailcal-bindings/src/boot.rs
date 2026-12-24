@@ -406,6 +406,7 @@ pub(crate) fn build_accounts(
     // pass has no notice to draw. Nor does it stay long enough to bring an account back.
     if start_live_sync {
         mailcal.act_on_grant_news();
+        mailcal.watch_unsaved_sign_ins();
         mailcal.install_automatic_replies();
         mailcal.install_scheduling();
         mailcal.install_zoom(zoom);

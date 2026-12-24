@@ -243,3 +243,28 @@ fn a_token_the_store_refused_is_offered_again() {
 
     assert_eq!(stored(&store).refresh_token.expose(), "z1");
 }
+
+/// It is no mail account, so no row or page carries the notice, which names it by its address.
+#[test]
+fn a_declined_zoom_sign_in_is_a_notice_of_the_whole_app() {
+    let store = HeldStore::new();
+    let app = app("zoom-late-declined", &store, Vec::new());
+    let sign_in = connected(&app, "z0");
+    let unsaved = || {
+        let mut notices = app.notices().notices;
+        notices.retain(|notice| matches!(notice.kind, NoticeKind::ZoomSignInNotSaved { .. }));
+        notices
+    };
+    store.decline_next(1);
+    rotate(&app, sign_in, "z1");
+    let [notice] = &unsaved()[..] else {
+        panic!("one notice: {:?}", unsaved());
+    };
+    assert_eq!((&notice.account, &notice.mark), (&None, &None));
+    assert_eq!(notice.title.key, "notice_zoom_sign_in_not_saved");
+    assert_eq!(notice.title.args["address"], "alice@example.com");
+
+    app.erase_zoom(ID, "alice@example.com", Some(sign_in))
+        .expect("disconnected");
+    assert!(unsaved().is_empty());
+}

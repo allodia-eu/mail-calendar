@@ -5,15 +5,16 @@
 //! for reasons that pass (a locked keychain, a full disk), so the document is offered again after
 //! a growing wait, and once more where the app closes or a core ends ([`super::closing`]). One a
 //! person declined is offered once more after the longest wait, and after that only with the next
-//! write of its account and as the app closes. Once somebody has declined one, no other that was
+//! write of its account and as the app closes. A notice stands meanwhile, whose Retry offers it at
+//! once ([`CredentialWrites::offer_now`]). Once somebody has declined one, no other that was
 //! declined before is offered until the next round, so nobody is asked twice in a row. An erase the
 //! store refused is made again in the same way: what is left there would be an account again at the
 //! next launch.
 
-use std::{sync::Arc, time::Duration};
+use std::{sync::Arc, thread, time::Duration};
 
 use super::CredentialWrites;
-use crate::account_registry::{Offer, Owed};
+use crate::account_registry::{Offer, Offering, Owed};
 
 /// The first wait, doubled after each refusal up to [`LONGEST_WAIT`].
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -70,47 +71,84 @@ impl CredentialWrites {
         tokio::time::sleep(wait).await;
     }
 
-    /// Offers the store each refused document and erase of `offer` once. Under the account's lock,
-    /// and it is the last one there is by then, so it never goes over a newer one. After an answer
-    /// that a person declined, those declined before are left for another time.
+    /// Offers the store each refused document and erase of `offer` once. After an answer that a
+    /// person declined, those declined before are left for another time. So they are while the
+    /// store is being offered an account by somebody else, who may be asking a person about it.
     pub(crate) fn store_refused(&self, mut offer: Offer) {
         for id in self.documents().every_refused(offer) {
-            let news = self.changing(&id, || {
-                let owed = self.documents().owed(&id, offer)?;
-                let times = self.documents().refused(&id);
-                let answer = match &owed {
-                    Owed::Store(document) => self.write(&id, document),
-                    Owed::Erase => self.erase_stored(&id),
-                };
-                match answer {
-                    Ok(()) => {
-                        self.documents().settle(&id);
-                        Some(Ok(taken_line(&owed, times)))
-                    }
-                    Err(err) => {
-                        let declined = err.is_declined();
-                        let news = self.documents().count_refusal(&id, declined, offer);
-                        if declined {
-                            offer = Offer::NotDeclined;
-                        }
-                        news.then(|| Err(format!("{err}. {}", self.tried_again(&id))))
-                    }
-                }
-            });
-            let handle = mailcal_account::account_log_handle(&id);
-            match news {
-                Some(Ok(taken)) => log::info!("credentials: [{handle}] {taken}"),
-                Some(Err(refused)) => log::warn!("credentials: [{handle}] {refused}"),
-                None => {}
+            if self.documents().is_offering() {
+                offer = Offer::NotDeclined;
+            }
+            if let Some(offering) = self.documents().begin_offer(&id, offer)
+                && self.offer_again(&id, offer, &offering)
+            {
+                offer = Offer::NotDeclined;
             }
         }
+    }
+
+    /// Offers the store `id` again because a person asked for it, however often it was declined,
+    /// and then runs `ended`. On a thread of its own: the store may ask them, and wait for the
+    /// answer. When the system starts no thread, `ended` runs here and nothing was offered.
+    /// Nothing happens while `id` is being offered already, nor when nothing of it is still to be
+    /// stored.
+    pub(crate) fn offer_now(self: &Arc<Self>, id: &str, ended: impl Fn() + Send + Sync + 'static) {
+        let Some(offering) = self.documents().begin_offer(id, Offer::Everything) else {
+            return;
+        };
+        let (writes, id) = (Arc::clone(self), id.to_owned());
+        let ended = Arc::new(ended);
+        let answered = Arc::clone(&ended);
+        let started = apart(move || {
+            writes.offer_again(&id, Offer::Everything, &offering);
+            drop(offering);
+            answered();
+        });
+        if !started {
+            ended();
+        }
+    }
+
+    /// Offers the store what it refused of `id`, if that is in `offer`. Under the account's lock,
+    /// and it is the last one there is by then, so it never goes over a newer one. Answers whether
+    /// a person declined it.
+    fn offer_again(&self, id: &str, offer: Offer, _offering: &Offering) -> bool {
+        let mut declined = false;
+        let news = self.changing(id, || {
+            let owed = self.documents().owed(id, offer)?;
+            let times = self.documents().refused(id);
+            let answer = match &owed {
+                Owed::Store(document) => self.write(id, document),
+                Owed::Erase => self.erase_stored(id),
+            };
+            match answer {
+                Ok(()) => {
+                    if matches!(owed, Owed::Store(_)) {
+                        self.documents().taken(id);
+                    }
+                    Some(Ok(taken_line(&owed, times)))
+                }
+                Err(err) => {
+                    declined = err.is_declined();
+                    let news = self.documents().count_refusal(id, declined, offer);
+                    news.then(|| Err(format!("{err}. {}", self.tried_again(id))))
+                }
+            }
+        });
+        let handle = mailcal_account::account_log_handle(id);
+        match news {
+            Some(Ok(taken)) => log::info!("credentials: [{handle}] {taken}"),
+            Some(Err(refused)) => log::warn!("credentials: [{handle}] {refused}"),
+            None => {}
+        }
+        declined
     }
 
     /// What becomes of `id`, which could not be stored or erased just now, for the log.
     pub(crate) fn tried_again(&self, id: &str) -> &'static str {
         if self.documents().is_declined(id) {
             "It was declined, so it is tried once more in a few minutes, and after that only with the \
-             next change to this account and as the app closes"
+             next change to this account, when somebody asks for it in the app, and as the app closes"
         } else {
             "It is tried again by itself"
         }
@@ -120,6 +158,21 @@ impl CredentialWrites {
     pub(crate) fn refused_before(&self, id: &str) -> bool {
         !self.documents().is_news(id)
     }
+}
+
+/// Runs `offers`, which offers the store what it refused, on a thread of its own. Answers whether
+/// the system started one; if not, what was refused stays so.
+pub(super) fn apart(offers: impl FnOnce() + Send + 'static) -> bool {
+    let started = thread::Builder::new()
+        .name("mailcal-store-refused".to_owned())
+        .spawn(offers);
+    if let Err(err) = &started {
+        log::warn!(
+            "credentials: a sign-in the secure store had refused could not be offered to it again \
+             ({err})"
+        );
+    }
+    started.is_ok()
 }
 
 /// That the store did what was `owed` after refusing it `times` time(s).
