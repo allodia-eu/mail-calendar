@@ -67,6 +67,7 @@ mod setup;
 mod setup_choices;
 mod shared_client;
 mod shared_store;
+mod sign_in_part;
 mod signatures;
 mod stream_redial;
 mod throttle;
@@ -175,6 +176,7 @@ pub use setup::{
 };
 pub use setup_choices::{SetupChoice, google_choices, microsoft_choices, standards_choices};
 pub use shared_store::{SharedStoreChoice, SharedUse, SharedUses, opened_by};
+pub use sign_in_part::sign_in_part;
 pub use signatures::{load_signatures, save_signatures, signatures_path};
 pub use tls::setup_trust_policy;
 pub use writing_styles::{
