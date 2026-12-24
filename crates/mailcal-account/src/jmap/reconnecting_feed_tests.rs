@@ -156,6 +156,30 @@ async fn a_listing_that_dies_twice_concludes_nothing_and_the_next_one_does() {
     assert_eq!(held(&engine).await, unflagged(&["m3", "m4", "m5"]));
 }
 
+/// The server cannot say what changed, so the first attempt lists; by the second it could say
+/// again. A delta would leave out `m0`, which came and went since the last pass ended, and which
+/// the first attempt handed on.
+#[tokio::test]
+async fn a_listing_made_again_is_a_listing_though_the_server_could_answer_a_delta() {
+    let server = FakeMail::holding(&["m1", "m2", "m3"]);
+    let providers = connected(&server).await;
+    let engine = Engine::open_in_memory().unwrap();
+    ended(&sync(&engine, &providers).await);
+
+    server.change(|mail| {
+        mail.arrive("m0");
+        mail.forget_once();
+    });
+    server.hang_up_after(2, |mail| mail.destroy("m0"));
+    let first = sync(&engine, &providers).await;
+    let second = sync(&engine, &providers).await;
+
+    assert_eq!(held(&engine).await, unflagged(&["m1", "m2", "m3"]));
+    ended(&first);
+    ended(&second);
+    assert_eq!(server.connects(), 2);
+}
+
 /// Another request met the dead connection first and the provider was connected again: the pass
 /// still reading on the old one goes over to that provider, and does not drop it.
 #[tokio::test]

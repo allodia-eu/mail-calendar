@@ -3,7 +3,10 @@
 
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use engine_api::Engine;
@@ -17,13 +20,16 @@ use super::synced::{Serves, held, message, sync};
 struct Server {
     mail: Mutex<Vec<&'static str>>,
     dies_with: Mutex<VecDeque<&'static str>>,
+    /// Whether the next pass from a cursor is answered by a listing.
+    forgetful: AtomicBool,
 }
 
 impl Server {
     fn holding(mail: &[&'static str]) -> Arc<Self> {
         Arc::new(Self {
             mail: Mutex::new(mail.to_vec()),
-            dies_with: Mutex::new(VecDeque::new()),
+            dies_with: Mutex::default(),
+            forgetful: AtomicBool::new(false),
         })
     }
 
@@ -39,7 +45,7 @@ impl Serves for Server {
     /// A pass from a cursor finds nothing changed: no listing's cursor tells of a message
     /// destroyed before that listing began.
     fn pass(self: Arc<Self>, cursor: Option<&SyncState>) -> EmailStream<'static> {
-        let listing = cursor.is_none();
+        let listing = cursor.is_none() || self.forgetful.swap(false, Ordering::SeqCst);
         Box::pin(async_stream::try_stream! {
             if !listing {
                 let same = SyncState::new("listed");
@@ -90,4 +96,21 @@ async fn a_listing_cut_off_twice_concludes_nothing_and_the_next_one_does() {
 
     assert!(sync(&engine, &server).await);
     assert_eq!(held(&engine).await, ["c", "d"]);
+}
+
+/// The server cannot continue from the cursor, so the first attempt lists; by the second it can,
+/// and names nothing of `new`, which came and went since. The listing the first attempt began is
+/// what the pass ends on.
+#[tokio::test]
+async fn a_listing_made_again_is_a_listing_though_the_server_could_answer_a_delta() {
+    let engine = Engine::open_in_memory().unwrap();
+    let server = Server::holding(&["kept"]);
+    assert!(sync(&engine, &server).await);
+
+    server.mail.lock().unwrap().insert(0, "new");
+    server.forgetful.store(true, Ordering::SeqCst);
+    server.die_with("new");
+
+    assert!(sync(&engine, &server).await);
+    assert_eq!(held(&engine).await, ["kept"]);
 }

@@ -33,8 +33,17 @@ use futures::StreamExt;
 /// removes every message they do not name, so a message that only the first attempt saw, destroyed
 /// since, would be kept for good: no later pass reports it. Nothing is lost by dropping the first
 /// attempt's keys: a listing passes on no cursor before its last chunk, so the second attempt
-/// lists from the top. An IMAP backfill names its keys on its last chunk alone, and one that goes
-/// on from a checkpoint names none, so it removes nothing.
+/// lists from the top. It lists even where the server, which could not say what changed since
+/// `cursor`, now can: a delta after a listing is not passed on, and the pass is asked anew without
+/// a cursor.
+///
+/// An IMAP backfill names its keys on its last chunk alone, and one that goes on from a checkpoint
+/// names none: it removes nothing itself. Its cursor says so, and what was expunged before the
+/// backfill began, from a folder already stored, is left to the engine's next pass, which
+/// reconciles.
+///
+/// The total passed on is the largest any attempt gave, since an attempt that goes on from a
+/// checkpoint counts only the messages it has left, and the sync counts the whole pass.
 ///
 /// A delta that passes on no cursor before its last chunk is read again from `cursor`, and the
 /// messages passed on already are written again. ⚠️ One destroyed between the two attempts may
@@ -59,6 +68,8 @@ where
     let mut reached = cursor.cloned();
     Box::pin(async_stream::try_stream! {
         let mut retried = false;
+        let mut listing = false;
+        let mut total: Option<usize> = None;
         'attempt: loop {
             let (built_on, provider) = delegate().await?;
             let from = reached.clone();
@@ -73,6 +84,14 @@ where
             while let Some(chunk) = stream.next().await {
                 match chunk {
                     Ok(mut chunk) => {
+                        let delta = chunk.mode == PassMode::Additive && from.is_some();
+                        if retried && listing && delta {
+                            reached = None;
+                            continue 'attempt;
+                        }
+                        listing = chunk.mode == PassMode::Reconcile && chunk.advance_to.is_none();
+                        total = total.max(chunk.total);
+                        chunk.total = total;
                         if chunk.mode == PassMode::Reconcile {
                             present.append(&mut chunk.present);
                         }

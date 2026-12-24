@@ -28,6 +28,9 @@ enum Change {
 pub(super) struct Mail {
     messages: BTreeSet<&'static str>,
     log: Vec<Change>,
+    /// Whether the next `Email/changes` is refused, as a server does that cannot say what
+    /// changed.
+    forgetful: bool,
 }
 
 impl Mail {
@@ -39,6 +42,11 @@ impl Mail {
     pub(super) fn destroy(&mut self, id: &'static str) {
         self.messages.remove(id);
         self.log.push(Change::Destroyed(id));
+    }
+
+    /// Refuses the next `Email/changes` with `cannotCalculateChanges`, and answers those after it.
+    pub(super) fn forget_once(&mut self) {
+        self.forgetful = true;
     }
 }
 
@@ -76,7 +84,7 @@ impl FakeMail {
                 then(&mut mail);
                 return Reply::HangUp;
             }
-            Reply::Json(answer(&mail, &request.body).to_string())
+            Reply::Json(answer(&mut mail, &request.body).to_string())
         });
         Self {
             url,
@@ -129,44 +137,42 @@ fn calls_of(body: &Value) -> Vec<Value> {
     body["methodCalls"].as_array().cloned().unwrap_or_default()
 }
 
-fn answer(mail: &Mail, body: &str) -> Value {
+fn answer(mail: &mut Mail, body: &str) -> Value {
     let request: Value = serde_json::from_str(body).unwrap_or_default();
     let mut responses: Vec<Value> = Vec::new();
     for call in calls_of(&request) {
         let args = resolved(&call[1], &responses);
         let result = match call[0].as_str().unwrap_or_default() {
-            "Email/query" => match query(mail, &args) {
-                Ok(page) => page,
-                Err(refused) => {
-                    responses.push(json!(["error", { "type": refused }, call[2]]));
-                    continue;
-                }
-            },
-            "Email/get" => get(mail, &args),
-            "Email/changes" => changes(mail, &args),
-            "Mailbox/query" => json!({
+            "Email/query" => query(mail, &args),
+            "Email/get" => Ok(get(mail, &args)),
+            "Email/changes" if std::mem::take(&mut mail.forgetful) => Err("cannotCalculateChanges"),
+            "Email/changes" => Ok(changes(mail, &args)),
+            "Mailbox/query" => Ok(json!({
                 "queryState": "folders",
                 "canCalculateChanges": false,
                 "position": 0,
                 "total": 1,
                 "ids": ["inbox"],
-            }),
-            "Mailbox/get" => json!({
+            })),
+            "Mailbox/get" => Ok(json!({
                 "state": "folders",
                 "list": [{ "id": "inbox", "name": "Inbox", "role": "inbox" }],
                 "notFound": [],
-            }),
-            "Mailbox/changes" => json!({
+            })),
+            "Mailbox/changes" => Ok(json!({
                 "oldState": "folders",
                 "newState": "folders",
                 "hasMoreChanges": false,
                 "created": [],
                 "updated": [],
                 "destroyed": [],
-            }),
-            _ => json!({ "state": "0", "list": [], "notFound": [] }),
+            })),
+            _ => Ok(json!({ "state": "0", "list": [], "notFound": [] })),
         };
-        responses.push(json!([call[0], result, call[2]]));
+        responses.push(match result {
+            Ok(result) => json!([call[0], result, call[2]]),
+            Err(refused) => json!(["error", { "type": refused }, call[2]]),
+        });
     }
     json!({ "methodResponses": responses, "sessionState": "session-1" })
 }

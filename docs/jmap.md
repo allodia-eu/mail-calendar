@@ -150,9 +150,9 @@ optional OAuth sign-in, and secure storage of the resulting config.
     a change whose answer was lost is settled, only where the pass ended whole; a delta removes only
     what it names. After any other ending the store keeps what it has, and the next pass goes on
     from the last checkpoint, or lists from the top where there is none. The account's provider is
-    connected again after a dead connection. **A listing is then made again once**, with only the
-    messages the attempt that ended saw counted as present: one destroyed between the two would
-    otherwise stay for good. **A delta is made again only while it has handed nothing on**
+    connected again after a dead connection. **A listing is then made again once**, as a listing
+    whatever the server could answer by then, with only the messages the attempt that ended saw
+    counted as present: one destroyed between the two would otherwise stay for good. **A delta is made again only while it has handed nothing on**
     ([`reconnecting_feed.rs`](../crates/mailcal-account/src/jmap/reconnecting_feed.rs)).
 
 ## What works today

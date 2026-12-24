@@ -5,7 +5,9 @@
 //! end, so a pass that failed instead would leave the next one to list from the top. The keys it
 //! names as present are held back until it is complete, and only those of the attempt that ended
 //! are handed on: the sync removes what a listing did not name, so a message only the first
-//! attempt saw, destroyed since, would stay for good.
+//! attempt saw, destroyed since, would stay for good. The second attempt is asked for a listing
+//! even where the pass was asked for a delta the server could not answer: were it answered now,
+//! the delta could leave out such a message (RFC 8620 §5.2), and so could every later one.
 //!
 //! A delta is made again only while it has handed nothing on. After that its failure ends the
 //! pass, and the next one goes on from the last checkpoint.
@@ -69,10 +71,11 @@ impl MailFeed for ReconnectingJmapFeed<'_> {
         }
         FeedPass::new(Box::pin(async_stream::try_stream! {
             let mut may_redial = true;
+            let mut asked = from;
             'attempt: loop {
                 let (generation, provider) = self.provider.get().await?;
                 let current = JmapAccount::new(provider, self.account.clone());
-                let mut pass = current.pass(scope, from, window.clone(), tuning);
+                let mut pass = current.pass(scope, asked, window.clone(), tuning);
                 let mut listed: Vec<ProviderKey> = Vec::new();
                 loop {
                     let mut item = match pass.next().await {
@@ -89,12 +92,14 @@ impl MailFeed for ReconnectingJmapFeed<'_> {
                     };
                     match &mut item {
                         FeedItem::Changes(SyncKind::Snapshot, changes) => {
+                            asked = None;
                             listed.append(&mut changes.present);
                         }
                         FeedItem::Changes(SyncKind::Delta, _) | FeedItem::Checkpoint(_) => {
                             may_redial = false;
                         }
-                        FeedItem::End(PassOutcome::Complete { .. }) => {
+                        FeedItem::End(PassOutcome::Complete { fell_back, .. }) => {
+                            *fell_back = from.is_some();
                             let present = std::mem::take(&mut listed);
                             let changes = FeedChanges { present, ..FeedChanges::default() };
                             yield FeedItem::Changes(SyncKind::Snapshot, changes);
