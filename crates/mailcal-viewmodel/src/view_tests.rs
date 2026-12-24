@@ -27,6 +27,8 @@ mod search;
 mod sorted;
 #[path = "view_tests/threaded.rs"]
 mod threaded;
+#[path = "view_tests/undated.rs"]
+mod undated;
 
 /// A window large enough to return every row; most tests assert over the full projection,
 /// so they pass `ALL`; the pagination tests pass a small limit on purpose.

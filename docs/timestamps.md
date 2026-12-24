@@ -21,7 +21,7 @@ client's job; the core's contribution is the unambiguous UTC instant.
 
 | Surface | Shape | Rule |
 |---|---|---|
-| **List row** (flat row, thread row, thread sub-row) | Relative label | **today** → time (`09:05`) · **previous six days** → short weekday (`Fri` / `vr`) · **this year** → day + month (`3 Jul` / `3 jul`) · **older** → day + month + year (`3 Jul 2025`). A naive/unparseable value falls back to the absolute shape. |
+| **List row** (flat row, thread row, thread sub-row) | Relative label | **today** → time (`09:05`) · **previous six days** → short weekday (`Fri` / `vr`) · **this year** → day + month (`3 Jul` / `3 jul`) · **older** → day + month + year (`3 Jul 2025`). A naive/unparseable value falls back to the absolute shape. A message whose arrival the server did not say, or said unreadably, is dated by its `Date` header; one with neither carries an empty value, shows no date and sorts last in either direction. |
 | **Reading header** (the opened message's date) | Absolute | The full localised date + time (`2026-07-20 09:05`), in the active display zone. A header that **folds its details away** (the recipients' addresses behind one control) shows the list row's relative label instead, and its details show the absolute date under the label the printout gives it, **Sent**: what is read at a glance is when, and what is checked is exactly when. |
 | **Quoted original** (the attribution line and its `Sent:` header) | Absolute | The same shape as the reading header, and for a stronger reason: this one is **sent**, so an unconverted instant lands in the recipient's mailbox. |
 
