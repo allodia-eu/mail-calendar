@@ -1,5 +1,5 @@
 // What a launch makes of the stored accounts (docs/credential-record.md, sections 3 and 4): when there is
-// nothing to open and why, and what it leaves for the release before this one.
+// nothing to open and why, and what it leaves for a release without slots.
 
 using System.Text;
 using System.Text.Json;
@@ -18,7 +18,7 @@ public sealed class CredentialVaultLaunchTests
 
     private readonly FakeCredentialManager _stored = new();
 
-    private TodaysStore Today => new(_stored);
+    private SlotlessStore Slotless => new(_stored);
 
     private CredentialVault Reading => Vault(_stored, CredentialRelease.Reading);
 
@@ -28,9 +28,9 @@ public sealed class CredentialVaultLaunchTests
 
     private void ThreeOldAccounts()
     {
-        Today.Save(A, Three[0]);
-        Today.Save(B, Three[1]);
-        Today.Save(C, Three[2]);
+        Slotless.Save(A, Three[0]);
+        Slotless.Save(B, Three[1]);
+        Slotless.Save(C, Three[2]);
     }
 
     // --- What a launch does with it ---
@@ -38,8 +38,8 @@ public sealed class CredentialVaultLaunchTests
     [Fact]
     public void ARefusedMailAccountWithNoneBesideItStopsTheLaunch()
     {
-        Today.Save(A, Config("a1"));
-        Today.Save(Reserved, Config(Reserved));
+        Slotless.Save(A, Config("a1"));
+        Slotless.Save(Reserved, Config(Reserved));
         _stored.CannotRead = target => target == Old(A);
         Assert.Throws<CredentialStoreException>(() => Reading.Configs());
 
@@ -50,7 +50,7 @@ public sealed class CredentialVaultLaunchTests
     [Fact]
     public void ARefusedEntryThatIsNoMailAccountIsAFirstRun()
     {
-        Today.Save(Reserved, Config(Reserved));
+        Slotless.Save(Reserved, Config(Reserved));
         _stored.CannotRead = target => target == Old(Reserved);
 
         var configs = Reading.Configs();
@@ -62,8 +62,8 @@ public sealed class CredentialVaultLaunchTests
     [Fact]
     public void AMailAccountBesideARefusedEntryIsNoFirstRun()
     {
-        Today.Save(A, Config("a1"));
-        Today.Save(Reserved, Config(Reserved));
+        Slotless.Save(A, Config("a1"));
+        Slotless.Save(Reserved, Config(Reserved));
         _stored.CannotRead = target => target == Old(Reserved);
         Assert.False(CredentialVault.HoldsNoMailAccount(Reading.Configs(), IsReserved));
     }
@@ -76,16 +76,16 @@ public sealed class CredentialVaultLaunchTests
         Assert.Empty(Reading.Configs());
     }
 
-    // --- What the release before this one finds ---
+    // --- What a release without slots finds ---
 
     [Theory]
     [InlineData("missing")]
     [InlineData("not JSON")]
     [InlineData("one id short")]
-    public void ALaunchRepairsTheIndexTheReleaseBeforeReads(string damage)
+    public void ALaunchRepairsTheIndexAReleaseWithoutSlotsReads(string damage)
     {
         ThreeOldAccounts();
-        var all = Today.Configs();
+        var all = Slotless.Configs();
         var index = Prefix + "account-index";
         switch (damage)
         {
@@ -93,11 +93,11 @@ public sealed class CredentialVaultLaunchTests
             case "not JSON": _stored[index] = "{"u8.ToArray(); break;
             default: _stored[index] = JsonSerializer.SerializeToUtf8Bytes(new[] { A, C }); break;
         }
-        Assert.NotEqual(all.Order(), Today.Configs().Order());
+        Assert.NotEqual(all.Order(), Slotless.Configs().Order());
 
         Reading.Configs();
 
-        Assert.Equal(all.Order(), Today.Configs().Order());
+        Assert.Equal(all.Order(), Slotless.Configs().Order());
     }
 
     [Fact]
@@ -134,11 +134,11 @@ public sealed class CredentialVaultLaunchTests
         }
     }
 
-    // An add of the release before this one that was killed, or refused, between two chunks.
+    // An add of a release without slots that was killed, or refused, between two chunks.
     [Fact]
-    public void AnAddTheReleaseBeforeAbandonedIsNoAccount()
+    public void AnAddAReleaseWithoutSlotsAbandonedIsNoAccount()
     {
-        Today.Save(A, Config("a1"));
+        Slotless.Save(A, Config("a1"));
         _stored[Old("new@host")] = System.Text.Encoding.UTF8.GetBytes(Config("n1", 5000))[..2048];
 
         Assert.Equal([Config("a1")], Reading.Configs());
@@ -152,7 +152,7 @@ public sealed class CredentialVaultLaunchTests
 
         Reading.Save("new@host", Config("n2", 5000));
         Assert.Equal([Config("a1"), Config("n2", 5000)], Reading.Configs());
-        Assert.Equal([Config("a1"), Config("n2", 5000)], Today.Configs());
+        Assert.Equal([Config("a1"), Config("n2", 5000)], Slotless.Configs());
     }
 
     // Any sign that it was an account, and it is one: named by the index, whole, or with no index to ask.
@@ -162,8 +162,8 @@ public sealed class CredentialVaultLaunchTests
     [InlineData("no index")]
     public void AnAccountIsNeverTakenForAnAbandonedAdd(string sign)
     {
-        Today.Save(A, Config("a1"));
-        Today.Save(B, Config("b1", 5000));
+        Slotless.Save(A, Config("a1"));
+        Slotless.Save(B, Config("b1", 5000));
         var index = Prefix + "account-index";
         if (sign != "whole")
         {
@@ -193,7 +193,7 @@ public sealed class CredentialVaultLaunchTests
         }
         else
         {
-            Today.Save(A, Unreadable);
+            Slotless.Save(A, Unreadable);
         }
         var configs = Reading.Configs();
         Assert.Equal([""], configs);
@@ -220,10 +220,10 @@ public sealed class CredentialVaultLaunchTests
         }
         Assert.Throws<NewerAccountsException>(() => Reading.Configs());
 
-        Today.Save(B, Unreadable);
+        Slotless.Save(B, Unreadable);
         Assert.Throws<NewerAccountsException>(() => Reading.Configs());
 
-        Today.Save(C, Config("c"));
+        Slotless.Save(C, Config("c"));
         _stored.CannotRead = target => target == Old(C);
         Assert.Throws<CredentialStoreException>(() => Reading.Configs());
 

@@ -11,9 +11,8 @@ use std::collections::{HashMap, HashSet};
 use engine_api::{
     AccountId, MailFilter, MailListRow, MailListScope, MailboxId, Provider, ProviderKey,
 };
-use mailcal_viewmodel::{
-    EmptyReason, ListFilter, ListSort, ListView, MailboxListSnapshot, list_view_menu, mail_order,
-};
+use mailcal_rules::{ListFilter, ListSort, ListView, list_view_menu};
+use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, mail_order};
 
 use crate::{App, reference::MessageRef, scope::Scope};
 
@@ -130,7 +129,7 @@ impl<P: Provider> App<P> {
             .expect("list-view mutex poisoned")
             .set_sort(&scope, sort);
         // The cached rows were read in the old order; a splice into them would be wrong too.
-        self.invalidate_list_cache();
+        self.drop_list_rows();
         self.reset_window();
         self.rebuild_snapshot().await;
     }
@@ -142,7 +141,7 @@ impl<P: Provider> App<P> {
             .lock()
             .expect("list-view mutex poisoned")
             .set_filter(&scope, filter);
-        self.invalidate_list_cache();
+        self.drop_list_rows();
         self.reset_window();
         self.rebuild_snapshot().await;
     }
@@ -154,7 +153,7 @@ impl<P: Provider> App<P> {
             .lock()
             .expect("list-view mutex poisoned")
             .set_filter(&scope, None);
-        self.invalidate_list_cache();
+        self.drop_list_rows();
     }
 
     /// Which change the view is at: a rebuild begun under an older one is not published.

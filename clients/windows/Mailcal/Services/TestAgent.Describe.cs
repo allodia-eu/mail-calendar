@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Allodia.Mailcal.Services;
 
@@ -37,7 +38,7 @@ internal static partial class TestAgent
             ["type"] = peer.GetClassName(),
             ["role"] = peer.GetAutomationControlType().ToString(),
             ["showing"] = !peer.IsOffscreen(),
-            ["enabled"] = peer.IsEnabled(),
+            ["enabled"] = CanBeActedOn(peer),
             ["screen"] = new JsonArray(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height),
             ["window"] = window is null ? 0 : Hwnd(window),
         };
@@ -66,6 +67,34 @@ internal static partial class TestAgent
             Detail(peer, described);
         }
         return described;
+    }
+
+    /// <summary>
+    /// Whether a person could act on the element: it is enabled, and a radio button's group takes a
+    /// choice. A <c>RadioButtons</c> group lays its buttons out first and starts listening to them
+    /// when its repeater's <c>Loaded</c> is raised, on the next frame. Until then no button is marked
+    /// as the choice, and one that is chosen draws itself checked without the group ever saying so.
+    /// No person sees that moment, because the frame is drawn after <c>Loaded</c>; a request can run
+    /// in it.
+    /// </summary>
+    private static bool CanBeActedOn(AutomationPeer peer) => peer.IsEnabled() && !AwaitsItsGroup(peer);
+
+    private static bool AwaitsItsGroup(AutomationPeer peer)
+    {
+        if (peer is not FrameworkElementAutomationPeer { Owner: RadioButton radio })
+        {
+            return false;
+        }
+        var awaiting = false;
+        for (var at = VisualTreeHelper.GetParent(radio); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is RadioButtons)
+            {
+                return awaiting;
+            }
+            awaiting |= at is ItemsRepeater { IsLoaded: false };
+        }
+        return false;
     }
 
     /// <summary>What a person reads on the element, which <c>text</c> and <c>textLike</c> match: its

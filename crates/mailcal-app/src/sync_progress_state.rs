@@ -12,7 +12,7 @@ use std::{
 };
 
 use engine_api::{AccountId, AccountProgress};
-use mailcal_viewmodel::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAccount};
+use mailcal_rules::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAccount};
 
 use super::refresh::RefreshCounts;
 

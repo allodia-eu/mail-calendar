@@ -13,7 +13,8 @@ use engine_core::{
 };
 use engine_provider::MailEdit;
 use fakes::{FakeProvider, account, app, msg, thread_ref, threaded};
-use mailcal_viewmodel::{MessageKind, RowAction, RowMenu, SearchScope, ViewMode};
+use mailcal_rules::{MessageKind, RowAction, RowMenu, SearchScope};
+use mailcal_viewmodel::ViewMode;
 
 use crate::{App, BulkAction, Intent, MessageRef, RowRef, tests_fakes as fakes};
 

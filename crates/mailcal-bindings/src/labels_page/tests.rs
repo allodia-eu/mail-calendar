@@ -2,7 +2,7 @@
 //! controls held, a control the account does not offer absent, and the name check answered.
 
 use mailcal_app::labels_page::LabelsIntent as AppIntent;
-use mailcal_viewmodel::{color::neutral_swatches, labels::LabelLook, labels_page as vm};
+use mailcal_rules::{color::neutral_swatches, labels::LabelLook, labels_page as vm};
 
 use super::{
     LabelNameCheck, LabelNameProblem, LabelsIntent, LabelsListState, LabelsResult, convert,

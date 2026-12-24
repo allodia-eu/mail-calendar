@@ -10,9 +10,10 @@ use std::{collections::BTreeSet, fmt};
 use engine_api::{AccountId, Provider};
 use mailcal_ai::{ChecklistProgress, DraftTask, TaskKind, tasks_done, tasks_open};
 use mailcal_composer::{LeadText, ReplyDraftReport};
+use mailcal_rules::compose::ComposeKind;
 
 use super::{AiFailure, AiRemedy, RemedyControl};
-use crate::{App, ComposeKind, CompositionId};
+use crate::{App, CompositionId};
 
 /// What the core holds of one composition's drafted reply.
 #[derive(Default)]

@@ -11,7 +11,7 @@ use engine_api::{
     RawRule, RuleFeature, RuleOrigin, RulePart, RuleSyntax, RulesActivation, SystemKeyword, TextOp,
     TextTest,
 };
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RuleSizeUnit,
     RulesChangeKind, RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
 };
@@ -448,7 +448,7 @@ async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
     let action = &page.rules[0].summary.as_ref().unwrap().actions[0];
     assert_eq!(
         action.kind,
-        Some(mailcal_viewmodel::rules::RuleActionKind::MoveToFolder)
+        Some(mailcal_rules::mail_rules::RuleActionKind::MoveToFolder)
     );
     assert_eq!(action.folder, None);
     assert_eq!(action.folder_path.as_deref(), Some("Lists/Rust"));

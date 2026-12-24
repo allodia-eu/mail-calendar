@@ -12,10 +12,9 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use engine_api::AccountId;
-use mailcal_account::{Secret, SignInCredential, SignInNumber, TokenSink, ZoomConfig};
-use mailcal_oauth::{GrantedScopes, OAuthClient, OAuthProviderConfig};
+use mailcal_account::{Secret, SignInCredential, SignInNumber, ZoomConfig};
+use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -23,8 +22,7 @@ use crate::{
     MailcalApp, MailcalError,
     account_page::browser::{Began, Pending},
     account_registry::ZoomGrant,
-    account_work::AccountWork,
-    credential_store::CredentialWrites,
+    zoom_sink::ZoomSink,
 };
 
 /// What the browser sign-in out names as its account while it connects a Zoom account: the
@@ -145,96 +143,6 @@ pub(crate) fn is_zoom_config(config: &str) -> bool {
     mailcal_account::load_zoom_str(config).is_ok()
 }
 
-/// Keeps one Zoom sign-in current in the host's store: Zoom rotates the refresh token on every
-/// refresh, and the superseded one no longer works. A grant Zoom refused is stored as ended, so
-/// its notice stands across launches until the account is connected again.
-///
-/// A sign-in the account no longer has writes nothing and says nothing.
-struct ZoomSink {
-    store: Arc<CredentialWrites>,
-    work: Arc<AccountWork>,
-    /// Has the notices read again, once Zoom refused the grant.
-    notices_moved: Box<dyn Fn() + Send + Sync>,
-}
-
-impl ZoomSink {
-    /// Changes the grant and stores it, under the account's lock; `false` when the account has
-    /// another sign-in, or none, and nothing was done.
-    fn change(
-        &self,
-        account: &AccountId,
-        sign_in: SignInNumber,
-        change: impl FnOnce(&mut ZoomConfig),
-    ) -> Result<bool, MailcalError> {
-        self.store.store(account.as_str(), || {
-            let mut grants = self.store.registry().accounts().zoom();
-            let grant = grants
-                .get_mut(account.as_str())
-                .filter(|grant| grant.credential.number() == sign_in)?;
-            change(&mut grant.config);
-            Some(grant.config.to_toml().map_err(|err| err.to_string()))
-        })
-    }
-}
-
-#[async_trait]
-impl TokenSink for ZoomSink {
-    async fn refresh_token_rotated(
-        &self,
-        account: &AccountId,
-        sign_in: SignInNumber,
-        new_refresh_token: &str,
-    ) {
-        let written = self.change(account, sign_in, |config| {
-            config.refresh_token = Secret::new(new_refresh_token.to_owned());
-        });
-        let handle = mailcal_account::account_log_handle(account.as_str());
-        match written {
-            Ok(true) => {}
-            Ok(false) => log::info!(
-                "zoom: [{handle}] Zoom renewed a sign-in this account no longer uses; nothing was \
-                 changed",
-            ),
-            Err(_) if self.store.refused_before(account.as_str()) => {}
-            Err(err) => log::error!(
-                "zoom: [{handle}] Zoom renewed this account's sign-in, but the new one could not \
-                 be saved ({err}). {}; if the app closes before that works, the account has to be \
-                 connected again",
-                self.store.tried_again(account.as_str()),
-            ),
-        }
-    }
-
-    async fn scopes_granted(
-        &self,
-        _account: &AccountId,
-        _sign_in: SignInNumber,
-        _granted: &GrantedScopes,
-    ) {
-    }
-
-    async fn sign_in_refused(&self, account: &AccountId, sign_in: SignInNumber) {
-        let mut moved = false;
-        let written = self.change(account, sign_in, |config| {
-            config.sign_in_ended = true;
-            moved = self
-                .work
-                .zoom
-                .note_ended(account.as_str(), &config.email, true);
-        });
-        if let Err(err) = written {
-            log::warn!(
-                "zoom: [{}] Zoom ended this account's sign-in, and that could not be saved \
-                 ({err}); its notice returns at the next meeting made through it",
-                mailcal_account::account_log_handle(account.as_str()),
-            );
-        }
-        if moved {
-            (self.notices_moved)();
-        }
-    }
-}
-
 /// A Zoom sign-in ready to be the account's: everything that can fail has been built.
 struct ReadyZoom {
     id: AccountId,
@@ -275,7 +183,11 @@ impl MailcalApp {
             .map_err(|err| MailcalError::Config(err.to_string()))?;
         let moved = self
             .credential_store
-            .store_new(ready.id.as_str(), document, || self.adopt_zoom(&ready))?;
+            .store_new(ready.id.as_str(), document, || {
+                // What was counted is about the sign-in this one replaces.
+                self.registry.refusals().forget(ready.id.as_str());
+                self.adopt_zoom(&ready)
+            })?;
         log::info!(
             "zoom: [{}] connected for video meetings",
             mailcal_account::account_log_handle(ready.id.as_str())
@@ -452,6 +364,7 @@ impl MailcalApp {
         let still = || self.zoom_sign_in(account) == sign_in;
         let erased = self.credential_store.erase_if(account, still, || {
             self.registry.accounts().zoom().remove(account);
+            self.registry.refusals().forget(account);
             notices_moved = self.account_work.zoom.note_ended(account, address, false);
         });
         if notices_moved {

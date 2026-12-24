@@ -112,6 +112,8 @@ pub(crate) struct InvitationFake {
     writes: Writes,
     /// How many days from today the meeting falls.
     days_ahead: i64,
+    /// The title of the meeting the calendar holds, or `None` for the invitation's own.
+    stored_title: Option<&'static str>,
 }
 
 /// How [`InvitationFake`]'s calendar takes a write.
@@ -170,6 +172,7 @@ impl InvitationFake {
             calendar_users: CalendarUserAddresses::Unknown,
             writes: Writes::Named,
             days_ahead: SOON,
+            stored_title: None,
         }
     }
 
@@ -368,7 +371,10 @@ impl CalendarSync for InvitationFake {
                 SyncState::new("ev-1"),
             ));
         }
-        let event = invited_event(self.stored_sequence, self.days_ahead);
+        let mut event = invited_event(self.stored_sequence, self.days_ahead);
+        if let Some(title) = self.stored_title {
+            title.clone_into(&mut event.title);
+        }
         Ok(ScopeSync::new(
             SyncUpdate::snapshot(vec![event.clone()], [event.id.key().clone()].into()),
             SyncState::new("ev-1"),

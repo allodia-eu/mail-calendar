@@ -2,7 +2,7 @@
 //! `docs/waiting.md`): while a change to the library runs or waits, every control on the page is
 //! held, and the one that started it runs.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AccountSignatureRow, SignatureChangeKind as AppChangeKind,
     SignatureImageRefusal as AppImageRefusal, SignatureOutcome as AppOutcome,
     SignatureRefusal as AppRefusal, SignatureResult as AppResult, SignaturesView,
@@ -102,7 +102,7 @@ impl From<AppImageRefusal> for SignatureImageRefusal {
     }
 }
 
-impl From<SignatureSlotKind> for mailcal_viewmodel::SignatureSlotKind {
+impl From<SignatureSlotKind> for mailcal_rules::SignatureSlotKind {
     fn from(slot: SignatureSlotKind) -> Self {
         match slot {
             SignatureSlotKind::NewMessage => Self::NewMessage,

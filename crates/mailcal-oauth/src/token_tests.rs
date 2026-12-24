@@ -58,6 +58,10 @@ fn provider_at(token_endpoint: String) -> OAuthProviderConfig {
     }
 }
 
+fn client() -> reqwest::Client {
+    crate::discovery_client().expect("a client")
+}
+
 fn epoch() -> OffsetDateTime {
     OffsetDateTime::UNIX_EPOCH
 }
@@ -66,15 +70,9 @@ fn epoch() -> OffsetDateTime {
 async fn exchange_code_parses_tokens_and_resolves_absolute_expiry() {
     let body = r#"{"token_type":"Bearer","scope":"Mail.Read","expires_in":3600,"access_token":"AT","refresh_token":"RT"}"#;
     let provider = provider_at(mock_endpoint(http_response("200 OK", body)));
-    let tokens = exchange_code(
-        &reqwest::Client::new(),
-        &provider,
-        "code123",
-        "verifier",
-        epoch(),
-    )
-    .await
-    .unwrap();
+    let tokens = exchange_code(&client(), &provider, "code123", "verifier", epoch())
+        .await
+        .unwrap();
 
     assert_eq!(tokens.access_token.expose(), "AT");
     assert_eq!(tokens.refresh_token.as_ref().unwrap().expose(), "RT");
@@ -91,15 +89,9 @@ async fn exchange_code_parses_tokens_and_resolves_absolute_expiry() {
 async fn the_account_a_server_names_in_its_token_response_is_kept() {
     let body = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"RT","username":"alice@example.org"}"#;
     let provider = provider_at(mock_endpoint(http_response("200 OK", body)));
-    let tokens = exchange_code(
-        &reqwest::Client::new(),
-        &provider,
-        "code",
-        "verifier",
-        epoch(),
-    )
-    .await
-    .unwrap();
+    let tokens = exchange_code(&client(), &provider, "code", "verifier", epoch())
+        .await
+        .unwrap();
     assert_eq!(tokens.username.as_deref(), Some("alice@example.org"));
     assert!(
         !format!("{tokens:?}").contains("alice@"),
@@ -118,15 +110,9 @@ async fn a_google_desktop_secret_is_sent_on_both_the_code_exchange_and_the_refre
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let mut provider = provider_at(endpoint);
     provider.client_secret = Some("GOCSPX-desktop".to_owned());
-    exchange_code(
-        &reqwest::Client::new(),
-        &provider,
-        "code",
-        "verifier",
-        epoch(),
-    )
-    .await
-    .unwrap();
+    exchange_code(&client(), &provider, "code", "verifier", epoch())
+        .await
+        .unwrap();
     let exchange_req = rx.recv().unwrap();
     assert!(
         exchange_req.contains("client_secret=GOCSPX-desktop"),
@@ -136,7 +122,7 @@ async fn a_google_desktop_secret_is_sent_on_both_the_code_exchange_and_the_refre
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let mut provider = provider_at(endpoint);
     provider.client_secret = Some("GOCSPX-desktop".to_owned());
-    refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
+    refresh(&client(), &provider, "old-RT", epoch())
         .await
         .unwrap();
     let refresh_req = rx.recv().unwrap();
@@ -159,7 +145,7 @@ async fn the_rfc8707_resource_rides_on_both_the_exchange_and_the_refresh() {
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let mut provider = provider_at(endpoint);
     provider.resource = Some(resource.to_owned());
-    exchange_code(&reqwest::Client::new(), &provider, "code", "v", epoch())
+    exchange_code(&client(), &provider, "code", "v", epoch())
         .await
         .unwrap();
     let exchange = rx.recv().unwrap();
@@ -171,7 +157,7 @@ async fn the_rfc8707_resource_rides_on_both_the_exchange_and_the_refresh() {
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let mut provider = provider_at(endpoint);
     provider.resource = Some(resource.to_owned());
-    refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
+    refresh(&client(), &provider, "old-RT", epoch())
         .await
         .unwrap();
     let refreshed = rx.recv().unwrap();
@@ -188,7 +174,7 @@ async fn no_resource_is_sent_when_the_server_named_none() {
     let ok = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#;
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let provider = provider_at(endpoint); // resource: None
-    exchange_code(&reqwest::Client::new(), &provider, "code", "v", epoch())
+    exchange_code(&client(), &provider, "code", "v", epoch())
         .await
         .unwrap();
     let request = rx.recv().unwrap();
@@ -206,15 +192,9 @@ async fn a_public_client_sends_no_client_secret() {
         r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"RT"}"#;
     let (endpoint, rx) = mock_endpoint_capturing(http_response("200 OK", ok));
     let provider = provider_at(endpoint); // client_secret: None
-    exchange_code(
-        &reqwest::Client::new(),
-        &provider,
-        "code",
-        "verifier",
-        epoch(),
-    )
-    .await
-    .unwrap();
+    exchange_code(&client(), &provider, "code", "verifier", epoch())
+        .await
+        .unwrap();
     let request = rx.recv().unwrap();
     assert!(
         !request.contains("client_secret"),
@@ -241,7 +221,7 @@ async fn a_refresh_names_no_scope_so_a_grant_predating_a_new_one_still_works() {
         "openid".to_owned(),
         "mailcal:accounts:read".to_owned(),
     ];
-    refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
+    refresh(&client(), &provider, "old-RT", epoch())
         .await
         .unwrap();
     let request = rx.recv().unwrap();
@@ -270,18 +250,16 @@ fn the_authorization_request_still_asks_for_every_scope_this_build_wants() {
 
 #[tokio::test]
 async fn an_invalid_scope_refusal_is_classified_as_under_scoped_not_as_a_dead_grant() {
-    // The two have the same remedy (sign in again) and very different meanings: a dead grant
-    // means signed out, an under-scoped one means still signed in with a feature asleep. A
-    // caller that flattened them would sign somebody out over a scope.
+    // A dead grant means signed out, an under-scoped one means still signed in with a feature
+    // asleep. A caller that flattened them would sign somebody out over a scope.
     let body = r#"{"error":"invalid_scope","error_description":"unable to issue scope mailcal:accounts:read"}"#;
     let provider = provider_at(mock_endpoint(http_response("400 Bad Request", body)));
-    let err = refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
+    let err = refresh(&client(), &provider, "old-RT", epoch())
         .await
         .unwrap_err();
     assert_eq!(err.refusal(), crate::GrantRefusal::Underscoped);
-    assert!(err.refusal().needs_reauth());
     assert!(
-        !err.is_invalid_grant(),
+        !err.refuses_the_grant(),
         "an under-scoped grant is not a dead one"
     );
 }
@@ -291,7 +269,7 @@ async fn refresh_without_a_new_refresh_token_yields_none_so_the_caller_keeps_the
     // Microsoft often omits refresh_token on refresh (the old one stays valid).
     let body = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT2"}"#;
     let provider = provider_at(mock_endpoint(http_response("200 OK", body)));
-    let tokens = refresh(&reqwest::Client::new(), &provider, "old-RT", epoch())
+    let tokens = refresh(&client(), &provider, "old-RT", epoch())
         .await
         .unwrap();
     assert_eq!(tokens.access_token.expose(), "AT2");
@@ -302,15 +280,85 @@ async fn refresh_without_a_new_refresh_token_yields_none_so_the_caller_keeps_the
 async fn an_oauth_error_body_becomes_a_classified_endpoint_error() {
     let body = r#"{"error":"invalid_grant","error_description":"AADSTS70008: expired"}"#;
     let provider = provider_at(mock_endpoint(http_response("400 Bad Request", body)));
-    let err = exchange_code(&reqwest::Client::new(), &provider, "stale", "v", epoch())
+    let err = exchange_code(&client(), &provider, "stale", "v", epoch())
         .await
         .unwrap_err();
     match err {
-        OAuthError::Endpoint { error, description } => {
+        OAuthError::Endpoint {
+            error, description, ..
+        } => {
             assert_eq!(error, "invalid_grant");
             assert!(description.unwrap().contains("expired"));
         }
         other => panic!("expected Endpoint, got {other:?}"),
+    }
+}
+
+/// Only an `invalid_grant` that stands says anything about the grant: one the server marks
+/// `temporary`, or sends with a status of its own trouble, passes by itself.
+#[tokio::test]
+async fn only_a_lasting_invalid_grant_refuses_the_grant() {
+    use crate::GrantRefusal::{Dead, Indeterminate, Underscoped};
+    for (status, body, says) in [
+        ("400 Bad Request", r#"{"error":"invalid_grant"}"#, Dead),
+        ("401 Unauthorized", r#"{"error":"invalid_grant"}"#, Dead),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":false}"#,
+            Dead,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":true}"#,
+            Indeterminate,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_grant","temporary":"true"}"#,
+            Indeterminate,
+        ),
+        (
+            "429 Too Many Requests",
+            r#"{"error":"invalid_grant"}"#,
+            Indeterminate,
+        ),
+        (
+            "503 Service Unavailable",
+            r#"{"error":"invalid_grant"}"#,
+            Indeterminate,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"interaction_required","suberror":"basic_action"}"#,
+            Dead,
+        ),
+        ("400 Bad Request", r#"{"error":"consent_required"}"#, Dead),
+        ("400 Bad Request", r#"{"error":"login_required"}"#, Dead),
+        (
+            "400 Bad Request",
+            r#"{"error":"interaction_required","temporary":true}"#,
+            Indeterminate,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_scope"}"#,
+            Underscoped,
+        ),
+        (
+            "400 Bad Request",
+            r#"{"error":"invalid_client"}"#,
+            Indeterminate,
+        ),
+        ("400 Bad Request", "invalid_grant", Indeterminate),
+        ("403 Forbidden", "<html>blocked</html>", Indeterminate),
+        ("200 OK", r#"{"error":"invalid_grant"}"#, Indeterminate),
+    ] {
+        let provider = provider_at(mock_endpoint(http_response(status, body)));
+        let err = refresh(&client(), &provider, "rt", epoch())
+            .await
+            .unwrap_err();
+        assert_eq!(err.refusal(), says, "{status} {body}");
+        assert_eq!(err.refuses_the_grant(), says == Dead, "{status} {body}");
     }
 }
 
@@ -320,11 +368,13 @@ async fn a_non_json_error_body_still_surfaces_the_status() {
         "500 Server Error",
         "upstream boom",
     )));
-    let err = refresh(&reqwest::Client::new(), &provider, "rt", epoch())
+    let err = refresh(&client(), &provider, "rt", epoch())
         .await
         .unwrap_err();
     match err {
-        OAuthError::Endpoint { error, description } => {
+        OAuthError::Endpoint {
+            error, description, ..
+        } => {
             assert!(error.contains("500"));
             assert_eq!(description.as_deref(), Some("upstream boom"));
         }

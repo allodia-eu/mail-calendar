@@ -250,10 +250,10 @@ async fn sync_settings_defaults_to_polling_without_idle_support() {
     let row = &settings.accounts[0];
     assert_eq!(
         row.push_scope,
-        mailcal_viewmodel::PushScope::None,
+        mailcal_rules::PushScope::None,
         "the fake server advertises no push",
     );
-    assert_eq!(row.strategy, mailcal_viewmodel::SyncStrategyKind::Poll);
+    assert_eq!(row.strategy, mailcal_rules::SyncStrategyKind::Poll);
     assert_eq!(row.poll_interval_mins, 30);
     assert!(row.folders.is_empty(), "there is no folder to watch");
 }
@@ -292,9 +292,9 @@ async fn sync_settings_defaults_to_pushing_the_inbox_when_idle_supported() {
     let row = &app.sync_settings().await.accounts[0];
     assert_eq!(
         row.push_scope,
-        mailcal_viewmodel::PushScope::PerFolder { limit: 4 },
+        mailcal_rules::PushScope::PerFolder { limit: 4 },
     );
-    assert_eq!(row.strategy, mailcal_viewmodel::SyncStrategyKind::Push);
+    assert_eq!(row.strategy, mailcal_rules::SyncStrategyKind::Push);
     let inbox = row
         .folders
         .iter()
@@ -316,7 +316,7 @@ async fn a_switch_to_push_is_drawn_with_the_folders_it_will_watch() {
         &surfaces,
     );
     app.dispatch(Intent::RefreshMail).await;
-    app.set_sync_strategy("acct", mailcal_viewmodel::SyncStrategyKind::Poll)
+    app.set_sync_strategy("acct", mailcal_rules::SyncStrategyKind::Poll)
         .await;
 
     let stored = app
@@ -325,15 +325,15 @@ async fn a_switch_to_push_is_drawn_with_the_folders_it_will_watch() {
         .expect("a mail account");
     assert!(stored.folders.iter().all(|f| !f.subscribed));
     let going = app
-        .sync_settings_row("acct", Some(mailcal_viewmodel::SyncStrategyKind::Push))
+        .sync_settings_row("acct", Some(mailcal_rules::SyncStrategyKind::Push))
         .await
         .expect("a mail account");
-    assert_eq!(going.strategy, mailcal_viewmodel::SyncStrategyKind::Push);
+    assert_eq!(going.strategy, mailcal_rules::SyncStrategyKind::Push);
     assert!(
         going.folders.iter().any(|f| f.key == "a" && f.subscribed),
         "the Inbox is drawn watched, as the switch stores it"
     );
-    app.set_sync_strategy("acct", mailcal_viewmodel::SyncStrategyKind::Push)
+    app.set_sync_strategy("acct", mailcal_rules::SyncStrategyKind::Push)
         .await;
     assert_eq!(app.sync_settings_row("acct", None).await, Some(going));
 }
@@ -378,7 +378,7 @@ async fn replacing_account_providers_refreshes_idle_support_settings() {
     app.dispatch(Intent::RefreshMail).await;
     assert_eq!(
         app.sync_settings().await.accounts[0].push_scope,
-        mailcal_viewmodel::PushScope::None,
+        mailcal_rules::PushScope::None,
     );
 
     surfaces.lock().unwrap().clear();
@@ -388,11 +388,11 @@ async fn replacing_account_providers_refreshes_idle_support_settings() {
     let settings = app.sync_settings().await;
     assert_eq!(
         settings.accounts[0].push_scope,
-        mailcal_viewmodel::PushScope::PerFolder { limit: 4 },
+        mailcal_rules::PushScope::PerFolder { limit: 4 },
     );
     assert_eq!(
         settings.accounts[0].strategy,
-        mailcal_viewmodel::SyncStrategyKind::Push
+        mailcal_rules::SyncStrategyKind::Push
     );
     assert!(
         surfaces.lock().unwrap().contains(&Surface::Settings),
@@ -479,7 +479,7 @@ async fn per_account_sync_depth_overrides_only_that_account_and_survives_other_e
     // Overriding acct-1 to 12 months affects only it; acct-2 still inherits the default.
     app.set_account_sync_depth("acct-1", 12).await;
     let after = app.sync_settings().await;
-    let depth = |snap: &mailcal_viewmodel::SyncSettingsSnapshot, id: &str| {
+    let depth = |snap: &mailcal_rules::SyncSettingsSnapshot, id: &str| {
         snap.accounts
             .iter()
             .find(|r| r.account_id == id)

@@ -10,10 +10,10 @@ use engine_api::{
     AccountId, ApiError, DrainOutcome, DrainReport, FailureClass, Mailbox, MailboxChange,
     MailboxId, MailboxPlace, MailboxRole, PendingOpKind, Provider,
 };
-use mailcal_viewmodel::{
-    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
-    check_folder_name, move_target, with_folder_changes,
+use mailcal_rules::{
+    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, check_folder_name, move_target,
 };
+use mailcal_viewmodel::{QueuedFolderChange, with_folder_changes};
 
 use super::WriteEnd;
 use crate::{

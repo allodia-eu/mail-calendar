@@ -1,7 +1,7 @@
 //! The kept rows: a read changes the page only when it found something else, an older read never
 //! replaces a newer one, one read is out at a time, and a removed account keeps nothing.
 
-use mailcal_viewmodel::{AccountSyncRow, PushScope, SyncStrategyKind};
+use mailcal_rules::{AccountSyncRow, PushScope, SyncStrategyKind};
 
 use super::MailRows;
 

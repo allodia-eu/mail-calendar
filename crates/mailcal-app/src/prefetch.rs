@@ -287,7 +287,7 @@ impl<P: Provider> App<P> {
         // it the previews waited for whatever rebuilt the list next, which for a folder nobody
         // else syncs meant opening a message and coming back.
         if pass.warmed > 0 {
-            self.invalidate_list_cache();
+            self.drop_list_rows();
             self.rebuild_snapshot().await;
         }
         // Skip the log when there was nothing to do: this runs after every sync, and a

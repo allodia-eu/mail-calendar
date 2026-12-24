@@ -11,7 +11,7 @@ use std::{
 use engine_api::{AccountId, EmailAddress, Engine, Provider, TimeZoneId};
 use mailcal_account::{AccountShape, Capability, JmapAccountConfig};
 use mailcal_app::{Account, App, Intent as AppIntent, Telemetry, TimeZoneInit};
-use mailcal_viewmodel::SignatureSlotKind;
+use mailcal_rules::SignatureSlotKind;
 
 use crate::{
     LogLevel, Logger, MailcalApp, Observer,
@@ -64,6 +64,7 @@ pub(crate) fn build_demo(
     );
     let runtime = runtime();
     let app = Arc::new(app);
+    crate::list_count::install_runner(&app, &runtime);
     let registry = crate::account_registry::AccountRegistry::new();
     let in_use = registry.in_use();
     let credential_store = no_stored_credentials(&registry);
@@ -241,6 +242,7 @@ pub(crate) fn build_showcase_with(
     app.adopt_device_defaults(device_class);
     let runtime = runtime();
     let app = Arc::new(app);
+    crate::list_count::install_runner(&app, &runtime);
     // The address books first, so the inbox below is built with its senders' faces: a row's
     // photo comes from a synced card, and a real boot has its cards in the store already.
     runtime.block_on(|| {
@@ -444,7 +446,9 @@ pub(crate) fn build_showcase_first_run(
         Telemetry::off(),
     );
     // Nothing to prime and nothing to seed: both are per account, and this boot has none.
-    finish_showcase(Arc::new(app), runtime(), device_tz, [])
+    let (app, runtime) = (Arc::new(app), runtime());
+    crate::list_count::install_runner(&app, &runtime);
+    finish_showcase(app, runtime, device_tz, [])
 }
 
 /// Sets each showcase account's sender name, so the composer's From reads `Name <address>`

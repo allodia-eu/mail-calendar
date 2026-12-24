@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use engine_api::Provider;
 use mailcal_account::Preferences;
-use mailcal_viewmodel::{AccountBooks, AddressBookGroup, AddressBookRef, contacts_pane};
+use mailcal_rules::{AccountBooks, AddressBookGroup, AddressBookRef, contacts_pane};
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 

@@ -32,20 +32,19 @@ whole mailbox by default** and shows what it finds **newest first**.
 
 The horizon (rule 8) is `MailboxListSnapshot::search_horizon`, `None` for every list nobody
 searched, so a client keys the whole line off one field. It is folded over the accounts
-[`search::searched`](../crates/mailcal-viewmodel/src/search.rs) returns, the same list
+[`search::searched`](../crates/mailcal-rules/src/search.rs) returns, the same list
 the search itself iterates, so "which accounts does a search cover" has one answer and not two.
 The core sends `AllTime` or a month count and never words: the sentence is assembled client-side
 like every other string (`AGENTS.md` → Client conventions).
 
 The ordering (rule 1) and the scope semantics (rules 2–4, 6) live in the core:
-[`search`](../crates/mailcal-viewmodel/src/search.rs) decides which accounts and folders answer
+[`search`](../crates/mailcal-rules/src/search.rs) decides which accounts and folders answer
 (`searched`) and the order of what they found (`search_order`, which
 [`view_rows::build_search`](../crates/mailcal-viewmodel/src/view_rows.rs) sorts by), and
 `Intent::SetSearchScope` carries the choice; `search_scope_menu` decides what the menu offers. A
 client that does nothing gets rules 1–3, 5–10, 12 and 14 for free; rules 4, 11 and 13 need UI, and
-only to draw what the core decides. The module builds without the `engine` feature, so a host that has
-no store and asks a server instead (the webmail, in a browser) decides the same scope and order
-with the same code.
+only to draw what the core decides. The module needs no store, so a host that asks a server instead
+(the webmail, in a browser) decides the same scope and order with the same code.
 
 Rule 9 needs no client code either, and for one reason worth stating: the threaded projection
 already reads `AccountMessage::in_scope` as "belongs to the list being built", so a search hands
@@ -76,7 +75,8 @@ the newest 100.
 A search is a full-text query per account plus a store read per hit: on a real five-account device
 roughly a second. Every client therefore **debounces** the query, 250 ms after typing stops,
 rather than dispatching per keystroke; clearing and leaving search stay immediate, being
-navigation rather than a query. Dispatching per keystroke stacked seven concurrent searches to
+navigation rather than a query. A debounce that runs out for text the field no longer holds asks
+nothing. Dispatching per keystroke stacked seven concurrent searches to
 type "monitor", each slowing the others: the same query measured ~2.0–2.5 s per rebuild stacked,
 ~0.86 s debounced.
 
@@ -112,7 +112,7 @@ Three Apple placements depart from the other clients, each for the platform's re
 
 | Platform | Newest-first order | Current mailbox by default (2) | Scope menu (4) | Back/exit restores the view | Horizon stated (8) | Grouping obeyed (9) | Clear (×) in the field | Debounced (10) | Recent searches (11, 12) | Search form (13) | Part of an address (14) | The field sits | Where |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|---|
-| Shared core | ✅ | ✅ | ✅ (`search_scopes`, `Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | ✅ (`recent_searches`, `Intent::SubmitSearch`, `Intent::ForgetSearch`) | ✅ (`search_query`, `search_form`) | ✅ (the engine) | n/a | `crates/mailcal-viewmodel/src/search.rs`, `search_form.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
+| Shared core | ✅ | ✅ | ✅ (`search_scopes`, `Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | ✅ (`recent_searches`, `Intent::SubmitSearch`, `Intent::ForgetSearch`) | ✅ (`search_query`, `search_form`) | ✅ (the engine) | n/a | `crates/mailcal-rules/src/search.rs`, `search_form.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
 | Android | ✅ | ✅ | ✅ (a chip under the field) | ✅ (incl. system back) | ✅ | ✅ | ✅ | ✅ | ✅ (over the list) | ✅ (a bottom sheet) | ✅ | over the list | `clients/android/.../SearchBar.kt`, `SearchExtras.kt` |
 | macOS | ✅ | ✅ | ✅ (a `Menu` at the start of the field) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (a panel under the field) | ✅ (a popover at its end) | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |
 | iOS/iPadOS | ✅ | ✅ | ✅ (a `Menu` on a strip under the field; on an iPad from the first letter) | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | ✅ (`.searchSuggestions`) | ✅ (a sheet, its button on the same strip; each field named in its row, the hint under From and To) | ✅ | `.searchable` over the list | `clients/apple/…/Mailcal.Layout.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |

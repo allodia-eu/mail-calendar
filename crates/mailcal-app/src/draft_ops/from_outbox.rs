@@ -12,8 +12,9 @@ use std::path::Path;
 
 use engine_api::{AccountId, Draft, DraftAttachmentDisposition, InlinePart, PendingOpId, Provider};
 use mailcal_account::drafted_reply_keyword;
+use mailcal_rules::compose::{kind_of, threading_of};
 
-use super::reopen::{Opening, kind_of, threading_of};
+use super::reopen::Opening;
 use crate::{
     App, ComposeOpening, CompositionId, helpers::new_message_id, protocol::StagedAttachment,
 };

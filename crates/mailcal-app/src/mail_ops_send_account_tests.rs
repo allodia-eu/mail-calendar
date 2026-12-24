@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, Draft, EmailAddress, Engine, TimeZoneId};
-use mailcal_viewmodel::{SendAccountOption, SendAccountSetting};
+use mailcal_rules::{SendAccountOption, SendAccountSetting};
 
 use super::{SilentObserver, ThreadProvider, new_mail};
 use crate::{

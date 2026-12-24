@@ -127,8 +127,8 @@ async fn every_cell_waits_for_what_it_names_and_a_restore_undoes_the_change() {
     assert!(client.rows <= reached.rows);
 }
 
-/// Long conversations fill the window the app reads, so its list is short of rows and further pages
-/// add none. That is an answer of the core under test, never a failure of the run.
+/// Long conversations fill the window the app reads, so its first list is short of rows, and a
+/// client that pages while the list says there is more still reaches every conversation.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_cell_answers_over_long_conversations() {
     let dir = tempfile::tempdir().expect("a directory");
@@ -157,10 +157,13 @@ async fn every_cell_answers_over_long_conversations() {
             assert!(run.settled_us.is_some(), "{name}");
         }
         if cell == Cell::ReachAll {
-            // Past the pages that add nothing before the app next reads further.
             let held = go(dir, Cell::Page(5), &change).await;
             assert!(run.rows >= held.rows, "{} of {}", run.rows, held.rows);
             assert!(run.steps > Some(5));
+            assert_eq!(run.rows, seeded.inbox_conversations, "{name}");
+        }
+        if cell == Cell::ReachClient {
+            assert_eq!(run.rows, seeded.inbox_conversations, "{name}");
         }
         if cell == Cell::Land {
             restore(dir, &change).await.expect("a restore");

@@ -4,16 +4,15 @@
 //! A list row, a conversation and an open message carry label ids, and a client draws looks. The
 //! looks of one account come from one read of its list and what this device keeps, so they are
 //! built once per account and kept in [`App::label_books`] rather than per row or per snapshot.
-//! A kept book is dropped whenever the list cache is ([`App::invalidate_list_cache`]): after a
+//! A kept book is dropped whenever the list cache is ([`App::drop_list_rows`]): after a
 //! mail sync pass, after an edit the store applied itself (a label put on a message among them),
 //! and after a change to the account's label list or to what this device keeps for it.
 
 use std::{collections::HashMap, sync::Arc};
 
 use engine_api::{AccountId, LabelMailboxes, Provider};
-use mailcal_viewmodel::{
-    AccountLabels, AccountMessage, AccountRow, MailboxListSnapshot, labels::LabelLook,
-};
+use mailcal_rules::{AccountLabels, labels::LabelLook};
+use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot};
 
 use crate::App;
 

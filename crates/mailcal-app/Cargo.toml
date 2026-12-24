@@ -14,6 +14,8 @@ engine-provider = { workspace = true }
 # (an expired OAuth grant vs. a server that's down) instead of on rendered error text.
 # `engine-api` re-exports the domain types but not the error taxonomy, hence the direct dep.
 engine-core = { workspace = true }
+# The product rules: what a row offers, where a move lands, what a search covers.
+mailcal-rules = { workspace = true }
 # The pure view-models the runtime projects into and hands to hosts.
 mailcal-viewmodel = { workspace = true }
 # The provider-format glue: builds CalDAV event writes (iCal) so the app stays free of

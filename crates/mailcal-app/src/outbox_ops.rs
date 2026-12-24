@@ -249,22 +249,30 @@ impl<P: Provider> App<P> {
     /// waits for the user rather than going out again on its own.
     pub(crate) async fn flush_outboxes(&self) {
         for account in self.account_ids() {
-            let queued = self.engine.outbox(&account).await.unwrap_or_default();
-            for row in queued.iter().filter(|row| {
-                matches!(
-                    row.state,
-                    PendingOpState::Pending | PendingOpState::InFlight
-                )
-            }) {
-                // A refusal here is ordinary (a live attempt) and the drain below is
-                // unaffected by it, so it is not worth a line of its own.
-                let _ = self.engine.retry_pending_op_now(&account, row.id).await;
-            }
-            self.drain_account(&account).await;
+            self.flush_outbox(&account).await;
         }
     }
 
-    /// One account's drain pass, through its first provider.
+    /// [`flush_outboxes`](Self::flush_outboxes) for one account: once it is connected again, the
+    /// outage its queue was waiting out is over too.
+    pub(crate) async fn flush_outbox(&self, account: &AccountId) {
+        let queued = self.engine.outbox(account).await.unwrap_or_default();
+        for row in queued.iter().filter(|row| {
+            matches!(
+                row.state,
+                PendingOpState::Pending | PendingOpState::InFlight
+            )
+        }) {
+            // A refusal here is ordinary (a live attempt) and the drain below is
+            // unaffected by it, so it is not worth a line of its own.
+            let _ = self.engine.retry_pending_op_now(account, row.id).await;
+        }
+        self.drain_account(account).await;
+    }
+
+    /// One account's drain pass, through its first provider. Not while its sign-in is refused:
+    /// every attempt would fail, and a queued change is given up after a number of those or at a
+    /// refused sign-in. The account's notice says why the queue stands still.
     async fn drain_account(&self, account: &AccountId) {
         let Some(acct) = self.account_handle(account).await else {
             return;
@@ -277,8 +285,19 @@ impl<P: Provider> App<P> {
         let folder_changes = self.queued_folder_changes(account).await;
         let label_changes = self.queued_label_ops(account).await;
         let before = self.engine.outbox(account).await.unwrap_or_default();
-        let removals = queued_removals(&before);
         let acct = self.account_ordinal(account).await;
+        if !before.is_empty() && self.waits_for_its_grant(account) {
+            log::info!(
+                "outbox[a{acct}]: nothing queued is tried while the account's sign-in is refused; \
+                 it goes out once that works again"
+            );
+            // Offline, the device is what keeps it waiting, and that has a notice of its own.
+            if self.is_online() {
+                self.note_signin_expired(account);
+            }
+            return;
+        }
+        let removals = queued_removals(&before);
         self.log_due_sends(account, acct).await;
         match self.engine.drain_outbox(provider, account).await {
             Ok(report) if report.is_idle() => {}

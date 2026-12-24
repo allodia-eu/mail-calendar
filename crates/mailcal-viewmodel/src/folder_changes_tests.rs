@@ -1,9 +1,9 @@
 //! Queued folder changes drawn over the stored tree.
 
 use engine_api::{Mailbox, MailboxChange, MailboxId, MailboxPlace, MailboxRole};
+use mailcal_rules::{FolderRow, sorted_folder_rows, stamp_folder_actions};
 
 use super::*;
-use crate::{FolderRow, sorted_folder_rows, stamp_folder_actions};
 
 fn id(value: &str) -> MailboxId {
     MailboxId::try_from(value).unwrap()

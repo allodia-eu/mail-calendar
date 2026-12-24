@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use engine_api::{AccountId, MailEdit, Mailbox, MailboxId, Provider, ProviderKey};
-use mailcal_viewmodel::move_source;
+use mailcal_rules::move_source;
 
 use crate::App;
 

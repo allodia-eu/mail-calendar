@@ -1,6 +1,6 @@
 //! The whole contacts list and the pane of address books beside it (`docs/contacts-pane.md`).
 
-use mailcal_viewmodel::AddressBookRef;
+use mailcal_rules::AddressBookRef;
 
 use super::*;
 

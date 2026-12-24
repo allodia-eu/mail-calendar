@@ -17,7 +17,7 @@ contract follows from that one line.
 | **The pause** | An account whose **server asked to be left alone** for a while: a rate limit, not a fault | ❌ never: the same status line, in the hint's place | "Sync paused", with the wait behind a hover |
 
 They do not overlap. The core reports an awaited download in
-[`SyncProgressSnapshot::active`](../crates/mailcal-viewmodel/src/sync_progress.rs) and its counts;
+[`SyncProgressSnapshot::active`](../crates/mailcal-rules/src/sync_progress.rs) and its counts;
 a background pass appears only in `accounts`, a refused one only in `throttled`, and an account is
 never in two at once. A client that rendered two of them for one account would be saying the same
 thing twice, in two places.
@@ -244,7 +244,7 @@ does not notice is never announced.**
 `open_message` publishes **once** (the body) when it resolves inside
 [`READING_PENDING_AFTER`](../crates/mailcal-app/src/reading.rs) (500 ms). Only if it is still
 running at that point does it publish a second snapshot first, carrying
-[`ReadingSnapshot::pending`](../crates/mailcal-viewmodel/src/reading.rs) and no body, and only
+[`ReadingSnapshot::pending`](../crates/mailcal-rules/src/reading.rs) and no body, and only
 then may a client draw its loading indicator.
 
 **A client must not spin merely because it has no snapshot yet.** That was the defect: every

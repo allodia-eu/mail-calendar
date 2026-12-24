@@ -1,0 +1,24 @@
+# The iOS simulator suite on a pull request, for whoever asks: put the `ios-simulator` label on it.
+# That starts one run, of the pull request as it is then. A later push starts none; take the label
+# off and put it back to run again.
+#
+# Apart from `ios-simulator.yml` for the sake of the checks list. Every label starts this workflow,
+# and GitHub lists the job another label skips as a check on the same commit. That one is called
+# "iOS simulator on request" and the suite's "iOS simulator on request / iOS simulator suite", so the
+# first never stands in for a result of the second.
+name: iOS simulator on request
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    name: iOS simulator on request
+    if: github.event.label.name == 'ios-simulator'
+    uses: ./.github/workflows/ios-simulator.yml
+    # The bucket's key, for the suite's own kache step.
+    secrets: inherit

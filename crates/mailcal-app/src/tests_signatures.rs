@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{FakeProvider, account, app, app_with_prefs};
-use mailcal_viewmodel::SignatureSlotKind;
+use mailcal_rules::SignatureSlotKind;
 use tempfile::TempDir;
 
 use super::{SignatureChange, Surface};

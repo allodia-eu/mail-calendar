@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use engine_api::AccountId;
 use fakes::{CalendarFake, calendar_account, calendar_app, event_from_today};
-use mailcal_viewmodel::calendar::days::date_at;
+use mailcal_rules::calendar::days::date_at;
 
 use super::RefreshedUse;
 use crate::{CalendarWriteStatus, EventIntent, Intent, Surface, UseProblem, UseProblems};

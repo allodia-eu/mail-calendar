@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::EmailAddress;
 use fakes::{FakeProvider, account, app, message, msg};
-use mailcal_viewmodel::MailPerson;
+use mailcal_rules::MailPerson;
 
 use crate::{Intent, ReaderId, tests_fakes as fakes};
 
@@ -76,7 +76,7 @@ async fn open_message_surfaces_to_cc_and_bcc_recipients_formatted() {
 async fn reading_with_sender(
     from: &str,
     sender: Option<EmailAddress>,
-) -> mailcal_viewmodel::ReadingSnapshot {
+) -> mailcal_rules::ReadingSnapshot {
     let mut m = message("m1", "a", "Shared mailbox");
     m.envelope.from = vec![EmailAddress::named("Shared Team", from)];
     m.envelope.sender = sender.into_iter().collect();

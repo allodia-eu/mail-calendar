@@ -146,6 +146,25 @@ public sealed partial class SearchTests(ShowcaseApp showcase)
             $"the list was rebuilt {waited:0}ms after the last key; a search is a full-text query per account plus a store read per hit, so the field goes quiet for 250ms first (docs/search.md, \"Typing does not mean searching\")");
     });
 
+    [OfflineFact]
+    public void AFieldEmptiedAsTheDebounceRunsOutLeavesTheSearch() => Case(nameof(AFieldEmptiedAsTheDebounceRunsOutLeavesTheSearch), app =>
+    {
+        // The debounce's tick can be queued already as the field is emptied, and would then leave the
+        // core searching under an empty field. The two meet within a few milliseconds of 250, so the
+        // field is emptied at a run of moments around it.
+        var box = Box(app);
+        var horizon = Filter.ById("SearchHorizonText") with { Window = app.Mailbox.Hwnd, OnScreen = true };
+        for (var wait = 232; wait <= 264; wait += 2)
+        {
+            app.Agent.SetText(box, NoMatch);
+            Thread.Sleep(wait);
+            app.Agent.SetText(box, "");
+            // Past the debounce, so a search the late tick asked for has reached the screen.
+            app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300), floor: TimeSpan.FromMilliseconds(500));
+            Assert.True(app.Agent.Find(horizon) is null, $"the field was emptied {wait}ms after the last key, and the list still shows a search");
+        }
+    });
+
     /// <summary>Waits until the log has stopped growing for a second: the core writes a line per
     /// rebuild, so a quiet log is a core that has stopped answering.</summary>
     private static bool WaitCoreQuiet()

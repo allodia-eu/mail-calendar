@@ -8,10 +8,8 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use engine_api::{CalendarAddress, PersonBusy, UtcRange, day_bounds_utc};
-use mailcal_viewmodel::{
-    calendar::days::{date_at, day_number},
-    scheduling::{Chosen, SUGGESTION_DAYS_AHEAD},
-};
+use mailcal_rules::calendar::days::{date_at, day_number};
+use mailcal_viewmodel::scheduling::{Chosen, SUGGESTION_DAYS_AHEAD};
 
 use super::{RETRY_AFTER, SHOWN_DAYS_DEFAULT, STALE_AFTER, Session, Stamped};
 

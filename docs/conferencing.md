@@ -17,7 +17,7 @@ nobody has to dig a link out of the notes.
    description, into one conference per meeting (its `calendar-semantics.md`, "Conferences").
    The core flattens each into `EventDetail.conferences` and sets `has_conference` on every
    block, bar, chip and agenda row. Both answers come from one predicate,
-   `mailcal_viewmodel::calendar::meeting::is_shown`, so the glyph and the detail cannot disagree.
+   `mailcal_rules::calendar::meeting::is_shown`, so the glyph and the detail cannot disagree.
    A client adds no meeting it found itself and drops none the core sent.
 2. **What the detail shows for a meeting**, in this order: the service's name (`service`) with
    **Join** (`join_url`), then the meeting ID, the passcode, each dial-in number with its PIN,
@@ -152,10 +152,11 @@ nobody has to dig a link out of the notes.
     scheduled meeting for an event of a day or less, and one with no fixed time for anything
     longer. Disconnecting leaves the meetings already made at Zoom, and a default that named the
     account is no longer applied (rule 10). When Zoom refuses an account's stored sign-in (it
-    lapses unused, or the person removed the app at Zoom), the core stores it as ended and raises
+    lapses unused, or the person removed the app at Zoom) often enough to ask about it
+    ([`provider-oauth.md`](provider-oauth.md) rule 12), the core stores it as ended and raises
     a notice of its own ([`notices.md`](notices.md), `ZoomSignInEnded`) whose button runs Connect
     Zoom; the account stays listed with its Disconnect, and connecting the same Zoom user again,
-    or disconnecting it, takes the notice away.
+    a renewal that works after all, or disconnecting it, takes the notice away.
 
 ## Per-platform
 
@@ -200,7 +201,7 @@ root.
   rule 3's links: a service code is never offered to dial, a PIN only the URI carries is still
   shown, and a meeting still being made offers no Join whatever link it carries.
 - `is_shown` and `has_conference` in
-  [`meeting.rs`](../crates/mailcal-viewmodel/src/calendar/meeting.rs) are the one rule; the
+  [`meeting.rs`](../crates/mailcal-rules/src/calendar/meeting.rs) are the one rule; the
   detail's projection ([`event_conference.rs`](../crates/mailcal-account/src/event_conference.rs))
   and every row call it.
 - [`tests_calendar_conference.rs`](../crates/mailcal-app/src/tests_calendar_conference.rs) reads
@@ -214,7 +215,8 @@ root.
   [`zoom_tests.rs`](../crates/mailcal-bindings/src/zoom_tests.rs) that a stored grant is connected
   at launch and is no mail account, that the section draws the sign-in out with its Cancel and
   says why one did not complete, that Disconnect runs off the caller's thread and leaves an
-  account connected while the store keeps its grant, and that a grant Zoom refused is stored as
-  ended and stands as a notice until that user is connected again or disconnected.
+  account connected while the store keeps its grant, and that a grant Zoom refused often enough
+  is stored as ended and stands as a notice until it is renewed, or that user is connected again
+  or disconnected.
 - A field added to `EventConference` is drawn on every client that ships rule 2, or it is not
   added.

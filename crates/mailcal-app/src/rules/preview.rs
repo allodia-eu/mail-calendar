@@ -3,9 +3,9 @@
 //! an action without its folder or its addresses) is left out rather than shown as an error.
 
 use engine_api::{MailRule, Mailbox, Match, RuleVocabulary};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     labels::LabelLook,
-    rules::{RuleConditionKind, RuleSummary},
+    mail_rules::{RuleConditionKind, RuleSummary},
 };
 
 use super::{

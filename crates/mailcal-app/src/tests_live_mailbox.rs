@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::AccountId;
 use fakes::{FakeProvider, account, app, flat_previews, flat_subjects, message, msg};
-use mailcal_viewmodel::{SearchScope, ViewMode};
+use mailcal_rules::SearchScope;
+use mailcal_viewmodel::ViewMode;
 
 use super::{Intent, Surface, sync::STREAM_CHUNK_SIZE};
 use crate::tests_fakes as fakes;
@@ -43,7 +44,7 @@ async fn a_live_commit_keeps_the_rows_of_a_list_whose_cache_was_dropped() {
     let before = flat_subjects(&app.mailbox_list());
     assert!(before.contains(&"From one".to_owned()) && before.contains(&"From two".to_owned()));
 
-    app.invalidate_list_cache();
+    app.drop_list_rows();
 
     let one = AccountId::try_from("acct-1").unwrap();
     app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")], &[], 0);
@@ -110,7 +111,7 @@ async fn a_live_commit_over_a_dropped_cache_does_not_shrink_the_list_to_its_delt
     assert_eq!(flat_subjects(&app.mailbox_list()).len(), 3);
 
     let one = AccountId::try_from("acct-1").unwrap();
-    app.invalidate_list_cache();
+    app.drop_list_rows();
     app.apply_live_mail_delta(&one, &[message("m2", "a", "Second")], &[], 0);
 
     assert_eq!(
@@ -135,7 +136,7 @@ async fn a_first_commit_still_paints_before_the_authoritative_rebuild() {
     );
     // Discover the inbox key (the unified projection needs it) without any mail landing yet.
     app.dispatch(Intent::RefreshMail).await;
-    app.invalidate_list_cache();
+    app.drop_list_rows();
     // Reloading clears the staleness, as the pass's own rebuild does.
     app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
 
@@ -421,7 +422,7 @@ async fn a_live_commit_keeps_the_senders_photos() {
     app.apply_live_mail_delta(&one, &[from_ada], &[], 0);
 
     let rows = app.mailbox_list().rows;
-    let Some(mailcal_viewmodel::view::SnapshotRow::Flat(row)) = rows.first() else {
+    let Some(mailcal_rules::SnapshotRow::Flat(row)) = rows.first() else {
         panic!("one flat row: {rows:?}");
     };
     assert_eq!(

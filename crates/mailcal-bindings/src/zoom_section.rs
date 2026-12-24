@@ -7,7 +7,7 @@ use std::{
     sync::Mutex,
 };
 
-use mailcal_viewmodel::calendar::ServiceAccount;
+use mailcal_rules::calendar::ServiceAccount;
 
 use crate::{AccountChangeRefusal, BrowserSignIn, ControlState, MailcalApp};
 

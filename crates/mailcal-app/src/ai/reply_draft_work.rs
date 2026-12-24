@@ -10,7 +10,7 @@ use mailcal_account::drafted_reply_keyword;
 use mailcal_ai::{
     DraftRequest, Exemplars, LanguageCode, StyleGuide, ThreadMessage, corpus, draft_reply,
 };
-use mailcal_viewmodel::{SignatureSlotKind, sent_ids};
+use mailcal_rules::{SignatureSlotKind, sent_ids};
 
 use super::{AiFailure, AiRun, reply_draft_flow::Made};
 use crate::{App, CompositionId, reference::MessageRef};
@@ -142,7 +142,7 @@ impl<P: Provider> App<P> {
             date: original
                 .sent_at
                 .or(original.received_at)
-                .map_or_else(String::new, crate::query::format_instant),
+                .map_or_else(String::new, mailcal_rules::text::format_instant),
             body,
         }];
         let signatures: Vec<String> = [

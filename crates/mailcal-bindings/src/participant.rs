@@ -60,7 +60,7 @@ pub struct PeopleFold {
 #[must_use]
 #[uniffi::export]
 pub fn people_fold(count: u32) -> PeopleFold {
-    let (shown, hidden) = mailcal_viewmodel::people_fold(count as usize);
+    let (shown, hidden) = mailcal_rules::people_fold(count as usize);
     PeopleFold {
         shown: u32::try_from(shown).unwrap_or(u32::MAX),
         hidden: u32::try_from(hidden).unwrap_or(u32::MAX),

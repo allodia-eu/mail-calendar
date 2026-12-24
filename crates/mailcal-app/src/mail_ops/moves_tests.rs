@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::{MailEdit, Mailbox, MailboxId, MailboxKind, ProviderKey};
 use engine_core::membership::Memberships;
-use mailcal_viewmodel::RowAction;
+use mailcal_rules::RowAction;
 
 use crate::{
     Intent,

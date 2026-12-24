@@ -19,7 +19,8 @@ use std::{
 };
 
 use engine_api::{AccountId, Engine};
-use mailcal_viewmodel::{CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ViewMode};
+use mailcal_rules::{CalendarSnapshot, ContactsSnapshot};
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 use tokio::sync::watch;
 
 pub mod account_links;
@@ -49,9 +50,11 @@ mod default_mail_app;
 mod dispatch;
 mod display_settings;
 mod draft_ops;
+mod folder_counts;
 mod folder_pane;
 mod folder_pane_snapshot;
 mod form_factor;
+mod grant_refusals;
 mod helpers;
 mod hidden_rows;
 mod outbox_ops;
@@ -140,7 +143,7 @@ use background_sync::NotifyMarksState;
 pub use background_sync::{AccountNewMail, BackgroundNewMail, NewMailPreview};
 pub use calendar_cache::{CalendarPage, MonthPage};
 use calendar_prefs::CalendarPrefsState;
-pub use compose_request::{ComposeKind, ComposeOpening, QuoteSource};
+pub use compose_request::{ComposeOpening, QuoteSource};
 pub use composer_image::{
     MAX_INLINE_IMAGE_BYTES, image_data_url, image_data_url_from_bytes, is_raster_picture,
 };
@@ -150,7 +153,8 @@ pub use display_settings::DisplaySettings;
 use display_settings::DisplaySettingsState;
 use draft_ops::DraftState;
 pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importance::*, moved::*};
-pub use helpers::{export_file_name, forward_subject, reply_subject};
+pub use grant_refusals::GrantRefusals;
+pub use helpers::export_file_name;
 pub use invitations_fallback::ReplyPrompt;
 pub use invitations_rsvp::InvitationResponse;
 pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
@@ -160,7 +164,7 @@ pub use prefetch::default_prefetch_size_limit;
 pub use protocol::{
     AppObserver, BulkAction, CalendarWriteStatus, ComposerBlob, CompositionId, ContactWriteStatus,
     ContactsIntent, DraftStatus, DraftsIntent, EventIntent, FolderIntent, Intent, OutboxIntent,
-    RecipientSuggestion, SearchScope, SendStatus, StagedAttachment, Surface,
+    SearchScope, SendStatus, StagedAttachment, Surface,
 };
 pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;
@@ -172,9 +176,7 @@ use row_cache::CachedRows;
 use scope::Scope;
 use send_settings::SendSettingsState;
 use signatures::SignatureState;
-pub use signatures::{
-    SIGNATURE_IMAGE_LIMIT_BYTES, SignatureBody, SignatureChange, signature_image, signature_name,
-};
+pub use signatures::{SignatureBody, SignatureChange};
 pub use signin_expired::SignInsSeen;
 use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
@@ -255,10 +257,9 @@ pub struct App<P> {
     list_views: Mutex<list_view::ListViewState>,
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
-    /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
-    /// [`PAGE`] on [`Intent::ShowMore`], and resets on any navigation that changes the list.
-    /// A background sync preserves it.
-    visible_limit: Mutex<usize>,
+    /// How far down the mailbox list is shown and read. Grows on [`Intent::ShowMore`], resets on
+    /// any navigation that changes the list; a background sync preserves it.
+    list_window: Mutex<window::ListWindow>,
     search: Mutex<snapshot_search::SearchState>,
     timezone: Mutex<TimeZoneState>,
     /// The persisted per-account synchronisation-behaviour choices (push vs. poll). The
@@ -343,6 +344,8 @@ pub struct App<P> {
     /// [`row_cache_dropped`](Self::row_cache_dropped) for why the two ways of getting there are
     /// not the same.
     row_cache: Mutex<Option<CachedRows>>,
+    /// How many messages the shown folders hold, counted after their rows ([`folder_counts`]).
+    folder_counts: folder_counts::FolderCountStore,
     /// Whether the cached list was **dropped** rather than never read, which the live path
     /// (`live_mailbox`) must tell apart: a streamed commit seeds a never-loaded list (a first
     /// sync, nothing on screen to lose) but never a dropped one, whose rows on screen a delta
@@ -356,7 +359,7 @@ pub struct App<P> {
     /// reports it filed where it was; [`cached_rows`](crate::App::cached_rows) drops it once the
     /// store has it gone or elsewhere, so the set self-prunes and a failed edit reappears.
     pending_removals: Mutex<hidden_rows::HiddenRows>,
-    /// Bumped on every [`invalidate_list_cache`](Self::invalidate_list_cache). A row load
+    /// Bumped on every [`drop_list_rows`](Self::drop_list_rows). A row load
     /// captures this before reading the store and refuses to cache its result if the value
     /// moved while the read was in flight: so a slow pre-sync load can't land after the
     /// post-sync invalidation and resurrect stale rows.
@@ -367,7 +370,7 @@ pub struct App<P> {
     /// Each account's labels as rows draw them, dated by a generation ([`label_books`](crate::label_books)).
     label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
     /// Each account's listed labels, `None` where it offers none; kept past a dropped book.
-    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_viewmodel::labels::LabelLook>>>>,
+    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_rules::labels::LabelLook>>>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the

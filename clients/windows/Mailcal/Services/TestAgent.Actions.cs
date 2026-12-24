@@ -71,7 +71,7 @@ internal static partial class TestAgent
     private static AutomationPeer Usable(JsonObject request)
     {
         var peer = PeerOf(HandleIn(request));
-        if (!peer.IsEnabled())
+        if (!CanBeActedOn(peer))
         {
             throw new AgentException($"'{peer.GetName()}' is disabled", "disabled", new JsonObject { ["element"] = Describe(peer) });
         }

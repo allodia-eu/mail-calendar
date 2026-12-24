@@ -6,9 +6,9 @@
 //! rule 1), so they run on every rebuild regardless of what the list is showing.
 
 use engine_api::{AccountId, Provider};
+use mailcal_rules::{AccountFolderRow, FolderRow, mark_label_folders, stamp_folder_actions};
 use mailcal_viewmodel::{
-    AccountFolderRow, AccountRow, FolderRow, MailboxListSnapshot, QueuedRow, mark_label_folders,
-    queued_rows, stamp_folder_actions, with_folder_changes,
+    AccountRow, MailboxListSnapshot, QueuedRow, queued_rows, with_folder_changes,
 };
 
 use crate::App;
@@ -73,7 +73,7 @@ impl<P: Provider> App<P> {
         let queued = self.queued_folder_changes(account).await;
         let (mailboxes, pending) = with_folder_changes(&stored, &queued);
         let manages_folders = self.manages_folders(account).await;
-        let mut folders = mailcal_viewmodel::sorted_folder_rows(&mailboxes);
+        let mut folders = mailcal_rules::sorted_folder_rows(&mailboxes);
         stamp_folder_actions(&mut folders, manages_folders, &pending);
         if self.folders_are_labels(account).await == Some(true) {
             mark_label_folders(&mut folders, &mailboxes);

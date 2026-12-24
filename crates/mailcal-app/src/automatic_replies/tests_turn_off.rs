@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use engine_api::ProviderError;
-use mailcal_viewmodel::automatic_replies::ReplyResult;
+use mailcal_rules::automatic_replies::ReplyResult;
 
 use super::{C, I, act, at, change, fixture, form, reply, type_message};
 use crate::{

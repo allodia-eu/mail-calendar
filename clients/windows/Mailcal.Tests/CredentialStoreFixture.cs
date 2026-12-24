@@ -32,6 +32,13 @@ internal sealed class FakeCredentialManager : ICredentialManager
     /// <summary>With <see cref="RefuseAt"/>: refuses every call from there on.</summary>
     internal bool RefusesOn { get; init; }
 
+    /// <summary>Answers that this write or delete was done, counted from 0 as <see cref="KillAt"/> is, and does
+    /// nothing. Credential Manager can, where several processes write at once.</summary>
+    internal int? LoseAt { get; init; }
+
+    /// <summary>With <see cref="LoseAt"/>: that write leaves nothing under its target, not what was there.</summary>
+    internal bool LosesWhatWasThere { get; init; }
+
     internal Func<string, bool> CannotDelete { get; set; } = _ => false;
     internal Func<string, bool> CannotRead { get; set; } = _ => false;
     internal bool CannotList { get; set; }
@@ -78,7 +85,16 @@ internal sealed class FakeCredentialManager : ICredentialManager
         {
             throw new CredentialStoreException("no allowance left");
         }
-        if (_changes++ == KillAt)
+        var change = _changes++;
+        if (change == LoseAt)
+        {
+            if (LosesWhatWasThere)
+            {
+                _stored.Remove(target);
+            }
+            return;
+        }
+        if (change == KillAt)
         {
             if (Torn is { } share)
             {
@@ -92,7 +108,12 @@ internal sealed class FakeCredentialManager : ICredentialManager
     public void Delete(string target)
     {
         Call(CannotDelete(target));
-        if (_changes++ == KillAt)
+        var change = _changes++;
+        if (change == LoseAt)
+        {
+            return;
+        }
+        if (change == KillAt)
         {
             throw new KilledException();
         }
@@ -193,7 +214,7 @@ internal static class Credentials
 
 /// <summary>The store of the release that knows no slots, kept as it shipped: it is what somebody who
 /// goes back runs, and what runs beside an updated package.</summary>
-internal sealed class TodaysStore(ICredentialManager manager)
+internal sealed class SlotlessStore(ICredentialManager manager)
 {
     private const string IndexTarget = Credentials.Prefix + "account-index";
 

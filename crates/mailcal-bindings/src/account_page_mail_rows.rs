@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use mailcal_viewmodel::{AccountSyncRow, SyncStrategyKind};
+use mailcal_rules::{AccountSyncRow, SyncStrategyKind};
 
 use crate::account_work::{Hold, PageWork};
 

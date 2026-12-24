@@ -16,7 +16,7 @@ use engine_core::{
     calendar::{Event, RelativeTo, Trigger},
     time::{CalendarDate, CalendarDateTime, LocalDateTime, TimeZoneId, UtcDateTime},
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     EventAttendee,
     calendar::{
         days::{date_at, from_civil},
@@ -132,7 +132,7 @@ pub struct EventDetail {
     pub invitee_editability: InviteeEditability,
     /// This account's own answer, when it may change it from the calendar: it is invited, does
     /// not organise the meeting, and has a way to tell the organiser. `None` offers no answer.
-    pub my_answer: Option<mailcal_viewmodel::ResponseStatus>,
+    pub my_answer: Option<mailcal_rules::ResponseStatus>,
     /// The occurrence this detail describes, as the token that named it, or empty when it
     /// describes the **series**, which is what an agenda row and a one-off event always do.
     ///
@@ -145,7 +145,7 @@ pub struct EventDetail {
     /// Everyone on the event, organiser first; empty for an appointment nobody was invited to.
     ///
     /// **Attacker-controlled plain text**, projected by
-    /// [`mailcal_viewmodel::event_attendees`]: one row per address, an unanswered organiser
+    /// [`mailcal_rules::event_attendees`]: one row per address, an unanswered organiser
     /// counted as attending, and every name and address sanitised. Attendees are **read-only**
     /// throughout the product; editing them means sending iTIP updates, which is a separate
     /// feature: so an editor shows this list without offering to change it.

@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mailcal_viewmodel::AccountSignatureAssignment;
+use mailcal_rules::AccountSignatureAssignment;
 use serde::{Deserialize, Serialize};
 
 // Which writing style each account drafts in, the own endpoint, the jurisdiction mode.
@@ -31,6 +31,8 @@ mod reply_fallback;
 mod label_attrs;
 // The name an account sends under, its sanitiser, and its accessors.
 mod sender_name;
+// How often each account's stored sign-in was refused, and when that began to need a person.
+mod sign_in_refusals;
 // Which signature each account uses in each slot, and its accessors.
 mod signature_slots;
 mod sync;
@@ -42,12 +44,13 @@ pub use display::{CalendarPrefs, DefaultCalendar};
 pub(crate) use file::replace_file;
 pub use file::{load_preferences, preferences_path, save_preferences};
 pub use label_attrs::LabelAttrs;
-pub use mailcal_viewmodel::{
+pub use mailcal_rules::{
     Appearance, CalendarLayout, DEFAULT_VISIBLE_HOURS, MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS,
     TimeFormat, WeekStart, clamp_visible_hours, visible_hours_choices,
 };
 pub use reply_fallback::ReplyFallback;
 pub use sender_name::{MAX_SENDER_NAME_CHARS, sanitize_sender_name};
+pub use sign_in_refusals::{Refusals, SignInRefusals};
 pub use sync::{
     AccountSyncSettings, DEFAULT_POLL_INTERVAL, EffectiveSync, MAX_PUSH_FOLDERS,
     MESSAGE_SIZE_LIMITS_MB, MessageSizeLimit, POLL_INTERVALS, SYNC_DEPTHS, SyncDepth, SyncStrategy,
@@ -325,6 +328,10 @@ pub struct Preferences {
     /// [`Preferences::set_folder_depth`].
     #[serde(default)]
     pub deeper_folders: BTreeMap<String, BTreeMap<String, SyncDepth>>,
+    /// How often each account's stored sign-in was refused since it last worked, by account id;
+    /// an account whose sign-in works has no entry (`docs/provider-oauth.md` rule 12).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sign_in_refusals: BTreeMap<String, SignInRefusals>,
     /// The searches the person ran recently, newest first (`docs/search.md`, rule 11).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_searches: Vec<String>,
@@ -380,6 +387,7 @@ impl Default for Preferences {
             collapsed_calendar_groups: BTreeSet::new(),
             collapsed_contact_groups: BTreeSet::new(),
             deeper_folders: BTreeMap::new(),
+            sign_in_refusals: BTreeMap::new(),
             recent_searches: Vec::new(),
             ai: Box::default(),
         }

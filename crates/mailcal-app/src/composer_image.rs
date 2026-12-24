@@ -21,7 +21,7 @@
 use std::path::Path;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use mailcal_viewmodel::raster_media_type;
+use mailcal_rules::raster_media_type;
 
 /// The largest picture that may be shown in the message body.
 ///

@@ -2,7 +2,7 @@
 //! picker finds.
 
 use engine_api::ProviderError;
-use mailcal_viewmodel::{NewLabel, labels_page::LabelsResult};
+use mailcal_rules::{NewLabel, labels_page::LabelsResult};
 
 use super::*;
 use crate::labels_page::LabelsIntent;

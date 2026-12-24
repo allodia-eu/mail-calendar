@@ -25,7 +25,7 @@ use std::{
 
 use engine_api::{AccountId, Provider};
 use mailcal_app::App;
-use mailcal_viewmodel::{AccountSyncRow, PushScope, SyncStrategyKind};
+use mailcal_rules::{AccountSyncRow, PushScope, SyncStrategyKind};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
 
 use crate::SharedRegistry;

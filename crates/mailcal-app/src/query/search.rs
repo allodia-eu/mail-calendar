@@ -3,7 +3,8 @@
 //! Split out of `query.rs` to stay under the 500-line limit.
 
 use engine_api::{AccountId, Provider};
-use mailcal_viewmodel::{ViewMode, searched, view};
+use mailcal_rules::searched;
+use mailcal_viewmodel::{ViewMode, view};
 
 use super::{MessagePage, list::page_from};
 use crate::{App, SearchScope};
@@ -14,7 +15,7 @@ impl<P: Provider> App<P> {
     /// # The scope vocabulary is not reinvented here
     ///
     /// `docs/search.md` already decides what a search covers, and
-    /// `mailcal_viewmodel::HitFilter::for_scope` already implements it. This maps the query's two
+    /// `mailcal_rules::HitFilter::for_scope` already implements it. This maps the query's two
     /// optional narrowings onto that same vocabulary rather than growing a second answer:
     ///
     /// | `account` | `folder` | Scope |

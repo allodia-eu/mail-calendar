@@ -18,11 +18,11 @@
 use std::{collections::BTreeSet, sync::atomic::Ordering, time::Instant};
 
 use engine_api::{AccountId, ContactSourceClass, PeopleFilter, PeopleList, Provider};
-use mailcal_viewmodel::{AddressBookRef, ContactDetail, ContactsSnapshot, contacts};
+use mailcal_rules::{AddressBookRef, ContactDetail, ContactsSnapshot, contacts};
 
 use crate::{
     App, Surface,
-    sync_account::{Reach, reach_of_api, reachability, signin_expired},
+    sync_account::{Reach, pass_verdict, reach_of_api, reachability},
     use_problems::refresh::RefreshedUse,
 };
 
@@ -222,14 +222,12 @@ impl<P: Provider> App<P> {
                     );
                 }
             } else if account.calendar_provider.is_none() {
-                if let Some(reachable) = verdict {
+                let pass = pass_verdict(discovery, &reaches);
+                let pass = self.judge_pass(&account.id, seen, pass);
+                if let Some(reachable) = pass.reachable {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(
-                    &account.id,
-                    seen,
-                    signin_expired(discovery, reaches.into_iter()),
-                );
+                self.apply_signin_expired(&account.id, seen, pass.expired);
             }
         }
         if sources == 0 {
@@ -364,7 +362,7 @@ impl<P: Provider> App<P> {
     /// merge retired its id still opens; returning `None` only when the person is genuinely
     /// gone, never merely renumbered.
     ///
-    /// [`ContactRow`]: mailcal_viewmodel::ContactRow
+    /// [`ContactRow`]: mailcal_rules::ContactRow
     pub async fn contact_detail(&self, id: &str) -> Option<ContactDetail> {
         // A person id is a store-local integer, so it is an id rather than content and may be
         // logged; it is also the only handle that ties a "the sheet opened blank" report to

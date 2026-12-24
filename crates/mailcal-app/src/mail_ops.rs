@@ -32,7 +32,7 @@ mod send;
 mod write;
 
 pub(crate) use drained::queued_removals;
-use mailcal_viewmodel::move_target;
+use mailcal_rules::move_target;
 use result::{ActionOutcome, MailActionError};
 pub(crate) use send::SendOutcome;
 pub(crate) use write::WriteEnd;
@@ -229,7 +229,7 @@ impl<P: Provider> App<P> {
     ///
     /// One conversation is a selection of one, so this runs the batch path in `mail_ops::bulk`
     /// rather than a second copy of the same rules. Which messages move is the view-model's
-    /// [`conversation_moves`](mailcal_viewmodel::conversation_moves), where the folder is
+    /// [`conversation_moves`](mailcal_rules::conversation_moves), where the folder is
     /// [`move_target`]'s.
     pub(super) async fn archive_thread(&self, thread: ThreadRef) {
         self.act_on_selection(vec![RowRef::Thread(thread)], BulkAction::Archive)

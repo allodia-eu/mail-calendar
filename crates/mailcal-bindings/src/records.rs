@@ -2,8 +2,8 @@
 //!
 //! Split out of `lib.rs` to keep it under the 500-line limit. These derive the UniFFI
 //! scaffolding (so the generated Swift/Kotlin see them), and `convert.rs` maps them from
-//! the pure `mailcal-viewmodel` types. `lib.rs` re-exports them so the FFI object and the
-//! conversions reference them at the crate root.
+//! the pure `mailcal-rules` and `mailcal-viewmodel` types. `lib.rs` re-exports them so the FFI
+//! object and the conversions reference them at the crate root.
 //!
 //! The Settings-surface records live in the `settings` submodule, and the folder-pane ones in
 //! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports
@@ -269,10 +269,12 @@ pub struct MailboxListSnapshot {
     /// The rows, in display order (newest first), within the selected folder; at most the
     /// visible window (the first `limit` rows; the host grows it with `Intent::ShowMore`).
     pub rows: Vec<SnapshotRow>,
-    /// How many rows exist in all for this view (flat messages, or threads in threaded mode).
-    /// `rows.len() < total` means more can be shown: the host dispatches `Intent::ShowMore`
-    /// as it scrolls toward the end.
+    /// How many rows this view has in all (messages, or conversations in threaded mode), as far as
+    /// is known. `rows.len() < total` means more can be shown: dispatch `Intent::ShowMore` near
+    /// the end, and at once where the rows do not fill the screen.
     pub total: u64,
+    /// Whether `total` was counted. Show the number only then (`docs/folder-pane.md`, rule 39).
+    pub total_is_exact: bool,
     /// How far back these results were searched, or `None` when the list is not a search.
     ///
     /// Render it beside the results, with a route to the sync-depth setting: an empty search

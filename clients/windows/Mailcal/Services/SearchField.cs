@@ -49,6 +49,12 @@ internal sealed class SearchField
     /// query as no search at all.</summary>
     internal bool IsActive => !string.IsNullOrWhiteSpace(_query);
 
+    /// <summary>The debounce started for <paramref name="pending"/> ran out while the field holds
+    /// <paramref name="shown"/>. Text the field has left asks nothing: a timer's tick already queued
+    /// arrives after the timer was stopped, and would search again for what was just cleared.</summary>
+    internal SearchAsk Settled(string pending, string shown) =>
+        pending == shown ? Typed(pending) : SearchAsk.Nothing;
+
     /// <summary>The field holds <paramref name="text"/> once typing has settled, or at once when it
     /// was emptied.</summary>
     internal SearchAsk Typed(string text)

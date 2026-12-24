@@ -23,7 +23,7 @@
 
 use engine_api::{Event, Horizon, LocalDateTime, Provider, UtcDateTime};
 use mailcal_account::DetailOccurrence;
-use mailcal_viewmodel::calendar::days::{date_at, from_civil};
+use mailcal_rules::calendar::days::{date_at, from_civil};
 
 use crate::{App, reference::EventRef};
 

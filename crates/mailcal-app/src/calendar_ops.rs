@@ -19,7 +19,7 @@ pub(crate) mod video_meeting;
 use std::collections::{HashMap, HashSet};
 
 use engine_api::{AccountId, Event, Provider, ProviderKey};
-use mailcal_viewmodel::calendar::{self, AccountEvent};
+use mailcal_rules::calendar::{self, AccountEvent};
 
 use crate::{
     Account, App, CalendarWriteStatus,

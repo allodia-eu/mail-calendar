@@ -9,8 +9,7 @@ use engine_api::{
     CalendarDate, CalendarDateTime, LocalDateTime, TimeZoneId, UtcDateTime, day_bounds_utc,
     resolve_instant_in, to_local,
 };
-
-use crate::calendar::days::{date_at, day_number, from_civil};
+use mailcal_rules::calendar::days::{date_at, day_number, from_civil};
 
 /// Minutes in a day column.
 pub(super) const DAY_MINUTES: i64 = 24 * 60;

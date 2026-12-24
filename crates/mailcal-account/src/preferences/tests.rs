@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use mailcal_viewmodel::SignatureId;
+use mailcal_rules::SignatureId;
 
 use super::*;
 
@@ -106,6 +106,17 @@ fn save_then_load_round_trips_the_preferences() {
         deeper_folders: BTreeMap::from([(
             "acct-1".to_owned(),
             BTreeMap::from([("archive".to_owned(), SyncDepth::Months(9))]),
+        )]),
+        sign_in_refusals: BTreeMap::from([(
+            "acct-1".to_owned(),
+            crate::SignInRefusals {
+                grant: crate::Refusals {
+                    count: 2,
+                    first_at: 1_770_000_000,
+                    last_at: 1_770_000_060,
+                },
+                ..Default::default()
+            },
         )]),
         ai: Box::new(crate::AiPreferences {
             writing_styles: BTreeMap::from([(

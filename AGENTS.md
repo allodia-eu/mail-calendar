@@ -110,9 +110,10 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
 - **A rule is decided once, in the core.** The check that refuses a change and the screen that
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
-  Three exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in;
-  `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
-  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`; and
+  Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host
+  hand in;
+  `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no runtime and
+  no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`); and
   `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
   whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,
@@ -313,10 +314,10 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   fails on (`cannot find 'X' in scope`). Verify with
   `clients/apple/Scripts/build-and-run.sh --macos --no-run` (add `--iphone`).
 - **A build is not the screen.** `clients/apple/Scripts/test-ui.sh` (XCUITest, simulator only) is
-  the only Apple gate that drives a gesture. CI runs nine of its classes, in
-  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on a PR that touches `clients/apple` and
-  is no draft, on `main` and at a tag, outside `CI OK` except at the tag, so read its result
-  yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
+  the only Apple gate that drives a gesture. CI runs the classes named in
+  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on `main`, at a tag, and on a PR only
+  when asked, by the `ios-simulator` label or a manual run. It is outside `CI OK` except at the tag,
+  so read its result yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
   (`--simulator "iPad Pro 11-inch (M5)"`).
 - **A `#![cfg(unix)]` test file reports `running 0 tests ... ok` on Windows.** Each `cfg` branch
   needs its own test; read the per-file `running N tests` lines.
@@ -364,7 +365,13 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   one that builds nothing. On `main` the change is everything since the last green push. **`CI OK`**
   is the one check to mark required in the ruleset, never individual jobs (a skipped job reports no
   status); while the ruleset does not require it, GitHub merges a red PR, so read it first. Only
-  `main` writes caches. The `apple` job never links `aarch64-apple-ios`.
+  `main` writes GitHub's caches. The `apple` job never links `aarch64-apple-ios`.
+- **CI jobs share compiled crates through a bucket** ([`.github/actions/kache`](.github/actions/kache/action.yml),
+  which says who writes what). A job that compiles the workspace takes that step right after its
+  `Swatinem/rust-cache` step, so the bucket serves only what is not a dependency; `checks` and the
+  packaging jobs (`linux-snap`, `linux-native`) go without. The bucket's key is in no other step's
+  environment; keep it so. The job summary holds the hits and misses, or says why the job built
+  without. A `v*` tag and a fork's PR always do.
 - **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
   apt package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads

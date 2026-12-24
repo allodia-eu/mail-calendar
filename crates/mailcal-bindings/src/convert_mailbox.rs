@@ -3,12 +3,15 @@
 //! to keep each file under the 500-line limit; no FFI macros live here, so the generated
 //! bindings are unaffected.
 
+use mailcal_rules::{
+    AccountFolderRow as AppAccountFolderRow, FlatRow as AppFlatRow,
+    FolderDelete as AppFolderDelete, FolderRole as AppFolderRole, FolderRow as AppFolderRow,
+    MoreOnServer as AppMoreOnServer, SnapshotRow as AppSnapshotRow,
+    ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
+};
 use mailcal_viewmodel::{
-    AccountFolderRow as AppAccountFolderRow, AccountRow as AppAccountRow,
-    EmptyReason as AppEmptyReason, FlatRow as AppFlatRow, FolderDelete as AppFolderDelete,
-    FolderRole as AppFolderRole, FolderRow as AppFolderRow, MailboxListSnapshot as AppSnapshot,
-    MoreOnServer as AppMoreOnServer, SearchHorizon as AppSearchHorizon,
-    SnapshotRow as AppSnapshotRow, ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
+    AccountRow as AppAccountRow, EmptyReason as AppEmptyReason, MailboxListSnapshot as AppSnapshot,
+    SearchHorizon as AppSearchHorizon,
 };
 
 use crate::{
@@ -86,7 +89,7 @@ impl From<AppFlatRow> for FlatRow {
             date: row.date,
             unread: row.unread,
             flagged: row.flagged,
-            draft: row.kind == mailcal_viewmodel::MessageKind::Draft,
+            draft: row.kind == mailcal_rules::MessageKind::Draft,
             has_attachment: row.has_attachment,
             importance: row.importance.into(),
             preview: row.preview,
@@ -130,8 +133,8 @@ impl From<AppThreadMessage> for ThreadMessage {
             preview: message.preview,
             unread: message.unread,
             flagged: message.flagged,
-            outgoing: message.kind == mailcal_viewmodel::MessageKind::Sent,
-            draft: message.kind == mailcal_viewmodel::MessageKind::Draft,
+            outgoing: message.kind == mailcal_rules::MessageKind::Sent,
+            draft: message.kind == mailcal_rules::MessageKind::Draft,
             has_attachment: message.has_attachment,
             importance: message.importance.into(),
             labels: message.labels.shown.into_iter().map(Into::into).collect(),
@@ -183,6 +186,7 @@ impl From<AppSnapshot> for MailboxListSnapshot {
             mode: snapshot.mode.into(),
             rows: snapshot.rows.into_iter().map(SnapshotRow::from).collect(),
             total: snapshot.total as u64,
+            total_is_exact: snapshot.total_is_exact,
             search_horizon: snapshot.search_horizon.map(SearchHorizon::from),
             empty_reason: snapshot.empty_reason.map(EmptyReason::from),
             more_on_server: snapshot.more_on_server.map(MoreOnServer::from),

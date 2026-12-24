@@ -4,7 +4,7 @@
 use engine_api::{
     AccountId, FailureClass, Provider, RulesEffect, VacationPrecondition, VacationResponse,
 };
-use mailcal_viewmodel::automatic_replies::{ReplyFailure, ReplyResult, ReplyRulesEffect};
+use mailcal_rules::automatic_replies::{ReplyFailure, ReplyResult, ReplyRulesEffect};
 
 use super::{Change, Read, Reading, RepliesState, draft, work::failure};
 use crate::App;

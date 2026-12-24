@@ -5,7 +5,7 @@
 //! Keeping them apart is also what keeps each under the line limit.
 
 use engine_api::{ParticipantRole, ParticipationStatus};
-use mailcal_viewmodel::ResponseStatus;
+use mailcal_rules::ResponseStatus;
 
 use crate::{
     invitations::{diary_participation, owns_or_organizes},

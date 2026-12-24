@@ -102,7 +102,7 @@ impl<P: Provider> App<P> {
     /// mean two provider fetches for one face.
     pub(crate) fn attach_contact_photos(
         &self,
-        snapshot: &mut mailcal_viewmodel::ContactsSnapshot,
+        snapshot: &mut mailcal_rules::ContactsSnapshot,
     ) -> Vec<CanonicalEmail> {
         let mut photos = self.avatar_photos.lock().expect("avatar mutex poisoned");
         let mut wanted = Vec::new();
@@ -362,10 +362,8 @@ fn unanswered(previous: Option<&PhotoState>) -> PhotoState {
 ///
 /// Every row shape names exactly one sender: a flat row its own, a thread row its latest;
 /// so there is nothing here to fail.
-fn row_sender(
-    row: &mut mailcal_viewmodel::view::SnapshotRow,
-) -> (&str, &mut mailcal_viewmodel::Avatar) {
-    use mailcal_viewmodel::view::SnapshotRow;
+fn row_sender(row: &mut mailcal_rules::SnapshotRow) -> (&str, &mut mailcal_rules::Avatar) {
+    use mailcal_rules::SnapshotRow;
     match row {
         SnapshotRow::Flat(flat) => (flat.from_address.as_str(), &mut flat.avatar),
         SnapshotRow::Thread(thread) => (thread.latest_from_address.as_str(), &mut thread.avatar),

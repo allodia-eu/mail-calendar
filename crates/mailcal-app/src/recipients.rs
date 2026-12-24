@@ -24,7 +24,7 @@ const SUGGESTION_LIMIT: usize = 8;
 
 /// One ranked recipient suggestion for the composer.
 ///
-/// Deliberately **not** named `RecipientSuggestion`: [`crate::protocol::RecipientSuggestion`]
+/// Deliberately **not** named `RecipientSuggestion`: [`mailcal_rules::RecipientSuggestion`]
 /// already exists and means something entirely different (the To/Cc a reply is pre-filled
 /// with). Two types with one name, one of them plural-ish and both about recipients, is a
 /// confusion that would be paid for repeatedly at every call site.

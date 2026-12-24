@@ -6,7 +6,7 @@
 
 use engine_api::Provider;
 use mailcal_account::SwipeAction;
-use mailcal_viewmodel::{SwipeActionKind, SwipeDirection, SwipeSettings};
+use mailcal_rules::{SwipeActionKind, SwipeDirection, SwipeSettings};
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 
@@ -99,7 +99,7 @@ fn to_action(kind: SwipeActionKind) -> SwipeAction {
 #[cfg(test)]
 mod tests {
     use mailcal_account::{MessageGrouping, SwipeAction, load_preferences};
-    use mailcal_viewmodel::SwipeDirection;
+    use mailcal_rules::SwipeDirection;
 
     use super::SwipeSettingsState;
     use crate::preferences_file::ScratchPreferences;

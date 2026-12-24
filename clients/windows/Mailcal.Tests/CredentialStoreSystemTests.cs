@@ -1,6 +1,7 @@
 // The credential store over the system's own lock and the real Credential Manager, each case in a
 // namespace of its own that it empties again: never the app's. They store little, because all of a
-// user's credentials share one small allowance (docs/credential-record.md, section 3).
+// user's credentials share one small allowance, and never from two processes at once but for those the
+// store's own lock keeps apart: Credential Manager can lose a call then (docs/credential-record.md, section 3).
 
 using System.Diagnostics;
 using System.Globalization;
@@ -116,7 +117,7 @@ public sealed class CredentialStoreSystemTests : IDisposable
     public async Task AProcessKilledBetweenAnyTwoWritesLeavesAWholeValue()
     {
         // Replacing one of three chunks by another: three writes, and the third is the commit.
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(async change =>
+        for (var change = 0; change < 4; change++)
         {
             var prefix = $"{_prefix}{change}:";
             Open(prefix, CredentialRelease.Writing).Save(Id, Config("old", 5000));
@@ -124,7 +125,7 @@ public sealed class CredentialStoreSystemTests : IDisposable
             await child.Reached();
             child.Kill();
             Assert.Equal([Config(change < 3 ? "old" : "new", 5000)], Open(prefix, CredentialRelease.Reading).Configs());
-        }));
+        }
     }
 
     [Fact(Skip = WindowsOnly, SkipUnless = nameof(OnWindows))]

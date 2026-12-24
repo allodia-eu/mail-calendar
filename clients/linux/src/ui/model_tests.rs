@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use mailcal_bindings::{SelectedRow, ThreadMessage, ThreadRow};
+use mailcal_bindings::{MailboxListSnapshot, SelectedRow, ThreadMessage, ThreadRow};
 
-use super::{kept_expanded, representative};
+use super::{empty_mailbox, kept_expanded, list_count, representative};
 use crate::ui::mailbox::ThreadKey;
 
 fn message(key: &str, draft: bool) -> ThreadMessage {
@@ -108,4 +108,19 @@ fn leaving_a_conversation_folds_it_and_a_selection_of_several_changes_nothing() 
         thread_id: "a".to_owned(),
     };
     assert!(kept_expanded(&open, &[other]).is_empty());
+}
+
+#[test]
+fn the_header_says_a_number_only_once_it_was_counted() {
+    let counted = MailboxListSnapshot {
+        total: 18,
+        total_is_exact: true,
+        ..empty_mailbox()
+    };
+    assert_eq!(list_count(&counted), "18 conversations");
+    let more_than_that = MailboxListSnapshot {
+        total_is_exact: false,
+        ..counted
+    };
+    assert_eq!(list_count(&more_than_that), "");
 }

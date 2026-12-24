@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use engine_provider::MailEdit;
 use fakes::{EditGate, FakeProvider, account, app, message, msg};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::MailboxListSnapshot;
 
 use crate::{
     ActionOutcome, App, BulkAction, Intent, MailActionError, RowRef, SendActionError,

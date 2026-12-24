@@ -9,7 +9,7 @@ use engine_api::{
     AutoReply, ProviderError, ReplyAudience, UtcDateTime, VacationResponse, VacationVocabulary,
     VacationWindow, WindowSupport,
 };
-use mailcal_viewmodel::automatic_replies::{
+use mailcal_rules::automatic_replies::{
     AutomaticRepliesView, ReplyAudienceView, ReplyBody, ReplyBound, ReplyFailure, ReplyFormView,
     ReplyListState, ReplyOffer, ReplyRefusal, ReplyResult, ReplyWindow,
 };

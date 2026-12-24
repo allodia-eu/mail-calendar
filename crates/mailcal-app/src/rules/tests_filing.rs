@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use engine_api::{
     Action, MailRule, MailboxId, MailboxPath, MailboxRole, Match, RuleFeature, RuleMailbox, Support,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     FolderRole,
-    rules::{RuleActionKind, RuleActionSummary},
+    mail_rules::{RuleActionKind, RuleActionSummary},
 };
 
 use super::{

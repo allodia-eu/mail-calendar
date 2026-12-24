@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use engine_api::{
     AccountId, AttachmentPartId, Message, MessageAttachmentContent, Provider, SystemKeyword,
 };
-use mailcal_viewmodel::{AttachmentRow, ReadingSnapshot};
+use mailcal_rules::{AttachmentRow, ReadingSnapshot};
 
 use self::header::{attachment_row, sanitized_html};
 pub(crate) use self::header::{format_address, format_addresses};

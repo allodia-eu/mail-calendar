@@ -6,7 +6,7 @@ use engine_api::ConferenceText;
 use mailcal_account::{
     EditorMeeting as AppEditorMeeting, MeetingChange as AppMeetingChange, MeetingChoice,
 };
-use mailcal_viewmodel::calendar::{
+use mailcal_rules::calendar::{
     MeetingDefault as AppMeetingDefault, MeetingOption as AppMeetingOption,
     VideoconferencingPage as AppVideoconferencingPage,
 };

@@ -5,11 +5,12 @@
 
 use engine_api::{AccountId, MessageIdHeader, ProviderKey};
 use mailcal_composer::{Block, ComposerDocument, Paragraph};
+use mailcal_rules::compose::ComposeKind;
 
 use super::mail_fake::{ThreadProvider, app_and_logs, original_message, staging_dir};
 use crate::{
-    ComposeKind, ComposeOrigin, ComposerState, CompositionId, DraftStatus, DraftsIntent, Intent,
-    MessageRef, MovedComposer, MovedSignature,
+    ComposeOrigin, ComposerState, CompositionId, DraftStatus, DraftsIntent, Intent, MessageRef,
+    MovedComposer, MovedSignature,
 };
 
 const DOCUMENT: &str = r#"{"blocks":[{"Paragraph":{"content":[{"Text":{"text":"Half a reply","bold":false,"italic":false,"underline":false}}]}}],"attachments":[]}"#;

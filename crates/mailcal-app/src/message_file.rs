@@ -13,7 +13,7 @@ use std::{fs::File, io::Read, path::Path};
 use engine_api::{
     AttachmentPartId, Provider, RawMime, StandaloneMessage, extract_attachment, read_message,
 };
-use mailcal_viewmodel::{ReadingOrigin, ReadingSnapshot, reading_date};
+use mailcal_rules::{ReadingOrigin, ReadingSnapshot, reading_date};
 
 use crate::{
     App,

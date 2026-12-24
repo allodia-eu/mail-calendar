@@ -153,7 +153,7 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Option<Vec
     let mut answered_a_must = false;
     for offset in 0..=i64::from(SUGGESTION_DAYS_AHEAD) {
         let day = ask.first_day + offset;
-        if offset > 0 && crate::calendar::days::weekday(day) >= 5 {
+        if offset > 0 && mailcal_rules::calendar::days::weekday(day) >= 5 {
             continue;
         }
         let Some(bounds) = day_span(date_of(day), ask.zone) else {

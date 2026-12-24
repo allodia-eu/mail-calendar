@@ -3,7 +3,7 @@
 //! [`crate::invitations_tests`].
 
 use engine_api::{CalendarDate, ParticipantRole, ParticipationStatus};
-use mailcal_viewmodel::{InvitationKind, ResponseStatus};
+use mailcal_rules::{InvitationKind, ResponseStatus};
 
 use crate::{
     invitations::{DiaryEntry, count_conflicts, diary_participation, proposed_hold},

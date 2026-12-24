@@ -142,7 +142,7 @@ pub struct SignatureOutcome {
 #[uniffi::export]
 #[must_use]
 pub fn signature_image_refusal(media_type: String, size: u64) -> Option<SignatureImageRefusal> {
-    mailcal_app::signature_image(&media_type, size)
+    mailcal_rules::signature_image(&media_type, size)
         .err()
         .map(Into::into)
 }
@@ -152,5 +152,5 @@ pub fn signature_image_refusal(media_type: String, size: u64) -> Option<Signatur
 #[uniffi::export]
 #[must_use]
 pub fn signature_name_refusal(name: String) -> Option<SignatureRefusal> {
-    mailcal_app::signature_name(&name).err().map(Into::into)
+    mailcal_rules::signature_name(&name).err().map(Into::into)
 }

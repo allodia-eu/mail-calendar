@@ -18,18 +18,15 @@ use futures::channel::oneshot;
 use crate::{
     Account, App, MailboxConnector,
     connectivity::throttled_for,
+    signin_expired::PassVerdict,
     sync_unbound::{still_listed, sync_unbound_folders},
 };
 
 /// The result of one per-account sync pass.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SyncAccountOutcome {
-    /// Whether this pass reached the server (`None` means every attempted scope was busy).
-    pub(crate) reachable: Option<bool>,
-    /// Whether the account's stored credential was **refused with nothing else working** this pass
-    /// ([`signin_expired`]) (`Some(true)` raises the "your sign-in expired) reconnect" prompt,
-    /// `Some(false)` clears it, `None` leaves it alone (nothing this pass proves either way).
-    pub(crate) signin_expired: Option<bool>,
+    /// Whether this pass reached the server, and what the server made of the account's sign-in.
+    pub(crate) verdict: PassVerdict,
     /// How many scopes were skipped because another sync already held them.
     pub(crate) busy_scopes: usize,
     /// The longest wait any scope's provider **named** this pass, where one did.
@@ -78,8 +75,11 @@ pub(crate) async fn sync_account_providers<P: Provider, K: SyncObserver>(
     if account.providers.is_empty() {
         log::info!("sync[a{acct}]: skipped; no live mail providers");
         return SyncAccountOutcome {
-            reachable: None,
-            signin_expired: None,
+            verdict: PassVerdict {
+                reachable: None,
+                expired: None,
+                accepted: false,
+            },
             busy_scopes: 0,
             throttled_for: None,
             throttled: None,
@@ -132,8 +132,7 @@ pub(crate) async fn sync_account_providers<P: Provider, K: SyncObserver>(
     log_pass(acct, &report, &folder_reaches);
 
     SyncAccountOutcome {
-        reachable: reachability(list_reach, folder_reaches.iter().copied()),
-        signin_expired: signin_expired(list_reach, folder_reaches.iter().copied()),
+        verdict: pass_verdict(list_reach, &folder_reaches),
         busy_scopes: usize::from(list_reach == Reach::Busy)
             + folder_reaches.iter().filter(|r| **r == Reach::Busy).count(),
         throttled_for: longest_stated_wait(&report),
@@ -341,4 +340,4 @@ fn longest_stated_wait(report: &MailSyncReport) -> Option<Duration> {
 #[path = "sync_reach.rs"]
 mod reach;
 use reach::throttled;
-pub(crate) use reach::{Reach, reach_of, reach_of_api, reachability, signin_expired};
+pub(crate) use reach::{Reach, pass_verdict, reach_of, reach_of_api, reachability};

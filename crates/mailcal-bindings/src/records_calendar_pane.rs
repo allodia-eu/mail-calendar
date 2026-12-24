@@ -1,12 +1,14 @@
 //! The calendar pane's records: the mini month and the calendars grouped by account
 //! (`docs/calendar-pane.md`).
 
-use mailcal_app::calendar_pane::{
-    CalendarPane as AppCalendarPane, CalendarSeat as AppCalendarSeat,
-};
-use mailcal_viewmodel::calendar::pane::{
-    CalendarGroup as AppCalendarGroup, MiniDay as AppMiniDay, MiniMonth as AppMiniMonth,
-    MiniWeek as AppMiniWeek, NewEventCalendars as AppNewEventCalendars, ShownSpan as AppShownSpan,
+use mailcal_app::calendar_pane::CalendarPane as AppCalendarPane;
+use mailcal_rules::calendar::{
+    focus::CalendarSeat as AppCalendarSeat,
+    pane::{
+        CalendarGroup as AppCalendarGroup, MiniDay as AppMiniDay, MiniMonth as AppMiniMonth,
+        MiniWeek as AppMiniWeek, NewEventCalendars as AppNewEventCalendars,
+        ShownSpan as AppShownSpan,
+    },
 };
 
 use crate::{CalendarLayout, CalendarRow, RecurrenceWeekday};

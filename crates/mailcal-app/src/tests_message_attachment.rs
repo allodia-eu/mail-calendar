@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{FakeProvider, account, app, message, msg};
-use mailcal_viewmodel::{AttachmentRow, ReadingOrigin};
+use mailcal_rules::{AttachmentRow, ReadingOrigin};
 
 use crate::{
     Intent, ReaderId, Surface,

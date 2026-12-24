@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AutoReply, ProviderError, VacationResponse};
-use mailcal_viewmodel::automatic_replies::{ReplyBound, ReplyFailure, ReplyListState, ReplyResult};
+use mailcal_rules::automatic_replies::{ReplyBound, ReplyFailure, ReplyListState, ReplyResult};
 
 use super::{
     C, I, act, at, change, fixture, form, holiday, html, reply, set_date, set_time, type_message,

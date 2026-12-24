@@ -225,7 +225,7 @@ async fn a_read_does_not_warm_the_uis_list_cache() {
     let app = app(vec![account("acct-1", provider)], &surfaces);
     let account_id = AccountId::try_from("acct-1").unwrap();
     app.dispatch(Intent::RefreshMail).await;
-    app.invalidate_list_cache();
+    app.drop_list_rows();
 
     app.query_folder_page(&account_id, Some("a"), false, 0, 20)
         .await;

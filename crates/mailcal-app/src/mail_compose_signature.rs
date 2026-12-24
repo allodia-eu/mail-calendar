@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use engine_api::{ContentIdHeader, DraftAttachment};
 use mailcal_composer::{Block, ComposerDocument};
-use mailcal_viewmodel::decode_data_image;
+use mailcal_rules::decode_data_image;
 
 use crate::helpers::content_id_for;
 

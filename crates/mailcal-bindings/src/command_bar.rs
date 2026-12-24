@@ -8,7 +8,7 @@
 //! same item in a row menu does: the single-message form for an item with a `target`, the batch
 //! over the selection for one without, and a question first where `confirm` is set.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     Command as AppCommand, CommandBar as AppCommandBar, CommandItem as AppCommandItem,
 };
 

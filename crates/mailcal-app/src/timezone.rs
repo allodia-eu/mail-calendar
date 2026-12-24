@@ -10,7 +10,7 @@
 //! the picker lists (`UTC`, `Asia/Kolkata`), so the picker always finds the active zone.
 
 use engine_api::{Provider, TimeZoneId, primary_zone};
-use mailcal_viewmodel::TimeZoneSnapshot;
+use mailcal_rules::TimeZoneSnapshot;
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 

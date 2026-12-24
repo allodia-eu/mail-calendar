@@ -187,10 +187,19 @@ public sealed partial class MailboxModel
         .Where(built => !IsRowHidden(built.Id))
         .ToList();
         Reconcile(Rows, rows, row => row.Id, SameRow, (row, wanted) => row.CopyFrom(wanted));
-        // Record the full count and release the "show more" guard: this snapshot is the answer
+        // Record what there is in all and release the "show more" guard: this snapshot is the answer
         // to any in-flight request, so the view may ask for the next page once it scrolls again.
+        // The total can pass the rows without a row being added, which no scroll event tells.
+        // Raised on that change alone: a row a swipe withholds keeps this true, and asking on
+        // every snapshot would then ask without end.
         _total = snapshot.Total;
+        _totalIsExact = snapshot.TotalIsExact;
         _loadMorePending = false;
+        if (HasMore != _hadMore)
+        {
+            _hadMore = HasMore;
+            Raise(nameof(HasMore));
+        }
         // A flag or a read state the selection holds moves without the selection moving, and the
         // bar names whichever half changes something.
         RefreshSelectionBar();

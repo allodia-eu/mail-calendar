@@ -14,11 +14,11 @@ use std::{
 };
 
 use engine_api::{Engine, Provider};
-use mailcal_viewmodel::ContactsSnapshot;
+use mailcal_rules::ContactsSnapshot;
 use tokio::sync::watch;
 
 use crate::{
-    Account, App, AppObserver, CalendarWriteStatus, MailboxConnector, PAGE, Surface, Telemetry,
+    Account, App, AppObserver, CalendarWriteStatus, MailboxConnector, Surface, Telemetry,
     TimeZoneInit, background_sync::NotifyMarksState, calendar_cache,
     calendar_prefs::CalendarPrefsState, display_settings::DisplaySettingsState,
     draft_ops::DraftState, folder_pane, load_view_mode, mcp_settings::McpSettingsState,
@@ -93,7 +93,7 @@ impl<P: Provider> App<P> {
             view_mode: Mutex::new(view_mode),
             list_views: Mutex::default(),
 
-            visible_limit: Mutex::new(PAGE),
+            list_window: Mutex::default(),
             search: Mutex::new(crate::snapshot_search::SearchState::with_recent(
                 prefs.load().recent_searches,
             )),
@@ -141,6 +141,7 @@ impl<P: Provider> App<P> {
             avatar_photos: Mutex::new(HashMap::new()),
             avatar_pass: Mutex::new(crate::avatars::AvatarPass::default()),
             row_cache: Mutex::new(None),
+            folder_counts: crate::folder_counts::FolderCountStore::default(),
             row_cache_dropped: AtomicBool::new(false),
             pending_removals: Mutex::new(HashMap::new()),
             row_cache_generation: AtomicU64::new(0),

@@ -4,7 +4,7 @@
 //! in `mail_ops.rs` (`send_draft`, `account_identity`, `fail_send`, `find_message_in`) and
 //! `compose_account` in `send_settings.rs`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use engine_api::{
     AccountId, ContentIdHeader, Draft, DraftAttachment, EmailAddress, InlinePart, Message,
@@ -13,13 +13,15 @@ use engine_api::{
 use mailcal_composer::{
     ComposerDocument, DraftBlobHandle, OutputAttachment, render as render_composer,
 };
-use mailcal_viewmodel::DefaultReply;
+use mailcal_rules::{
+    DefaultReply, RecipientSuggestion, default_reply, parse_addresses, reply_recipients,
+};
 
 use crate::{
     App, CompositionId,
     helpers::new_message_id,
     mail_compose_quote::{reattach_quote_cids, sanitize_quote_bodies},
-    protocol::{ComposerBlob, RecipientSuggestion},
+    protocol::ComposerBlob,
     reference::MessageRef,
 };
 
@@ -90,13 +92,8 @@ impl<P: Provider> App<P> {
     /// Computes the suggested recipients for a reply (or reply-all) to `message`, for a
     /// host to pre-fill the composer's editable `To`/`Cc` fields before the user sends.
     ///
-    /// The `To` always leads with the original's `Reply-To` (else `From`). A **reply-all**
-    /// then **preserves the original structure**: the original's other `To` recipients stay
-    /// in `To`, and its `Cc` recipients stay in `Cc`; matching Outlook/Thunderbird; a plain
-    /// reply leaves `Cc` empty. The user's own identity is removed from both, and addresses
-    /// are de-duplicated case-insensitively (an address already in `To` never repeats in
-    /// `Cc`). Both fields are empty when the original isn't in the account's synced set.
-    /// `Bcc` is never derived (it is always the user's own addition), so it is not suggested.
+    /// Decided by [`reply_recipients`] for the account's own identity. Both fields are empty when
+    /// the original isn't in the account's synced set.
     pub async fn reply_recipients(
         &self,
         message: MessageRef,
@@ -117,56 +114,18 @@ impl<P: Provider> App<P> {
         original: &Message,
         reply_all: bool,
     ) -> RecipientSuggestion {
-        let mut seen: HashSet<String> = HashSet::new();
-        // The To leads with ALL the primary recipients: the original's Reply-To if it has any,
-        // else its From. They go in unconditionally (a reply must have a recipient) even when
-        // the sender is the user themselves (e.g. replying to a message in their own Sent
-        // folder), where self-exclusion would otherwise leave the To empty and unsendable.
-        let primary = if original.envelope.reply_to.is_empty() {
-            &original.envelope.from
-        } else {
-            &original.envelope.reply_to
-        };
-        let mut to: Vec<EmailAddress> = Vec::new();
-        for addr in primary {
-            push_unique(&mut seen, addr, &mut to);
-        }
-        // Beyond the primary, a reply never targets the user themselves: exclude their own
-        // identity from the reply-all expansion below.
-        if let Some(own) = self.account_identity(&message.account).await {
-            seen.insert(own.email.to_ascii_lowercase());
-        }
-        let mut cc: Vec<EmailAddress> = Vec::new();
-        if reply_all {
-            // Keep the original layout: its other To recipients join To, its Cc stays Cc.
-            for addr in &original.envelope.to {
-                push_unique(&mut seen, addr, &mut to);
-            }
-            for addr in &original.envelope.cc {
-                push_unique(&mut seen, addr, &mut cc);
-            }
-        }
-        RecipientSuggestion {
-            to: join_emails(&to),
-            cc: join_emails(&cc),
-        }
+        let own = self.account_identity(&message.account).await;
+        reply_recipients(&original.envelope, own.as_ref(), reply_all)
     }
 
-    /// Reply-all when it would reach someone a plain reply does not, else reply. Read off the same
-    /// two suggestions a reply and a reply-all prefill their composers with, so the default never
-    /// claims more people than the reply-all composer then shows.
+    /// Which of the two `original` defaults to ([`default_reply`]).
     pub(crate) async fn default_reply(
         &self,
         message: &MessageRef,
         original: &Message,
     ) -> DefaultReply {
-        if self.reply_recipients_of(message, original, true).await
-            == self.reply_recipients_of(message, original, false).await
-        {
-            DefaultReply::Reply
-        } else {
-            DefaultReply::ReplyAll
-        }
+        let own = self.account_identity(&message.account).await;
+        default_reply(&original.envelope, own.as_ref())
     }
 
     /// Fetches the inline (`cid:`) parts of the message a reply/forward quotes, so the
@@ -276,37 +235,6 @@ pub(crate) fn rich_draft(
     Some(draft)
 }
 
-/// Splits a recipient field's comma-separated text into addresses, trimming whitespace and
-/// dropping empties. These fields carry bare addresses (no display-name-with-comma parsing),
-/// matching the plain composer; it is the inverse of [`join_emails`].
-pub(crate) fn parse_addresses(field: &str) -> Vec<EmailAddress> {
-    field
-        .split(',')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(EmailAddress::new)
-        .collect()
-}
-
-/// Appends `addr` to `into` unless its (lowercased) email is already in `seen`; the
-/// case-insensitive de-dup that keeps a reply-all from listing anyone twice (or in both `To`
-/// and `Cc`), while preserving first-seen order.
-fn push_unique(seen: &mut HashSet<String>, addr: &EmailAddress, into: &mut Vec<EmailAddress>) {
-    if seen.insert(addr.email.to_ascii_lowercase()) {
-        into.push(addr.clone());
-    }
-}
-
-/// Joins addresses into the comma-separated text a host shows in a recipient field; the
-/// bare email of each (the composer's plain-text fields round-trip bare addresses).
-pub(crate) fn join_emails(addresses: &[EmailAddress]) -> String {
-    addresses
-        .iter()
-        .map(|addr| addr.email.as_str())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 fn blob_map(blobs: Vec<ComposerBlob>) -> HashMap<DraftBlobHandle, Vec<u8>> {
     blobs
         .into_iter()
@@ -338,7 +266,7 @@ fn engine_attachment(
     // being attached, and it is the one the narrow image check passed.
     let (media_type, bytes) = match blob {
         Some(blob) => (media_type, blobs.remove(&blob)?),
-        None => mailcal_viewmodel::decode_data_image(data_urls.get(&id).copied()?)?,
+        None => mailcal_rules::decode_data_image(data_urls.get(&id).copied()?)?,
     };
     if let Some(expected) = size
         && expected != bytes.len() as u64

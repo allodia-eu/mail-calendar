@@ -11,9 +11,13 @@
 //! to replace would leave the user two drafts and no way to tell which one they are editing.
 
 use engine_api::{InlinePart, Message, MessageBody, MessageIdHeader, Provider};
+use mailcal_rules::{
+    compose::{kind_of, threading_of},
+    join_emails,
+};
 
-use super::reopen::{Opening, kind_of, threading_of};
-use crate::{App, QuoteSource, mail_compose::join_emails, reference::MessageRef};
+use super::reopen::Opening;
+use crate::{App, QuoteSource, reference::MessageRef};
 
 impl<P: Provider> App<P> {
     /// What a composer reopened on the stored draft `message` opens with, its files staged into

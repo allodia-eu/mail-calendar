@@ -11,9 +11,9 @@ use std::{
 };
 
 use engine_api::{AccountId, MailRule, Mailbox, Provider, ProviderKey, RuleSet, RuleVocabulary};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     labels::LabelLook,
-    rules::{RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult},
+    mail_rules::{RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult},
 };
 
 mod apply;
@@ -292,7 +292,7 @@ impl RulesState {
         let outcome = match outcome.result {
             RulesResult::ChangedElsewhere { .. } => RulesOutcome {
                 result: RulesResult::ChangedElsewhere {
-                    edited: mailcal_viewmodel::rules::RuleElsewhere::Untouched,
+                    edited: mailcal_rules::mail_rules::RuleElsewhere::Untouched,
                 },
                 ..outcome
             },

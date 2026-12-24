@@ -121,7 +121,7 @@ fn a_reminder_of_a_day_before_is_reported_in_minutes() {
 
 #[test]
 fn the_events_participants_reach_the_detail_as_an_attendee_list() {
-    // The join: `event_attendees` has its own tests in `mailcal-viewmodel`; this pins that the
+    // The join: `event_attendees` has its own tests in `mailcal-rules`; this pins that the
     // projection actually calls it, which no test there can see.
     let mut event = base(amsterdam("2026-01-05T09:30:00"));
     let mut owner = Participant::attendee("chair@example.com");

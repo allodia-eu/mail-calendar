@@ -2,7 +2,7 @@
 //! the device in the preferences file, and never logged.
 
 use engine_api::Provider;
-use mailcal_viewmodel::{forget_search, remember_search};
+use mailcal_rules::{forget_search, remember_search};
 
 use crate::App;
 

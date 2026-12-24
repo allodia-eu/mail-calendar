@@ -3,7 +3,7 @@
 //! the part it was read as until it is changed, so an untouched row is written back exactly.
 
 use engine_api::{Action, CalendarAddress, Condition, RuleName};
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator, RuleValueRefusal,
 };
 

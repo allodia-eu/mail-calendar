@@ -14,7 +14,7 @@ use engine_core::{
     membership::Memberships,
 };
 use mailcal_composer::{AttachmentId, ComposerDocument, DraftBlobHandle};
-use mailcal_viewmodel::DefaultReply;
+use mailcal_rules::DefaultReply;
 
 use super::{
     SilentObserver,

@@ -23,7 +23,8 @@ use async_trait::async_trait;
 use mailcal_app::{
     ActionOutcome, MailActionError, MessageDetail, MessagePage, SendActionError, SendActionOutcome,
 };
-use mailcal_viewmodel::{AccountRow, FolderRow};
+use mailcal_rules::FolderRow;
+use mailcal_viewmodel::AccountRow;
 
 /// A draft to open, unsent, in the client's own composer.
 ///
@@ -73,7 +74,7 @@ pub trait MailBackend: Send + Sync + 'static {
     async fn folders(&self, account: &str) -> Vec<FolderRow>;
 
     /// One account's labels, sorted by name; empty where it keeps none.
-    async fn labels(&self, account: &str) -> Vec<mailcal_viewmodel::labels::LabelLook>;
+    async fn labels(&self, account: &str) -> Vec<mailcal_rules::labels::LabelLook>;
 
     /// One page of a folder's messages, newest first.
     async fn folder_page(

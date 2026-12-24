@@ -23,6 +23,17 @@ pub(crate) fn asked_again(redialling: &Redialling, id: &str) -> bool {
     lock(redialling).get(id).copied().unwrap_or(false)
 }
 
+/// Runs `then` if `id` is being dialled right now, before that dial can end, and answers whether
+/// it is.
+pub(crate) fn while_dialled(redialling: &Redialling, id: &str, then: impl FnOnce()) -> bool {
+    let redialling = lock(redialling);
+    let dialled = redialling.contains_key(id);
+    if dialled {
+        then();
+    }
+    dialled
+}
+
 /// Locks a set a [`Claim`] gives back to, poisoned or not: an id left claimed is never dialled
 /// again, and one left out of `disconnected` is not either.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -126,7 +137,6 @@ impl MailcalApp {
     /// of a connected one. What a dial finds to dial at once after it (a shared store whose parent
     /// connected, an account a change was asked for meanwhile) is dialled this way, so one
     /// Refresh never dials an account that failed in it a second time.
-    #[cfg(test)]
     pub(crate) fn retry_only(&self, ids: &[String]) {
         self.retry_only_holding(ids, None);
     }
@@ -247,6 +257,7 @@ impl MailcalApp {
             return;
         }
         claim.ids.clone_from(&ids);
+        let claimed = ids.clone();
         // Before the plans, so a sign-in replaced from here on is not judged by its old one's dial.
         let seen = self.app.sign_ins_seen();
         // Snapshot each account's reconnection plan under the registry lock (so no lock is held
@@ -305,6 +316,7 @@ impl MailcalApp {
                     if !dial_again.is_empty() {
                         app.retry_only_holding(&dial_again, hold_after.clone());
                     }
+                    app.follow_up_on_grants(&claimed, reconnected.refused_by_server);
                     for id in unanswered {
                         app.rediscover_servers(&id);
                     }
@@ -400,6 +412,7 @@ mod tests {
             unanswered: Vec::new(),
             connected: ids(connected),
             requeued: ids(requeued),
+            refused_by_server: Vec::new(),
         }
     }
 

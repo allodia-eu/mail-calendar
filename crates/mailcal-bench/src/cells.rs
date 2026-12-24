@@ -12,12 +12,14 @@ use std::{
 
 use engine_api::{EmailAddress, TimeZoneId};
 use mailcal_app::{Account, App, AppObserver, FolderRef, Intent, Surface, Telemetry, TimeZoneInit};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::MailboxListSnapshot;
 use serde::Serialize;
 
 use crate::{
     allocations::Allocations,
     change::{Change, NEWEST_ARRIVAL},
+    counts::Counts,
     mailbox::{INBOX, OWNER, SENT},
     memory::Memory,
     server::Server,
@@ -66,9 +68,9 @@ impl Cell {
 pub(crate) const PAGE: usize = 100;
 
 /// Pages in a row that add nothing before the list is taken to have ended. The app reads four
-/// messages for each row it may show and rounds that up to a multiple of 2,000, so it reads further
-/// once in five pages: ten pages are two such reads, in case all the first one brings belongs to
-/// conversations already listed.
+/// messages for each row it may show and rounds that up to a multiple of 2,000. A core that reads
+/// no further than that does so once in five pages: ten pages are two such reads, in case all the
+/// first one brings belongs to conversations already listed.
 const PATIENCE: usize = 10;
 
 /// Pages after which a list that still grows is a failure: more than any mailbox paged here holds.
@@ -162,6 +164,7 @@ impl AppObserver for Client {
 /// The running core with one account, and the client in front of it.
 struct Running {
     app: Arc<App<Server>>,
+    counts: Counts,
     client: Arc<Client>,
     server: Server,
 }
@@ -205,10 +208,12 @@ impl Running {
             Telemetry::off(),
         ));
         let _ = client.app.set(Arc::downgrade(&app));
+        let counts = Counts::beside(&app);
         app.recover_outbox().await;
         app.prime_snapshot().await;
         Ok(Self {
             app,
+            counts,
             client,
             server,
         })
@@ -226,7 +231,7 @@ impl Running {
         for _ in 1..pages {
             self.app.dispatch(Intent::ShowMore).await;
         }
-        Ok(())
+        self.counts.taken().await
     }
 
     /// Pages through the inbox while `more` says so, until `patience` steps in a row add no rows.
@@ -243,6 +248,7 @@ impl Running {
                 return Err(format!("the list still grew after {asked} pages").into());
             }
             self.app.dispatch(Intent::ShowMore).await;
+            self.counts.taken().await?;
             asked += 1;
             let now = self.app.mailbox_list().rows.len();
             if now > rows {
@@ -266,9 +272,15 @@ impl Running {
         }
     }
 
-    /// Stops the clock. The first list is the first pulled since `start` that `shows` accepts,
-    /// given the rows there are now that the work is over: a list still being filled is not it.
-    fn stop(&self, start: &Start, shows: impl Fn(&Pull, usize) -> bool) -> Run {
+    /// Stops the clock, once the counts beside the lists are taken too. The first list is the first
+    /// pulled since `start` that `shows` accepts, given the rows there are now that the work is
+    /// over: a list still being filled is not it.
+    async fn stop(
+        &self,
+        start: &Start,
+        shows: impl Fn(&Pull, usize) -> bool,
+    ) -> Result<Run, Failure> {
+        self.counts.taken().await?;
         let (at, allocated) = (Instant::now(), Allocations::so_far());
         let server_calls = self.server.calls() - start.calls;
         // The clock has stopped: from here on the bench may take its time.
@@ -278,7 +290,7 @@ impl Running {
         let first_list = first.and_then(|pull| pull.list.as_ref());
         let counted =
             |reading: Allocations| Allocations::COUNTED.then(|| reading.since(start.allocated));
-        Run {
+        Ok(Run {
             first_us: first.map(|pull| micros(start.at, pull.at)),
             first_rows: first.map(|pull| pull.rows),
             settled_us: Some(micros(start.at, at)),
@@ -289,7 +301,7 @@ impl Running {
             settled_top_digest: first_list
                 .map(|list| digest(&settled.rows[..settled.rows.len().min(list.rows.len())])),
             ..end
-        }
+        })
     }
 
     /// What the list shows now, with nothing timed.
@@ -342,24 +354,27 @@ pub(crate) async fn run(
                 allocated,
                 calls,
             };
-            running.stop(&start, full_page)
+            running.stop(&start, full_page).await?
         }
         Cell::Open => {
             // From another folder: from the unified inbox of one account, the rows are the ones
             // already in memory.
             running.select(SENT).await?;
+            running.counts.taken().await?;
             let start = running.start();
             running.select(INBOX).await?;
-            running.stop(&start, full_page)
+            running.stop(&start, full_page).await?
         }
         Cell::Page(held) => {
             running.hold(held).await?;
             let before = running.app.mailbox_list().rows.len();
             let start = running.start();
             running.app.dispatch(Intent::ShowMore).await;
-            let run = running.stop(&start, |pull, end| {
-                pull.rows > before && pull.rows >= end.min(before + PAGE)
-            });
+            let run = running
+                .stop(&start, |pull, end| {
+                    pull.rows > before && pull.rows >= end.min(before + PAGE)
+                })
+                .await?;
             if run.first_rows.is_none() && run.rows <= before {
                 // No more rows: an answer, and not one to time.
                 return Ok(run);
@@ -373,9 +388,11 @@ pub(crate) async fn run(
             running.server.bring(change.delivered(), Vec::new());
             let start = running.start();
             running.app.dispatch(Intent::RefreshMail).await;
-            running.stop(&start, |pull, end| {
-                pull.arrived && pull.rows >= end.min(before)
-            })
+            running
+                .stop(&start, |pull, end| {
+                    pull.arrived && pull.rows >= end.min(before)
+                })
+                .await?
         }
         Cell::ReachClient => return running.reach(1, |list| list.rows.len() < list.total).await,
         Cell::ReachAll => return running.reach(PATIENCE, |_| true).await,
@@ -454,7 +471,7 @@ mod tests {
         let running = Running::launch(dir.path(), false).await.expect("a launch");
         let start = running.start();
         running.select(INBOX).await.expect("a folder");
-        let right = running.stop(&start, full_page);
+        let right = running.stop(&start, full_page).await.expect("a run");
         assert!(right.first_digest.is_some());
         assert_eq!(right.first_digest, right.settled_top_digest);
 
@@ -464,7 +481,7 @@ mod tests {
             list.rows.swap(0, 1);
         };
         spoil(&running.client);
-        let wrong = running.stop(&start, full_page);
+        let wrong = running.stop(&start, full_page).await.expect("a run");
         assert_eq!(wrong.first_rows, right.first_rows);
         assert_ne!(wrong.first_digest, wrong.settled_top_digest);
     }

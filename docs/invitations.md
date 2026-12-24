@@ -61,7 +61,7 @@ Two details that are easy to get wrong:
   until answered, busy once accepted.
 
 The gate is a pure, table-driven function with unit tests
-(`crates/mailcal-app/src/invitations.rs`, `invitations_tests.rs`). That is deliberate: a rule that
+(`classify` in `crates/mailcal-rules/src/invitation.rs`, `invitation_tests.rs`). That is deliberate: a rule that
 could only be exercised through a live provider and an open message is a rule nothing verifies.
 
 ## A newer invitation retires the older one

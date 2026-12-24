@@ -44,7 +44,7 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
     {
         // The showcase's work calendar takes writes, so the core's NewEventCalendars holds it and the
         // button is enabled. The other side, no calendar offered while none takes a new event, is
-        // the core's (new_event_calendars in mailcal-viewmodel's pane tests); no dataset here has an
+        // the core's (new_event_calendars in mailcal-rules' pane tests); no dataset here has an
         // account without one.
         var grid = Grid(app);
         Assert.True(App.Eventually(() => app.Agent.FindAll(new Filter { Under = grid }).Any(e => e.Class == "CalendarItem"), TimeSpan.FromSeconds(10)),

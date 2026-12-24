@@ -1,9 +1,9 @@
 //! Labels on messages (`docs/labels.md`): how a label looks on a row and in the reading header,
-//! and the picker that applies labels to a selection. Mirrors `mailcal_viewmodel::labels` and
+//! and the picker that applies labels to a selection. Mirrors `mailcal_rules::labels` and
 //! `label_picker`.
 
 use mailcal_app::RowRef;
-use mailcal_viewmodel::{
+use mailcal_rules::{
     LabelPicker as AppPicker, LabelState as AppState, NewLabel as AppNewLabel,
     PickerLabel as AppPickerLabel, labels::LabelLook as AppLook,
 };

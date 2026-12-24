@@ -12,7 +12,7 @@
 //! what the dev fixtures and the showcase engine do.
 
 use engine_api::{MailboxRole, MessageReport, Provider, ReportVerdict};
-use mailcal_viewmodel::move_target;
+use mailcal_rules::move_target;
 
 use super::{
     MailWrite, WriteEnd, WriteRefresh,

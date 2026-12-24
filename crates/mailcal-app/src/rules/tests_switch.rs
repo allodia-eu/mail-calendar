@@ -3,7 +3,7 @@
 
 use engine_api::ProviderError;
 use engine_provider::TargetRefusal;
-use mailcal_viewmodel::rules::{RulesFailure, RulesResult};
+use mailcal_rules::mail_rules::{RulesFailure, RulesResult};
 
 use super::{RulesIntent, fixture, id, rule};
 use crate::tests_fakes::{FakeRules, sieve_vocabulary};

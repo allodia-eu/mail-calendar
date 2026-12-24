@@ -10,7 +10,7 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider};
-use mailcal_viewmodel::rules::RulesOffer;
+use mailcal_rules::mail_rules::RulesOffer;
 
 use super::{RulesState, Runner};
 use crate::{App, Surface};

@@ -8,7 +8,7 @@ use engine_api::{
     Action, AddressField, AddressPart, Condition, HeaderField, Keyword, MailRule, Match, PlanMode,
     RuleBody, SystemKeyword, TextOp, TextTest, plan_rules,
 };
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleActionKind, RuleConditionKind, RuleSaveQuestion, RuleTextOperator,
 };
 

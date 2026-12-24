@@ -14,22 +14,7 @@
 //! composer, and dismisses it. It does **not** auto-clear, because a client that was backgrounded
 //! when the request was raised must still find it on return.
 
-/// What the composer is doing: its heading, and the signature slot it seeds from.
-///
-/// A reopened message is told apart by its own standard headers: one that answers a message
-/// (`In-Reply-To`) is a reply, one that only continues a conversation (`References`) a forward.
-/// Which reply a stored one was is not something any header says, so it reopens as a reply.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ComposeKind {
-    /// A new message.
-    New,
-    /// A reply to the sender.
-    Reply,
-    /// A reply to everyone on the original.
-    ReplyAll,
-    /// A forward.
-    Forward,
-}
+use mailcal_rules::compose::ComposeKind;
 
 /// The message a reply or forward quotes, as the reading view shows it, for the host to build the
 /// quote's attribution from in the user's language: the core carries no runtime locale, so the
@@ -114,5 +99,5 @@ pub struct ComposeOpening {
 /// holds a recipient, as the send does. The recipient is required and the note is not, so an
 /// unaddressed composer starts where it cannot send from (`docs/contacts.md`).
 pub(crate) fn opens_in_body(to: &str) -> bool {
-    !crate::mail_compose::parse_addresses(to).is_empty()
+    !mailcal_rules::parse_addresses(to).is_empty()
 }

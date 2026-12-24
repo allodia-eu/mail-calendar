@@ -26,7 +26,7 @@ pub enum ContactsIntent {
     /// for `None` (`docs/contacts-pane.md`). A search narrows within it.
     SelectAddressBook {
         /// The book, as the pane's row named it.
-        book: Option<mailcal_viewmodel::AddressBookRef>,
+        book: Option<mailcal_rules::AddressBookRef>,
     },
     /// Save a new contact into one address book, then refresh the list.
     ///
@@ -53,7 +53,7 @@ pub enum ContactsIntent {
     /// several accounts' cards joined on a shared address (`docs/contacts.md` §1), and saving
     /// the merged values would file one account's details in another's address book. A client
     /// takes the pair from
-    /// [`ContactDetail::editable_cards`](mailcal_viewmodel::ContactDetail::editable_cards),
+    /// [`ContactDetail::editable_cards`](mailcal_rules::ContactDetail::editable_cards),
     /// asking the user which card when there is more than one.
     ///
     /// The write is a **patch**: only the fields the form actually changed are sent, so an
@@ -75,7 +75,7 @@ pub enum ContactsIntent {
     ///
     /// Named by a card for the reason [`UpdateContact`](Self::UpdateContact) is: a person filed in
     /// two accounts keeps the card that was not named. A client takes the pair from
-    /// [`ContactDetail::editable_cards`](mailcal_viewmodel::ContactDetail::editable_cards), asks
+    /// [`ContactDetail::editable_cards`](mailcal_rules::ContactDetail::editable_cards), asks
     /// which when there are several, and confirms naming the account before dispatching
     /// (`docs/contacts.md` §3). The person is gone when its last card is; `contact_detail` then
     /// answers `None`. Its outcome is [`ContactWriteStatus`](crate::ContactWriteStatus)'s delete

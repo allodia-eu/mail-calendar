@@ -23,7 +23,7 @@
 //! stays under the 500-line limit.
 
 use engine_api::Provider;
-use mailcal_viewmodel::{DefaultMailAppOutcome, DefaultMailAppSupport};
+use mailcal_rules::{DefaultMailAppOutcome, DefaultMailAppSupport};
 
 use crate::{App, Surface};
 

@@ -5,7 +5,7 @@
 //! a save that changed nothing about the repeat sends nothing about the repeat.
 
 use engine_core::time::CalendarDate;
-use mailcal_viewmodel::calendar::days::{date_at, from_civil};
+use mailcal_rules::calendar::days::{date_at, from_civil};
 
 use super::{RepeatDraft, recurrence_change_of, repeat_draft_of, rule_from_draft};
 use crate::{

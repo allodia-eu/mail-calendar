@@ -1,6 +1,6 @@
 // A JVM test cannot load the native core, so the menu on a person in the reading header is
 // replaced by one that answers as the core does for an ordinary address (the core's own tests pin
-// the rule: crates/mailcal-viewmodel/src/participant.rs).
+// the rule: crates/mailcal-composer/src/participant.rs).
 package eu.allodia.mailcal
 
 import org.junit.rules.TestWatcher
@@ -15,7 +15,7 @@ internal object FakeParticipantMenu : ParticipantMenu {
 
     override fun newMessage(address: String) = MailtoPrefill(address, "", "", "", "")
 
-    // The core's rule (crates/mailcal-viewmodel/src/reading.rs): ten shown, nothing folded for one.
+    // The core's rule (crates/mailcal-rules/src/reading.rs): ten shown, nothing folded for one.
     override fun fold(count: Int) =
         if (count <= 11) PeopleFold(count.toUInt(), 0u) else PeopleFold(10u, (count - 10).toUInt())
 }

@@ -12,15 +12,15 @@
 use std::sync::Arc;
 
 use engine_api::{MailListRow, Mailbox};
-
-pub use crate::list_rows::{FlatRow, SnapshotRow, ThreadMessage, ThreadRow};
-use crate::{
-    folders::{AccountFolderRow, FolderRole, FolderRow, sorted_folder_rows},
-    list_rows::ListedRows,
+use mailcal_rules::{
+    AccountFolderRow, AccountPlaces, FolderRole, FolderRow, ListedRows, SnapshotRow,
     list_view::{ListFilter, ListSort, ListView, ListViewMenu},
-    outbox::QueuedRow,
-    row_reach::AccountPlaces,
     search::SearchScope,
+    sorted_folder_rows,
+};
+
+use crate::{
+    outbox::QueuedRow,
     view_rows::{build_flat, build_search, build_threaded},
 };
 
@@ -140,6 +140,10 @@ pub enum EmptyReason {
 
 /// An immutable mailbox-list snapshot for a host to render.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the list, each drawn on its own"
+)]
 pub struct MailboxListSnapshot {
     /// The configured accounts, for the sidebar switcher.
     pub accounts: Vec<AccountRow>,
@@ -208,12 +212,20 @@ pub struct MailboxListSnapshot {
     /// The rows, in display order (newest first); at most the requested `limit` of them
     /// (the visible window).
     pub rows: Vec<SnapshotRow>,
-    /// How many rows the view holds in all (flat messages, or threads in threaded mode),
-    /// before the display `limit`. `rows.len() < total` means more can be shown: the host
-    /// requests a larger window as it scrolls (`Intent::ShowMore`). The core reports the store's
-    /// own count for a flat folder or the unified inbox whose load window is full; a threaded
-    /// list reports the conversations it has loaded, which that window caps.
+    /// How many rows the view holds in all (flat messages, or threads in threaded mode), before
+    /// the display `limit`, **as far as is known**. `rows.len() < total` means more can be shown:
+    /// the host requests a larger window as it scrolls (`Intent::ShowMore`), and each such step
+    /// adds rows or brings `total` down to them.
+    ///
+    /// Until it [is exact](Self::total_is_exact) it is at least one more than the rows.
     pub total: usize,
+    /// Whether [`total`](Self::total) was counted, so that a client may show the number.
+    ///
+    /// It is once everything the view holds has been read, and for a flat folder or the unified
+    /// inbox once its messages have been counted, which follows the rows. A threaded list whose
+    /// load window is full has none: the store has no count of conversations. `false` in the
+    /// Outbox, whose messages `total` does not count.
+    pub total_is_exact: bool,
     /// How far back these results were searched, or `None` when the list is not a search.
     ///
     /// A client renders it beside the results and offers a route to the sync-depth setting
@@ -230,16 +242,16 @@ pub struct MailboxListSnapshot {
     /// client needs to hold that one folder further back. `None` for every list that is not one
     /// folder's, and for a folder that is held in full. Drawn at the end of the rows, or in place
     /// of them when there are none.
-    pub more_on_server: Option<crate::MoreOnServer>,
+    pub more_on_server: Option<mailcal_rules::MoreOnServer>,
     /// A folder change the server refused, until the user dismisses it or changes a folder
     /// again. In every view mode, beside the pane it concerns.
-    pub folder_notice: Option<crate::FolderNotice>,
+    pub folder_notice: Option<mailcal_rules::FolderNotice>,
     /// How the list is sorted and narrowed. The default for a list that cannot be (a search, the
     /// Outbox), whose [`list_menu`](Self::list_menu) is `None`.
     pub list_view: ListView,
     /// The search scopes a client offers beside the search field, and the one in force
     /// (`docs/search.md`, rule 4). On every list, since a scope can be chosen before a search.
-    pub search_scopes: crate::SearchScopeMenu,
+    pub search_scopes: mailcal_rules::SearchScopeMenu,
     /// The sort and filter menu, or `None` for a list that offers none: search results, which
     /// keep their own order (`docs/search.md`), and the Outbox (`docs/list-view.md`).
     pub list_menu: Option<ListViewMenu>,
@@ -293,7 +305,7 @@ impl MailboxListSnapshot {
 /// only carried through to [`MailboxListSnapshot::selected`] to mark the active sidebar row.
 ///
 /// Only the first `limit` rows (newest first) are built and returned: the visible window;
-/// `snapshot.total` reports the full count so the host knows whether scrolling can show
+/// `snapshot.total` reports how many `messages` make, so the host knows whether scrolling can show
 /// more. Ordering and grouping still consider **every** message, so the window is always the
 /// true top of the list, only row construction (and the FFI crossing) is capped.
 #[must_use]
@@ -365,7 +377,7 @@ pub fn build_sorted(
 #[must_use]
 pub fn unified_unread(account_folders: &[AccountFolderRow]) -> u32 {
     account_folders.iter().fold(0u32, |total, account| {
-        total.saturating_add(crate::folders::inbox_unread(&account.folders))
+        total.saturating_add(mailcal_rules::inbox_unread(&account.folders))
     })
 }
 

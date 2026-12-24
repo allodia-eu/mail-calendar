@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use mailcal_viewmodel::automatic_replies as vm;
+use mailcal_rules::automatic_replies as vm;
 
 use super::{
     AutomaticRepliesFailure, AutomaticRepliesIntent, AutomaticRepliesState, AutomaticReplyAudience,

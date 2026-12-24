@@ -5,7 +5,8 @@
 use std::sync::{Arc, Mutex};
 
 use engine_core::mail::Message;
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow, ViewMode};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
 
 use super::{
     Intent,

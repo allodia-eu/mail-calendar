@@ -7,13 +7,12 @@
 
 use engine_api::{Draft, Message, MessageIdHeader, ThreadId, ThreadRef};
 use mailcal_composer::{Block, ComposerDocument, Paragraph};
+use mailcal_rules::compose::ComposeKind;
 
 use super::mail_fake::{
     ThreadProvider, app_and_logs, original_message, rich_stored_draft, staging_dir, stored_draft,
 };
-use crate::{
-    ComposeKind, ComposeOrigin, ComposePrefill, CompositionId, DraftsIntent, Intent, MessageRef,
-};
+use crate::{ComposeOrigin, ComposePrefill, CompositionId, DraftsIntent, Intent, MessageRef};
 
 fn composition(name: &str) -> CompositionId {
     CompositionId::new(name).expect("a composition id")

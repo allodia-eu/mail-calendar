@@ -368,9 +368,11 @@ final class MailboxModel {
     // is not `Sendable`. Nothing races for it: the last reference is gone by the time deinit runs.
     @ObservationIgnored nonisolated(unsafe) var timeZoneObserver: NSObjectProtocol?
     private var started = false
-    /// The full row count for the current view (set from each snapshot); `rows` holds only
+    /// How many rows the current view has, as far as the core knows; `rows` holds only
     /// the visible window, so `rows.count < total` means more can be loaded.
     var total: UInt64 = 0
+    /// Whether `total` was counted; only then may its number be shown.
+    var totalIsExact = false
     /// Coalesces the burst of "last row appeared" events into one in-flight `showMore`.
     var loadMorePending = false
     /// Active display zone, defaulting to the device zone before the first pull.

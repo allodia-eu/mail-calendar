@@ -24,7 +24,7 @@
 //! [`describe_recurrence`]: crate::recurrence_shape::describe_recurrence
 
 use engine_core::time::CalendarDate;
-use mailcal_viewmodel::calendar::days::{day_number, weekday};
+use mailcal_rules::calendar::days::{day_number, weekday};
 
 use crate::recurrence_shape::{
     RecurrenceEnd, RecurrenceFrequency, RecurrenceWeekday, SimpleRecurrence,

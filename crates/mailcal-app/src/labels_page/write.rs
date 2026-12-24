@@ -6,9 +6,7 @@ use engine_api::{
     AccountId, ApiError, FailureClass, LabelAxis, LabelChange, LabelColour, LabelColours, LabelId,
     LabelRename, Provider, SyncError, keyword_for_label,
 };
-use mailcal_viewmodel::labels_page::{
-    LabelChangeKind, LabelNameProblem, LabelsFailure, LabelsResult,
-};
+use mailcal_rules::labels_page::{LabelChangeKind, LabelNameProblem, LabelsFailure, LabelsResult};
 
 use super::{Change, Listed, Listing, check::check};
 use crate::{App, Surface, helpers::generated_idempotency, mail_ops::WriteEnd};
@@ -73,7 +71,7 @@ impl<P: Provider> App<P> {
         self.read_labels(account).await;
         // Rows, the picker and a renamed label's new id follow the account's list at once.
         self.drop_label_books();
-        self.redraw_list().await;
+        self.redraw_list(account).await;
         result
     }
 

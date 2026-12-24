@@ -31,7 +31,7 @@ use std::{
 };
 
 use engine_api::{CalendarDate, Event, Horizon, Provider, ProviderKey, UtcDateTime};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     ResponseStatus,
     calendar::{
         CalendarRow,
@@ -365,7 +365,7 @@ impl<P: Provider> App<P> {
                     can_move,
                     occurrence_start,
                     participation,
-                    has_conference: mailcal_viewmodel::calendar::meeting::has_conference(event),
+                    has_conference: mailcal_rules::calendar::meeting::has_conference(event),
                 });
             }
         }
@@ -464,7 +464,7 @@ pub(crate) fn covers(window: Option<Horizon>, days: &[CalendarDate]) -> bool {
         return false;
     };
     days.iter().all(|&day| {
-        midnight_at(mailcal_viewmodel::calendar::days::day_number(day)).is_some_and(|start| {
+        midnight_at(mailcal_rules::calendar::days::day_number(day)).is_some_and(|start| {
             // The day is covered when it opens inside the window and its own end does too.
             start >= window.start() && start < window.end()
         })

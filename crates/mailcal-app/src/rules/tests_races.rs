@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, EmailAddress, ProviderError, TextOp, TextTest};
-use mailcal_viewmodel::rules::{RuleElsewhere, RuleKept, RulesListState, RulesResult};
+use mailcal_rules::mail_rules::{RuleElsewhere, RuleKept, RulesListState, RulesResult};
 
 use super::{RulesIntent, act, editor::set_value, fixture, id, rule};
 use crate::{
@@ -228,7 +228,7 @@ async fn the_shown_account_going_takes_its_queued_work_and_reads_the_next_one() 
         .await;
     assert_eq!(
         app.rules_page().work,
-        Some(mailcal_viewmodel::rules::RulesWork::Reading),
+        Some(mailcal_rules::mail_rules::RulesWork::Reading),
         "the next account is read though it was read before"
     );
     app.run_rules().await;
@@ -335,7 +335,7 @@ async fn a_held_save_shows_every_refusal_a_fresh_field_held_back() {
         "a held Save queues nothing, so nothing is started"
     );
     let editor = app.rule_editor().unwrap();
-    let refused = Some(mailcal_viewmodel::rules::RuleValueRefusal::Empty);
+    let refused = Some(mailcal_rules::mail_rules::RuleValueRefusal::Empty);
     assert!(
         editor.conditions[0]
             .values

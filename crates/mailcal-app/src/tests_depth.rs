@@ -471,3 +471,5 @@ async fn a_list_explains_nothing_after_a_new_accounts_first_download_failed() {
 mod folder_depth;
 #[path = "tests_folder_depth_fetch.rs"]
 mod folder_depth_fetch;
+#[path = "tests_list_count.rs"]
+mod list_count;

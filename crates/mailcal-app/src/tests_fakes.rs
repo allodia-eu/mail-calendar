@@ -28,7 +28,8 @@ use engine_provider::{
     Capabilities, ConnectionInfo, EmailChunk, EmailStream, MailEdit, MailEditReceipt, Provider,
     ProviderError, ProviderResult, ScopeSync,
 };
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::MailboxListSnapshot;
 use tokio::sync::Notify;
 
 use crate::{

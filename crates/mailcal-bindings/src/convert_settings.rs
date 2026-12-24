@@ -4,15 +4,16 @@
 //! file stays under the 500-line limit; both map the product-core's `mailcal_viewmodel` types to
 //! the UniFFI-exported twins the generated Swift/Kotlin/C# see.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AccountSyncRow as AppAccountSyncRow, DefaultMailAppOutcome as AppDefaultMailAppOutcome,
     DefaultMailAppSupport as AppDefaultMailAppSupport, QuoteSettings as AppQuoteSettings,
     QuoteStyleKind as AppQuoteStyleKind, SendAccountSetting as AppSendAccountSetting,
     SwipeActionKind as AppSwipeActionKind, SwipeDirection as AppSwipeDirection,
     SwipeSettings as AppSwipeSettings, SyncFolderRow as AppSyncFolderRow,
     SyncSettingsSnapshot as AppSyncSettings, SyncStrategyKind as AppSyncStrategyKind,
-    TimeZoneSnapshot as AppTimeZoneSnapshot, ViewMode as AppViewMode,
+    TimeZoneSnapshot as AppTimeZoneSnapshot,
 };
+use mailcal_viewmodel::ViewMode as AppViewMode;
 
 use crate::{
     AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, FolderRole, PushScope,
@@ -131,9 +132,9 @@ impl From<AppSwipeSettings> for SwipeSettings {
     }
 }
 
-impl From<mailcal_viewmodel::PushScope> for PushScope {
-    fn from(scope: mailcal_viewmodel::PushScope) -> Self {
-        use mailcal_viewmodel::PushScope as App;
+impl From<mailcal_rules::PushScope> for PushScope {
+    fn from(scope: mailcal_rules::PushScope) -> Self {
+        use mailcal_rules::PushScope as App;
         match scope {
             App::None => Self::None,
             App::PerFolder { limit } => Self::PerFolder { limit },

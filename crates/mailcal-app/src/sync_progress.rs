@@ -23,7 +23,7 @@ use std::{
 
 use engine_api::{AccountId, AccountProgress, Provider, SyncCommit, SyncObserver, SyncScope};
 use engine_core::ids::MailboxId;
-use mailcal_viewmodel::SyncProgressSnapshot;
+use mailcal_rules::SyncProgressSnapshot;
 
 use crate::{App, Surface, sync_progress_staged::pretended_progress};
 
@@ -54,6 +54,7 @@ pub(crate) struct ProgressForwarder<'a, P: Provider> {
 impl<P: Provider> SyncObserver for ProgressForwarder<'_, P> {
     fn committed(&self, commit: &SyncCommit<'_>) {
         self.progress.committed(commit);
+        self.app.note_mail_commit(commit.scope);
         let snap = self.progress.snapshot();
         if let Some(total) = snap.total
             && self
@@ -96,6 +97,8 @@ impl<P: Provider> SyncObserver for ProgressForwarder<'_, P> {
     }
 
     fn folder_sync_finished(&self, account: &AccountId, scope: &SyncScope, synced: bool) {
+        // Its end is a commit too: it settles the changes the server never answered for.
+        self.app.note_mail_commit(scope);
         if synced {
             self.app.note_folder_synced(account, scope);
             // A new account's list is known to be what it is once its inbox has been read, by

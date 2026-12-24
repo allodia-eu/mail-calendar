@@ -14,7 +14,7 @@
 //! windowed calendar fetches them.
 
 use engine_api::{CalendarDate, Horizon, Provider, UnexpandableEvent};
-use mailcal_viewmodel::calendar::days::day_number;
+use mailcal_rules::calendar::days::day_number;
 
 use super::{CalendarCache, covers, midnight_at, rolling_horizon};
 use crate::{App, calendar_unexpandable::unexpandable_line};

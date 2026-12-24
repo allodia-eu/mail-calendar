@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use engine_api::{
     Action, Label, LabelAxis, MailRule, MailboxRole, Match, RuleBody, RuleMailbox, RulePart,
 };
-use mailcal_viewmodel::rules::{RuleActionKind, RuleLossReason, RulePartView};
+use mailcal_rules::mail_rules::{RuleActionKind, RuleLossReason, RulePartView};
 
 use super::{
     super::{RuleEditorChange, offer::problems},

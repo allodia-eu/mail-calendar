@@ -7,7 +7,7 @@ use engine_api::{
     AccountId, AutoReply, CalendarDate, ReplyAudience, ReplyBodies, TimeZoneId, UtcDateTime,
     VacationPart, VacationResponse, VacationVocabulary, WindowSupport,
 };
-use mailcal_viewmodel::automatic_replies::{
+use mailcal_rules::automatic_replies::{
     ReplyAudienceView, ReplyBody, ReplyBound, ReplyMomentView, ReplyRefusal,
 };
 

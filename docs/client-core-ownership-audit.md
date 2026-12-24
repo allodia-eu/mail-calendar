@@ -197,7 +197,7 @@ autodetection session.
 ### 4. Make reading identity account-scoped and latest-request-wins
 
 The current `ReadingSnapshot` in
-[`reading.rs`](../crates/mailcal-viewmodel/src/reading.rs) and its binding in
+[`reading.rs`](../crates/mailcal-rules/src/reading.rs) and its binding in
 [`records.rs`](../crates/mailcal-bindings/src/records.rs) contains a provider message key but not its
 account. Provider keys are only unique within an account. Clients keep a separate `OpenedMessage`
 header/session and match an arriving body to it by key alone:

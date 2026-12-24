@@ -4,7 +4,7 @@
 
 use engine_api::AccountId;
 use mailcal_app::{FolderIntent as AppFolderIntent, FolderRef, MessageRef, RowRef, ThreadRef};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     FolderAction as AppFolderAction, FolderNameCheck as AppFolderNameCheck,
     FolderNotice as AppFolderNotice, FolderProblem as AppFolderProblem,
 };

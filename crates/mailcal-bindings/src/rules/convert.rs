@@ -2,7 +2,7 @@
 //! `docs/waiting.md`): while the editor is open or a change is written, every control on the page
 //! is held, and the one that started the change runs.
 
-use mailcal_viewmodel::rules as vm;
+use mailcal_rules::mail_rules as vm;
 
 use super::{
     records::{
