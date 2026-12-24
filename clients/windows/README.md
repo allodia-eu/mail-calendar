@@ -216,7 +216,8 @@ carries no .NET runtime and nothing is compiled while the app starts. Four rules
 
 - **Run the UI suites against the native app as well**: `build-and-run.ps1 -Native -NoRun`, then
   `run-ui-tests.ps1`. The compiler accepts calls the native runtime refuses, and code that trimming
-  removed is missed only when something asks for it. CI runs the suites on both builds.
+  removed is missed only when something asks for it. CI runs the suites on the native
+  app at a tag, on a manual run and twice a week on `main`, not on a push or a PR.
 - **Never build a native app without optimisation.** The runtime deadlocks in its first garbage
   collections ([dotnet/runtime#132034](https://github.com/dotnet/runtime/issues/132034)), so
   `-Native` optimises a Debug build too.

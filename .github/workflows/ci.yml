@@ -12,7 +12,7 @@
 # aims to finish inside ten minutes. The repository is public, so minutes are not billed, but they
 # are metered, and a macOS minute is metered at ten times a Linux one: in October 2026 the two Apple
 # legs were about 80% of the account's metered usage, most of it the iOS simulator. A job split into
-# parallel legs is still a fair trade when it shortens the run. Five rules hold:
+# parallel legs is still a fair trade when it shortens the run. Six rules hold:
 #   1. Every expensive job gates on `changes`, which derives the affected areas from the actual
 #      change set (scripts/ci/changed-areas.sh). A manual run forces any subset via `areas`.
 #   2. Compiled Rust comes from two caches, and in this order. GitHub's holds the dependencies, in
@@ -37,7 +37,12 @@
 #      decide how long every push to `main` takes, hold the next push in the queue, and lose the
 #      iOS caches whenever it met the time limit. Its verdict is therefore outside `CI OK`, with
 #      one exception: a `v*` tag runs that workflow as a job of this one, so a release's `CI OK`
-#      includes it. The schedule here is for what no commit moves: the runner image and its Xcode.
+#      includes it. The schedule here covers what no commit moves, the runner image and its Xcode,
+#      and rule 6.
+#   6. The Windows app compiled to native code, which is what ships, is built and driven on a `v*`
+#      tag, on a manual dispatch and on the schedule, not on every push: it would double the Windows
+#      runners. What only the native runtime refuses is therefore found up to four days after it
+#      merges; the schedule is what keeps it from being found at the tag.
 #
 # **Every job carries `timeout-minutes`.** They are backstops, not budgets: the slowest job on a
 # push has been the Linux x86_64 leg at ~12 minutes, so 20 leaves room to spare and still catches
@@ -56,7 +61,8 @@ on:
     # wants anyway.
     tags: ['v*']
   pull_request:
-  # Rule 5 above: the Apple legs alone, on `main`, Monday and Thursday at 04:17 UTC.
+  # Rules 5 and 6 above: the Apple legs and the native Windows app, on `main`, Monday and Thursday
+  # at 04:17 UTC.
   schedule:
     - cron: '17 4 * * 1,4'
   workflow_dispatch:
@@ -167,10 +173,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # A manual run bypasses detection entirely: the escape hatch for a missed trigger. A
-          # scheduled run has no change set, and exists for the Apple legs alone (rule 5 above).
+          # scheduled run has no change set, and exists for rules 5 and 6 above.
           FORCE_AREAS: >-
             ${{ github.event_name == 'workflow_dispatch' && inputs.areas
-            || github.event_name == 'schedule' && 'apple' || '' }}
+            || github.event_name == 'schedule' && 'apple,windows' || '' }}
         run: scripts/ci/changed-areas.sh
 
       # rust-toolchain.toml (stable, for everything) and rust-nightly.toml (the rustfmt pin) are
@@ -226,7 +232,7 @@ jobs:
   checks:
     name: Repo-wide checks
     needs: changes
-    # A scheduled run tests the Apple runner image against a tree these checks have already passed.
+    # A scheduled run builds a tree these checks have already passed.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -716,10 +722,11 @@ jobs:
     # so there this job IS the run. Hosted runners cost this public repository nothing, so the
     # repeated build costs only the runners it occupies.
     #
-    # All of it twice, side by side: the ordinary Debug build, and the same code compiled to native
-    # code, which is what the package ships. The native runtime refuses some calls the ordinary one
-    # allows, and trimming drops what it cannot see used; neither shows until that code runs, so only
-    # the suites find it.
+    # A push and a pull request run the ordinary Debug build. A tag and a manual run add, side by
+    # side, the same code compiled to native code, which is what the package ships; the schedule runs
+    # that one alone (rule 6 above). The native runtime refuses some calls the ordinary one allows,
+    # and trimming drops what it cannot see used; neither shows until that code runs, so only the
+    # suites find it.
     name: Windows client (x64, ${{ matrix.native && 'native code, ' || '' }}UI shard ${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.windows == 'true'
@@ -729,7 +736,9 @@ jobs:
       # One shard's failure says nothing about the others' suites, so each runs to its end.
       fail-fast: false
       matrix:
-        native: [false, true]
+        native: >-
+          ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+          && '[false, true]' || github.event_name == 'schedule' && '[true]' || '[false]') }}
         shard: [1, 2, 3]
     defaults:
       run:

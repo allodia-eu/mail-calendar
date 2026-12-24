@@ -14,6 +14,7 @@ JOBS = [
     {"name": "CI OK", "conclusion": "success"},
     {"name": "iOS simulator / iOS simulator suite", "conclusion": "success"},
     {"name": "Windows client (x64, UI shard 1/3)", "conclusion": "success"},
+    {"name": "Windows client (x64, native code, UI shard 1/3)", "conclusion": "success"},
 ]
 
 
@@ -44,9 +45,10 @@ class Verdict(unittest.TestCase):
             "no run": {"run": None},
             "running": {"run": {**GREEN, "status": "in_progress", "conclusion": None}},
             "failed": {"run": {**GREEN, "conclusion": "failure"}},
-            "simulator absent": {"jobs": [JOBS[0], JOBS[2]]},
+            "simulator absent": {"jobs": [JOBS[0], *JOBS[2:]]},
+            "native Windows app absent": {"jobs": JOBS[:3]},
             "simulator skipped": {
-                "jobs": [JOBS[0], {"name": "iOS simulator", "conclusion": "skipped"}]
+                "jobs": [JOBS[0], *JOBS[2:], {"name": "iOS simulator", "conclusion": "skipped"}]
             },
             "a release build skipped": {
                 "jobs": [*JOBS, {"name": "Linux snap (amd64)", "conclusion": "skipped"}]

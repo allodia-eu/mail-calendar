@@ -64,7 +64,7 @@ scripts/dev/release_verdict.py v0.3.0     # exits 0 when the tag may be packaged
 ```
 
 **No release is packaged from a tag this refuses.** The tag starts a CI run of its own, which adds
-the release builds and the iOS simulator suite
+the release builds, the UI suites on the native Windows app and the iOS simulator suite
 ([`ios-simulator.yml`](../.github/workflows/ios-simulator.yml)) to what every push runs. On `main`
 that suite reports outside `CI OK`, so a commit whose `CI OK` is green can still be broken on an
 iPhone; at a tag it is one of `CI OK`'s jobs, and the script also refuses a run in which any job was skipped. A

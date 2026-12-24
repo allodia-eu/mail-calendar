@@ -329,7 +329,8 @@ Ask of each gate: *if this were broken right now, would this tell me?*
 - **A Windows Debug build is not the app that ships**: Release is compiled to native code, which
   refuses some calls and trims some code, and says so only when they run. After a change to
   marshalling, JSON, a `{Binding}` or a package, run the UI suites on
-  `build-and-run.ps1 -Native -NoRun` too; CI does.
+  `build-and-run.ps1 -Native -NoRun` too, or start CI by hand on the branch
+  (`gh workflow run ci.yml --ref <branch> -f areas=windows`): a push and a PR do not build it.
 - **Build on the host's own architecture.** Passing a non-host `-Arch` silently drops the gates that must execute;
   both arches are needed only for the release `.msixupload`.
 - **A store upload is a remote gate**: [`package.sh`](clients/apple/Scripts/package.sh) and
