@@ -2,8 +2,8 @@
 
 How a credential is written down, what a host's secure store must promise about it, and how Windows keeps that
 promise. When a credential is created, replaced or erased is the core's decision
-([`provider-oauth.md`](provider-oauth.md) rule 5); this document governs the bytes. Windows reads this record, and
-writes one only for an account that already has one; section 5 says what each host stores.
+([`provider-oauth.md`](provider-oauth.md) rule 5); this document governs the bytes. Windows stores every
+account as this record; section 5 says what each host stores.
 
 ## 1. The record
 
@@ -230,6 +230,12 @@ A new value is never written while an old entry holds an earlier one: a release 
 token that value replaced. So the old entry is **first copied as it is**, then deleted, and only then does anything
 change.
 
+**The new index is written first**, before any account of the listing moves. The reading release writes the old
+index without the accounts that moved, and the new one only where it finds one, so a kill between two accounts would
+otherwise cost somebody who goes back the order. The accounts move even if that write is refused, or is not made
+because Credential Manager would not give the old index to the listing: a kill can then cost the order, and no
+account.
+
 1. Unless the current slot is already its copy, write the old entry's value to the slots, with its SHA-256 as
    `superseded`.
 2. Read the old entry again. If it changed, start over.
@@ -373,14 +379,15 @@ the new one sorts first.
 
 ## 4. Reading before writing
 
-Two releases, in this order; the second ships only once the first is the released version. A release **without
-slots** is 0.24.0 or any before it.
+Two releases, in this order; the second ships only once the first is the released version. **This tree is the
+writing release** (`Release` in [`CredentialStore.cs`](../clients/windows/Mailcal/Services/CredentialStore.cs)). It
+contains the reading one whole, and the tests run both. A release **without slots** is 0.24.0 or any before it.
 
 | | A release without slots | The **reading** release | The **writing** release |
 |---|---|---|---|
 | Reads | old entries | old entries and slots, by section 3 | the same |
 | Lists accounts | from the old index | by enumeration, both indexes for the order | the same |
-| At launch | nothing | finishes an interrupted migration or erase, then repairs the index | **migrates every account**, then repairs the index |
+| At launch | nothing | finishes an interrupted migration or erase, then repairs the index | writes the new index, **migrates every account**, then repairs the index |
 | Writes an account with an old entry | old entry, in place | **old entry, in place**; if a slot holds its copy, finish that migration, then slot | migrates, then slot |
 | Writes an account with a slot and no old entry | does not see it | slot | slot |
 | Adds an account | old entry | **old entry** | slot |
@@ -620,7 +627,7 @@ them. What follows:
 
 | | Stored today | Is one write atomic today? | Changes to this record |
 |---|---|---|---|
-| **Windows** (`CredentialStore.cs`, `Credentials/`) | One TOML document per account in 2,048 byte chunks, plus an index (JSON array of ids), in Credential Manager; an account found in slots stays there | **No** for the old format: chunks are overwritten in place, for both. Yes in slots | **Reads it now**, in the slots of section 3; the writing release moves every account |
+| **Windows** (`CredentialStore.cs`, `Credentials/`) | This record, in the slots of section 3, plus an index (JSON array of ids) in slots of its own, in Credential Manager. An old entry that a launch could not migrate stays a TOML document in 2,048 byte chunks | Yes, for both. **No** for an old entry that stays: its chunks are overwritten in place | **Done** |
 | **macOS, iOS, iPadOS** (`KeychainHelper.swift`) | One Keychain item per account holding the TOML document, plus an index item | Each item yes: `SecItemUpdate` in place, by Apple's source ([iOS](https://github.com/apple-oss-distributions/Security/blob/main/keychain/securityd/SecItemDb.c), [macOS file keychain](https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_filedb/lib/AtomicFile.cpp)), not its documentation. Record and index are two writes | With the shared crate |
 | **Android** (`AccountVault.kt`, `KeystoreSealer.kt`) | Every account in one JSON array of `{id, config}`, sealed with AES-GCM, in one preference | Yes: one [`commit()`](https://developer.android.com/reference/android/content/SharedPreferences.Editor#commit()), order included | With the shared crate: `config` holds the record |
 | **Linux** (`secrets.rs`, `secret_encoding.rs`) | One Secret Service item per account holding the TOML document as a `base64:` line, plus an index item | Each item yes with [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring/-/blob/main/pkcs11/gkm/gkm-transaction.c) and `oo7`'s file backend, which write aside and rename; other keyrings are unknown. Record and index are two writes | With the shared crate, inside the same `base64:` line |
@@ -642,7 +649,9 @@ store in memory can stop at, tear, or refuse any call.
 2. **Kill at every call**, and again with that call tearing its blob: replacing (growing, shrinking, one chunk and
    several), first write, migration followed by a new value, and each kind of erase. A new store object reads the
    whole old or the whole new value, and the next write and erase work. An interrupted erase never brings a value
-   back. For accounts this is the writing release's test; for the index, both releases'.
+   back. For accounts this is the writing release's test; for the index, both releases'. The whole list, through a
+   launch that migrates it, an add, a renewal and a removal, is the one before or the one after, in its order
+   (`CredentialVaultOrderTests`).
 3. **Every call refused**, writes in the old format included: the operation reports it, or logs it where section 3
    says so, and the same reads hold. The same with an allowance that ends at any point of a write, and an erase with
    none left. A
@@ -702,8 +711,9 @@ store in memory can stop at, tear, or refuse any call.
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.
 17. **A real Credential Manager**, in a dev namespace: a process killed between and during writes of a record of
-    three chunks, two processes writing at once, and a payload of exactly 2,048 bytes. Twenty large accounts are a
-    case that runs only when asked for (`-explicit only`), because of the allowance in section 3.
+    three chunks and at every change of a migration, two processes writing at once, and a payload of exactly 2,048
+    bytes. Twenty large accounts are a case that runs only when asked for (`-explicit only`), because of the
+    allowance in section 3.
 18. **A listing that fails at launch** (`Mailcal.UiTests`, first run): the window says so and offers Retry, never the
     welcome screen, account setup or Settings; Retry says it again while the listing fails, then with the way out and
     its link under it, which are absent before and for a newer release's accounts; and it opens the app once it
@@ -714,8 +724,8 @@ store in memory can stop at, tear, or refuse any call.
     window closes, or as the Windows session ends, is stored before the app lets go; one that is refused is logged, as
     the window closes and at the relaunch from Settings.
 
-`Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which both releases read; its `Remove` must also
-delete slots. `clear-dev-namespace.ps1` deletes by prefix and needs no change.
+`Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which a launch migrates, so its `Stored` reads slots
+too, and its `Remove` deletes them. `clear-dev-namespace.ps1` deletes by prefix and needs no change.
 
 ## 7. Open questions
 
