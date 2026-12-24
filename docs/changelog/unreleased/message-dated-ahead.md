@@ -6,9 +6,8 @@ Bump: patch
 > Where the server gives no arrival that can be read, the `Date` header stood in for it, and the
 > sender writes that. The engine now dates such a message by when this device first stored it, once,
 > so the list, search and the mark that decides what is announced all read a date the sender cannot
-> choose. A message an earlier version stored with a date still to come counts as received when the
-> app is next opened, and an account whose notifications such a message silenced has them again; one
-> dated in the past keeps that date until the server gives an arrival.
+> choose. A message an earlier version stored keeps the date it has until it is downloaded again, but
+> an account whose notifications a date years ahead silenced has them again.
 
 **English**
 

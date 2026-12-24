@@ -79,10 +79,16 @@ pass exists precisely to report mail that arrived while nobody was looking.
   pass advances the mark to the newest inbound message it **saw**, reported or not, so nothing is
   ever reported twice and mail withheld by the session floor above is not announced by a later pass
   either.
-  It moves back in one case (`moved_mark`): it lies after now and no inbound message held is that
-  late. A `Date` header or a wrong clock put it there, and every message until then would go
-  unannounced, so it returns to now, or to the newest message held if that is later. A mark ahead of
-  now whose message is held stands: the server's clock is ahead of the device's. The mark is
+  **A message dated more than a day ahead of the device's clock counts for nothing here**
+  (`within_reach`): it is not announced and does not move the mark, whoever dated it. A server's
+  clock can be ahead of the device's by minutes, never by years, but a migration tool can file mail
+  with such an arrival, and one would silence the account until then. Where every message held is
+  that far ahead, it is the device's clock that is behind, and the pass leaves the account alone.
+  The mark moves back in one case (`moved_mark`): it lies after now and no inbound message that
+  counts is that late. It returns to now, or to the newest such message if that is later, as every
+  message until then would go unannounced. A mark ahead of now whose message counts stands: the
+  server's clock is a little ahead. An account whose mail cannot be read keeps its mark.
+  The mark is
   stored in the shared `preferences.toml` (`notify_marks`, RFC3339) through the one writer every
   setting goes through, and a pass waits for that write before it returns, because its process
   may end straight after.

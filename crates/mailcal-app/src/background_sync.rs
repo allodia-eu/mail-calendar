@@ -29,6 +29,11 @@ use crate::{
 /// [`AccountNewMail::new_count`] carries the true total needed for that summary.
 const MAX_PREVIEWS: usize = 5;
 
+/// How far ahead of this device's clock an arrival can lie and still be read as one: clocks that
+/// disagree. Further ahead it is not when a message arrived, whoever wrote it: a migration tool can
+/// file mail years ahead, and an earlier version could store a `Date` header's year.
+const FARTHEST_AHEAD: Duration = Duration::from_hours(24);
+
 /// One newly-arrived inbound message, projected for a host notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMailPreview {
@@ -147,16 +152,27 @@ impl<P: engine_api::Provider> App<P> {
             // Read straight from the store rather than through the shown list's cache: a
             // background pass must not replace what the UI is holding, and the read is one
             // indexed query.
-            let rows = self
+            // An account that cannot be read is not one without mail: its mark stays as it is.
+            let read = self
                 .engine
                 .mail_window(core::slice::from_ref(id), window)
-                .await
-                .unwrap_or_default();
+                .await;
+            let rows = match read {
+                Ok(rows) => rows,
+                Err(err) => {
+                    log::warn!("background-sync: an account's mail could not be read: {err}");
+                    continue;
+                }
+            };
+            let now = now_utc();
+            let Some(rows) = within_reach(rows, now) else {
+                continue;
+            };
             let mark = self.mark_for(id.as_str());
             let scan = newly_arrived(&rows, &inbox, Some(owner), mark, session_floor);
             if mark.is_none() {
                 // First run: seed and report nothing.
-                self.set_mark(id.as_str(), scan.high_water.unwrap_or_else(now_utc));
+                self.set_mark(id.as_str(), scan.high_water.unwrap_or(now));
                 marks_changed = true;
             } else {
                 // Established mark: report only strictly-newer mail, advancing the mark to the
@@ -165,7 +181,7 @@ impl<P: engine_api::Provider> App<P> {
                 // The advance is not conditional on having reported anything: mail withheld by
                 // `session_floor` is mail the user can already see in the list, so it counts as
                 // seen and must not be announced by a later pass either.
-                let moved = mark.and_then(|mark| moved_mark(mark, scan.high_water, now_utc()));
+                let moved = mark.and_then(|mark| moved_mark(mark, scan.high_water, now));
                 if let Some(moved) = moved {
                     self.set_mark(id.as_str(), moved);
                     marks_changed = true;
@@ -258,11 +274,11 @@ struct NewMailScan {
 
 /// Where a pass that saw mail up to `high_water` moves an account's `mark`, or `None` to leave it.
 ///
-/// It moves on to newer mail, and back only where it lies after `now` with no mail held there: a
-/// mark a sender's `Date` header or a wrong clock put in the future, which would silence every
-/// message until then. It goes back to `now`, or to the newest mail held if that is later, so
+/// It moves on to newer mail, and back only where it lies after `now` with no mail there that
+/// counts ([`within_reach`]): a mark a date years ahead or a wrong clock left, which would silence
+/// every message until then. It goes back to `now`, or to the newest mail held if that is later, so
 /// nothing already there is announced. A mark in the future with its mail held stands: the server's
-/// clock is ahead of this device's.
+/// clock is a little ahead of this device's.
 fn moved_mark(
     mark: UtcDateTime,
     high_water: Option<UtcDateTime>,
@@ -275,6 +291,19 @@ fn moved_mark(
         moved
     };
     (moved != mark).then_some(moved)
+}
+
+/// The `rows` a pass judges at `now`: all but those dated more than [`FARTHEST_AHEAD`] of it, which
+/// are neither announced nor allowed to move a mark. `None` where every date there is lies that far
+/// ahead: then it is the clock that is behind, and a mark moved by it would announce the inbox
+/// again once it is right.
+fn within_reach(mut rows: Vec<MailListRow>, now: UtcDateTime) -> Option<Vec<MailListRow>> {
+    let dated = |rows: &[MailListRow]| rows.iter().any(|row| row.mail.date_utc.is_some());
+    let had_dates = dated(&rows);
+    if let Some(farthest) = now.checked_add(FARTHEST_AHEAD) {
+        rows.retain(|row| row.mail.date_utc.is_none_or(|date| date <= farthest));
+    }
+    (dated(&rows) || !had_dates).then_some(rows)
 }
 
 /// Finds the `candidates` that are inbound (the `owner` did not send them), belong to the
