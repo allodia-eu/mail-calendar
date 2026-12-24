@@ -56,7 +56,7 @@ internal sealed partial class CredentialVault
             .ThenBy(id => id, StringComparer.Ordinal);
     }
 
-    // An add of the release before this one, stopped between two chunks: it wrote chunk 0 first and the
+    // An add of a release without slots, stopped between two chunks: it wrote chunk 0 first and the
     // index last. So the indexes can be read and do not name it, every chunk that is there is full, and
     // together they are no document. An account that was ever listed has a line in an index, which each
     // add, each launch and each write to an account without one sees to.
@@ -120,7 +120,7 @@ internal sealed partial class CredentialVault
 
     private IEnumerable<string> NamesUnder(string stem) => manager.List(stem).Select(target => target[stem.Length..]);
 
-    // At launch: the release before this one finds an account in the old index only, and the core then
+    // At launch: a release without slots finds an account in the old index only, and its core then
     // clears the mail of every account it is not given. An index that was refused to the listing may be
     // whole, and the listing lacks its order, so it is left alone even if it could be read by now.
     private void RepairIndexes() => UpdateIndexes(keepsRefused: true);

@@ -7,7 +7,10 @@
 // the harness's sign-in server (stalwart-oauth, http://localhost:28081) is the one here that runs
 // such a sign-in. A JMAP account at it is planted beside the canned harness account, with a client
 // registered for it there and a refresh token the server never issued, so the launch's refresh is
-// refused by the server itself and the core raises the notice. The press hands the server's login
+// refused by the server itself. The person is asked only at the third refusal, an hour or more after
+// the first (docs/provider-oauth.md rule 12), so two earlier ones are written into the preferences
+// before the launch and its own is the third. A launch without them has met one refusal, and the
+// second suite here asserts that it says nothing. The press hands the server's login
 // page to the OS, which the suites' launch holds back (MAILCAL_NO_EXTERNAL_OPEN); nothing comes back
 // from it, and the case ends the sign-in with the account page's Cancel.
 
@@ -20,7 +23,7 @@ namespace Allodia.Mailcal.UiTests.Suites;
 
 /// <summary>The app on the harness store with an account at the harness's sign-in server beside
 /// it, whose stored sign-in the server refuses.</summary>
-public sealed class RefusedSignInHarnessApp : HarnessApp
+public class RefusedSignInHarnessApp : HarnessApp
 {
     /// <summary>The harness namespace the stalwart launch keeps its accounts in.</summary>
     internal const string Namespace = "dev";
@@ -30,10 +33,54 @@ public sealed class RefusedSignInHarnessApp : HarnessApp
 
     private const string Server = "http://localhost:28081";
 
+    /// <summary>How often the sign-in was refused before this launch: the last time a minute after the
+    /// first, two hours ago.</summary>
+    private protected virtual int RefusedBefore => 2;
+
+    /// <summary>When this launch was made, for reading its part of the log.</summary>
+    internal DateTimeOffset LaunchedAt { get; private set; }
+
+    private static string PrefsFile => Path.Combine(DataDir.Store("stalwart"), "preferences.toml");
+
     private protected override App Launch()
     {
         StoredAccounts.Plant(Namespace, StoredAs, Config(RegisteredClient()));
+        StoreRefusals(RefusedBefore);
+        LaunchedAt = DateTimeOffset.Now;
         return base.Launch();
+    }
+
+    protected override void Stopped()
+    {
+        StoreRefusals(0);
+        StoredAccounts.Remove(Namespace, StoredAs);
+    }
+
+    /// <summary>Makes <paramref name="count"/> the refusals the core has counted for the planted account,
+    /// whatever an earlier run left. The app is not running.</summary>
+    private static void StoreRefusals(int count)
+    {
+        var table = $"[sign_in_refusals.\"{StoredAs}\"]";
+        var kept = new List<string>();
+        var inTable = false;
+        foreach (var line in File.Exists(PrefsFile) ? File.ReadAllLines(PrefsFile) : [])
+        {
+            if (line.TrimStart().StartsWith('['))
+            {
+                inTable = line.Trim() == table;
+            }
+            if (!inTable)
+            {
+                kept.Add(line);
+            }
+        }
+        if (count > 0)
+        {
+            var first = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeSeconds();
+            kept.AddRange(["", table, $"count = {count}", $"first_at = {first}", $"last_at = {first + 60}"]);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(PrefsFile)!);
+        File.WriteAllLines(PrefsFile, kept);
     }
 
     /// <summary>A client the sign-in server knows, registered as the app registers one (RFC 7591),
@@ -78,6 +125,29 @@ public sealed class RefusedSignInHarnessApp : HarnessApp
         """;
 }
 
+/// <summary>The same, on the first time the server refuses the sign-in.</summary>
+public sealed class OnceRefusedSignInHarnessApp : RefusedSignInHarnessApp
+{
+    private protected override int RefusedBefore => 0;
+}
+
+[Trait("Dataset", "harness")]
+public sealed class NoticeSignInRefusedOnceTests(OnceRefusedSignInHarnessApp harness) : IClassFixture<OnceRefusedSignInHarnessApp>
+{
+    [HarnessFact]
+    public void OneRefusalAsksNobodyToSignInAgain() => harness.Case(nameof(OneRefusalAsksNobodyToSignInAgain), app =>
+    {
+        app.RowsList();
+        Assert.True(
+            App.Eventually(
+                () => AppLog.Session(harness.LaunchedAt).Contains("the server REFUSED the stored refresh token", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(45)),
+            "the sign-in server refused the planted account's refresh token");
+        Assert.True(app.WaitNotice(App.NoticeWords("notice_signin_expired", Harness.Alice), TimeSpan.FromSeconds(10)) is null,
+            "one refusal is no proof that the sign-in is over, so nobody is asked");
+    });
+}
+
 [Trait("Dataset", "harness")]
 public sealed class NoticeSignInRunningTests(RefusedSignInHarnessApp harness) : IClassFixture<RefusedSignInHarnessApp>
 {
@@ -94,7 +164,7 @@ public sealed class NoticeSignInRunningTests(RefusedSignInHarnessApp harness) : 
     {
         app.RowsList();
         var bar = app.WaitNotice(Expired, TimeSpan.FromSeconds(45))
-            ?? throw new InvalidOperationException("the sign-in server refused the planted account's refresh token, and the window never said so");
+            ?? throw new InvalidOperationException("the sign-in server refused the planted account's refresh token a third time, and the window never said so");
         var action = app.NoticeAction(bar) ?? throw new InvalidOperationException("the expired sign-in's notice offers no action");
         Assert.Equal(Catalog.English("notice_action_sign_in_again"), action.Name);
         Assert.True(Ring(app) is null, "nothing runs before the press");
@@ -121,5 +191,5 @@ public sealed class NoticeSignInRunningTests(RefusedSignInHarnessApp harness) : 
         app.CloseDialogs();
         Assert.True(App.Eventually(() => Ring(app) is null && Action(app) is { Enabled: true }, TimeSpan.FromSeconds(15)),
             "once the sign-in ends Sign in again can still be pressed");
-    }, _ => StoredAccounts.Remove(RefusedSignInHarnessApp.Namespace, RefusedSignInHarnessApp.StoredAs));
+    });
 }
