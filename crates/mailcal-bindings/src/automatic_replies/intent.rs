@@ -99,7 +99,7 @@ impl From<AutomaticRepliesIntent> for AppIntent {
     }
 }
 
-impl From<AutomaticReplyBound> for mailcal_viewmodel::automatic_replies::ReplyBound {
+impl From<AutomaticReplyBound> for mailcal_rules::automatic_replies::ReplyBound {
     fn from(bound: AutomaticReplyBound) -> Self {
         match bound {
             AutomaticReplyBound::Start => Self::Start,

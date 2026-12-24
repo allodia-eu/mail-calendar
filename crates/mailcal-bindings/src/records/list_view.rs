@@ -1,8 +1,8 @@
 //! How a mailbox list is sorted and narrowed, and the menu that changes it
-//! (`docs/list-view.md`). Mirrors `mailcal_viewmodel::list_view`; the value derives are for Linux,
+//! (`docs/list-view.md`). Mirrors `mailcal_rules::list_view`; the value derives are for Linux,
 //! which compares and copies these directly.
 
-use mailcal_viewmodel::{
+use mailcal_rules::{
     ListDirectionItem as AppDirectionItem, ListDirectionLabel as AppDirectionLabel,
     ListFilter as AppFilter, ListFilterItem as AppFilterItem, ListSort as AppSort,
     ListSortDirection as AppDirection, ListSortKey as AppKey, ListSortKeyItem as AppKeyItem,

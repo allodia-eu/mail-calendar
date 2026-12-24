@@ -8,7 +8,7 @@
 //! or no longer used for mail, which reads as the first one that is.
 
 use engine_api::{AccountId, Provider};
-use mailcal_viewmodel::{SendAccountOption, SendAccountSetting};
+use mailcal_rules::{SendAccountOption, SendAccountSetting};
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 

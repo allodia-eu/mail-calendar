@@ -3,7 +3,7 @@
 //! what is being saved taken as saved; and only a rule gone from every view of it saved as new.
 
 use engine_api::{ProviderError, RuleName};
-use mailcal_viewmodel::rules::{RuleElsewhere, RulesFailure, RulesResult};
+use mailcal_rules::mail_rules::{RuleElsewhere, RulesFailure, RulesResult};
 
 use super::{
     super::model::same_rule,
@@ -169,7 +169,7 @@ async fn a_new_rule_whose_write_landed_is_not_added_again() {
         &app,
         change(super::super::RuleEditorChange::SetActionKind {
             row: 0,
-            kind: mailcal_viewmodel::rules::RuleActionKind::MarkRead,
+            kind: mailcal_rules::mail_rules::RuleActionKind::MarkRead,
         }),
     )
     .await;

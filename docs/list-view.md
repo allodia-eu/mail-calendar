@@ -2,7 +2,7 @@
 
 **Scope.** The menu that narrows a mail list to one kind of message and orders it by something
 other than its date, and the chip that shows a filter is in force. The **core** decides the menu
-([`list_view_menu`](../crates/mailcal-viewmodel/src/list_view.rs)), holds the state
+([`list_view_menu`](../crates/mailcal-rules/src/list_view.rs)), holds the state
 ([`mailcal-app`'s `list_view`](../crates/mailcal-app/src/list_view.rs)) and reads the rows; a
 client draws the menu and words it.
 
@@ -38,7 +38,7 @@ store's order, so the sync pass's rebuild reads it.
 
 | Platform | Menu (rules 1–3) | Chip (rule 4) | Empty state (rule 10) | Where |
 |---|:---:|:---:|:---:|---|
-| Shared core | ✅ (`list_menu`) | ✅ (`list_view.filter`) | ✅ (`EmptyReason::Filtered`) | `crates/mailcal-viewmodel/src/list_view.rs`, `crates/mailcal-app/src/list_view.rs` |
+| Shared core | ✅ (`list_menu`) | ✅ (`list_view.filter`) | ✅ (`EmptyReason::Filtered`) | `crates/mailcal-rules/src/list_view.rs`, `crates/mailcal-app/src/list_view.rs` |
 | Linux | ✅ the list header's funnel button | ✅ beside it | ✅ | `clients/linux/src/ui/list_view_menu.rs`, `ui/mailbox_empty.rs` |
 | macOS | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/apple/Packages/MailcalKit/Sources/MailcalUI/ListViewControls.swift`, `EmptyMailboxView.swift` |
 | iOS/iPadOS | ✅ the list's navigation bar | ✅ under the bar | ✅ | the same files |

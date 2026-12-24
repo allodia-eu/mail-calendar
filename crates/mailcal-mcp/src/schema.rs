@@ -316,12 +316,12 @@ pub enum ImportanceOut {
     Low,
 }
 
-impl From<mailcal_viewmodel::Importance> for ImportanceOut {
-    fn from(importance: mailcal_viewmodel::Importance) -> Self {
+impl From<mailcal_rules::Importance> for ImportanceOut {
+    fn from(importance: mailcal_rules::Importance) -> Self {
         match importance {
-            mailcal_viewmodel::Importance::High => Self::High,
-            mailcal_viewmodel::Importance::Normal => Self::Normal,
-            mailcal_viewmodel::Importance::Low => Self::Low,
+            mailcal_rules::Importance::High => Self::High,
+            mailcal_rules::Importance::Normal => Self::Normal,
+            mailcal_rules::Importance::Low => Self::Low,
         }
     }
 }

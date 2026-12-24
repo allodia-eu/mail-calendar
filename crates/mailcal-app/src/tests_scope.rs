@@ -13,7 +13,8 @@ use fakes::{
     FakeConnector, FakeProvider, FlakyConnector, ObservingConnector, SyncFailingConnector, account,
     app, app_with_connector, flat_subjects, message, open_folder,
 };
-use mailcal_viewmodel::{EmptyReason, SnapshotRow, ViewMode};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::{EmptyReason, ViewMode};
 
 use super::{Intent, OutboxIntent, Surface};
 use crate::tests_fakes as fakes;

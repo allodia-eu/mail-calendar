@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{FakeProvider, account, app, app_with_prefs};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     SignatureChangeKind, SignatureImageRefusal, SignatureRefusal, SignatureResult, SignatureWork,
 };
 use tempfile::TempDir;

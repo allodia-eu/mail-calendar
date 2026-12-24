@@ -25,10 +25,8 @@ use engine_provider::{
     Capabilities, ConnectionInfo, ContactPhoto, ContactSourceSync, ContactsProvider, Provider,
     ProviderError, ProviderResult, ScopeSync,
 };
-use mailcal_viewmodel::{
-    avatar,
-    view::{FlatRow, MailboxListSnapshot, SnapshotRow},
-};
+use mailcal_rules::{FlatRow, SnapshotRow, avatar};
+use mailcal_viewmodel::view::MailboxListSnapshot;
 
 use crate::{Account, App, AppObserver, Surface, Telemetry, TimeZoneInit};
 
@@ -265,9 +263,9 @@ pub(super) fn snapshot_from(address: &str) -> MailboxListSnapshot {
             has_attachment: false,
             importance: engine_api::Importance::Normal,
             preview: String::new(),
-            kind: mailcal_viewmodel::MessageKind::Received,
+            kind: mailcal_rules::MessageKind::Received,
             folders: Vec::new(),
-            labels: mailcal_viewmodel::RowLabels::default(),
+            labels: mailcal_rules::RowLabels::default(),
         })],
         ..MailboxListSnapshot::default()
     }

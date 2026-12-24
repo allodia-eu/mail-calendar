@@ -3,7 +3,7 @@
 //! Its own file because [`records`](crate::records) is close to the 500-line limit, and
 //! because this is one self-contained contract: [`docs/avatars.md`](../../../docs/avatars.md).
 
-use mailcal_viewmodel::Avatar as AppAvatar;
+use mailcal_rules::Avatar as AppAvatar;
 
 use crate::records_calendar::Swatch;
 

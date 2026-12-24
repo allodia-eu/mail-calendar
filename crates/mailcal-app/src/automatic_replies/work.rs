@@ -3,7 +3,7 @@
 //! [`Surface::AutomaticReplies`], and a read in [`Surface::Notices`] too.
 
 use engine_api::{AccountId, Provider, ProviderError};
-use mailcal_viewmodel::{automatic_replies::ReplyFailure, rules::RulesFailure};
+use mailcal_rules::{automatic_replies::ReplyFailure, mail_rules::RulesFailure};
 
 use super::{Job, Read, Reading};
 use crate::{

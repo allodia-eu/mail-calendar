@@ -8,9 +8,9 @@
 //! so an unticked calendar disappears from the grid immediately, with no sync and no network.
 
 use mailcal_app::MonthPage as AppMonthPage;
-use mailcal_viewmodel::calendar::{
+use mailcal_rules::{
+    calendar::month::{MonthCell as AppMonthCell, MonthChip as AppMonthChip},
     color::{PALETTE, event_swatch},
-    month::{MonthCell as AppMonthCell, MonthChip as AppMonthChip},
 };
 
 use crate::{

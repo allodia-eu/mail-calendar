@@ -18,7 +18,7 @@ use engine_core::{
     time::{CalendarDate, CalendarDateTime, LocalDateTime},
     version::{ETag, RevisionTokens},
 };
-use mailcal_viewmodel::calendar::days::date_at;
+use mailcal_rules::calendar::days::date_at;
 
 use super::{ALIAS, EVENT_KEY, MEETING_UID, MESSAGE_KEY};
 

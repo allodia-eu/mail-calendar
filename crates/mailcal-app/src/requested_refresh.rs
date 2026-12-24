@@ -5,7 +5,7 @@
 //! press started, and any re-dial of an unreachable account it started, has ended. The hold is
 //! shared, so the last holder to finish is the one that ends it. Both edges raise
 //! [`Surface::SyncProgress`], whose snapshot carries the flags
-//! ([`SyncProgressSnapshot::requested_refresh`](mailcal_viewmodel::SyncProgressSnapshot)).
+//! ([`SyncProgressSnapshot::requested_refresh`](mailcal_rules::SyncProgressSnapshot)).
 
 use std::{
     sync::{
@@ -16,7 +16,7 @@ use std::{
 };
 
 use engine_api::Provider;
-use mailcal_viewmodel::RequestedRefresh;
+use mailcal_rules::RequestedRefresh;
 
 use crate::{App, AppObserver, Surface};
 

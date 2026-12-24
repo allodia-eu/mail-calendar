@@ -2,7 +2,7 @@
 //! so and offers nothing, and the page follows when the change lands.
 
 use engine_api::{LabelChange, ProviderError};
-use mailcal_viewmodel::labels_page::{LabelChangeKind, LabelsFailure, LabelsResult};
+use mailcal_rules::labels_page::{LabelChangeKind, LabelsFailure, LabelsResult};
 
 use super::{LabelsIntent, fixture, id, names};
 

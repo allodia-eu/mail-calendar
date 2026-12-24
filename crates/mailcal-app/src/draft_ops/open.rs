@@ -10,13 +10,14 @@
 //! one when it is resumed (`docs/drafts.md`).
 
 use engine_api::{AccountId, Importance, MessageIdHeader, Provider};
+use mailcal_rules::{
+    compose::{ComposeKind, Threading},
+    forward_subject, reply_subject,
+};
 
 use super::{moved::ComposerState, reopen::Opening};
 use crate::{
-    App, ComposeKind, ComposeOpening, CompositionId, QuoteSource,
-    draft_ops::Threading,
-    helpers::{forward_subject, new_message_id, reply_subject},
-    reference::MessageRef,
+    App, ComposeOpening, CompositionId, QuoteSource, helpers::new_message_id, reference::MessageRef,
 };
 
 /// What a composer is opened on.
@@ -250,7 +251,7 @@ pub(super) fn quote_headers(original: &engine_api::Message) -> QuoteSource {
         date: original
             .sent_at
             .or(original.received_at)
-            .map_or_else(String::new, crate::query::format_instant),
+            .map_or_else(String::new, mailcal_rules::text::format_instant),
         to: crate::reading::format_addresses(&envelope.to),
         cc: crate::reading::format_addresses(&envelope.cc),
         subject: envelope.subject.clone().unwrap_or_default(),

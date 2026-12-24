@@ -10,13 +10,10 @@ use std::{
     sync::Arc,
 };
 
-use engine_core::mail::LabelId;
+use engine_api::LabelId;
+use mailcal_rules::{AccountLabels, RowLabels, SnapshotRow};
 
-use crate::{
-    label_rows::{AccountLabels, RowLabels},
-    list_rows::SnapshotRow,
-    view::{AccountMessage, MailboxListSnapshot},
-};
+use crate::view::{AccountMessage, MailboxListSnapshot};
 
 /// Gives every row of `snapshot` its labels, from `books` (an account's id to its labels).
 ///

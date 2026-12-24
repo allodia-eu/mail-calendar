@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use mailcal_viewmodel::{FolderAction, FolderProblem};
+use mailcal_rules::{FolderAction, FolderProblem};
 
 use super::{Intent, account_id, folder, go_offline, provider, row, rows, server, tree_app};
 use crate::FolderIntent;

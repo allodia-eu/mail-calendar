@@ -12,10 +12,11 @@
 use std::path::PathBuf;
 
 use engine_api::MessageIdHeader;
+use mailcal_rules::compose::ComposeKind;
 use serde_json::{Value, json};
 
 use super::mail_fake::{ThreadProvider, app_and_logs, stored_draft};
-use crate::{App, ComposeKind, ComposeOrigin, CompositionId, Intent, MessageRef};
+use crate::{App, ComposeOrigin, CompositionId, Intent, MessageRef};
 
 struct Fixture {
     name: &'static str,

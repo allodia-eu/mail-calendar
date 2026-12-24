@@ -5,7 +5,7 @@
 
 use engine_api::Provider;
 use mailcal_account::QuoteStyle;
-use mailcal_viewmodel::{QuoteSettings, QuoteStyleKind};
+use mailcal_rules::{QuoteSettings, QuoteStyleKind};
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 
@@ -107,7 +107,7 @@ fn to_style(kind: QuoteStyleKind) -> QuoteStyle {
 #[cfg(test)]
 mod tests {
     use mailcal_account::{MessageGrouping, QuoteStyle, load_preferences};
-    use mailcal_viewmodel::QuoteStyleKind;
+    use mailcal_rules::QuoteStyleKind;
 
     use super::QuoteSettingsState;
     use crate::preferences_file::ScratchPreferences;

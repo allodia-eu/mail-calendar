@@ -64,7 +64,7 @@ pub fn render_composer_document_json(document_json: String) -> Result<String, Ma
 #[must_use]
 #[uniffi::export]
 pub fn reply_subject(original: String) -> String {
-    mailcal_app::reply_subject(Some(&original))
+    mailcal_rules::reply_subject(Some(&original))
 }
 
 impl MailcalApp {

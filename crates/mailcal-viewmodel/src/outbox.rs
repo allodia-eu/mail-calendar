@@ -12,8 +12,7 @@
 //! takes the row off screen entirely.
 
 use engine_api::{Draft, DraftPut, PendingOpKind, PendingOpRow, PendingOpState, queued_draft};
-
-use crate::sender::address_label;
+use mailcal_rules::sender::address_label;
 
 /// Where a queued send has got to.
 ///

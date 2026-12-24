@@ -3,7 +3,7 @@
 
 use engine_api::{LabelId, RuleLimit, RuleVocabulary};
 use mailcal_account::DRAFTED_REPLY_KEYWORD;
-use mailcal_viewmodel::{labels::LabelLook, rules::RuleLabel};
+use mailcal_rules::{labels::LabelLook, mail_rules::RuleLabel};
 
 /// The labels of `looks` a rule on an account with `vocabulary` can apply: those on the axis the
 /// account's rules keep their labels on, which a person may apply (not a keyword the protocol

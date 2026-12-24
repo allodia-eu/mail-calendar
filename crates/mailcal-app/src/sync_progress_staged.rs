@@ -23,9 +23,9 @@
 //! into reporting a download that is not happening.
 
 // Only the staged hint names it, and that is compiled out of a release build below.
-use mailcal_viewmodel::SyncProgressSnapshot;
+use mailcal_rules::SyncProgressSnapshot;
 #[cfg(debug_assertions)]
-use mailcal_viewmodel::{AccountSyncProgress, ThrottledAccount};
+use mailcal_rules::{AccountSyncProgress, ThrottledAccount};
 
 /// The staged snapshot, when either variable names one.
 ///
@@ -174,7 +174,7 @@ fn parse_pretended_pause(raw: &str) -> Vec<ThrottledAccount> {
 // workspace gate runs debug.
 #[cfg(all(test, debug_assertions))]
 mod staged_tests {
-    use mailcal_viewmodel::AccountSyncProgress;
+    use mailcal_rules::AccountSyncProgress;
 
     #[test]
     fn a_staged_download_reads_as_the_counts_it_names() {
@@ -265,7 +265,7 @@ mod staged_tests {
 
     #[test]
     fn a_staged_pause_reads_as_the_wait_it_names() {
-        use mailcal_viewmodel::ThrottledAccount;
+        use mailcal_rules::ThrottledAccount;
         assert_eq!(
             super::parse_pretended_pause("acct-1:5, acct-2"),
             vec![

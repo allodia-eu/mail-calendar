@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use engine_api::{AccountId, Provider};
 use mailcal_account::{AccountSyncSettings, MAX_PUSH_FOLDERS, SyncStrategy};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     AccountSyncRow, PushScope, SyncFolderRow, SyncStrategyKind, folder_paths, sorted_folder_rows,
 };
 

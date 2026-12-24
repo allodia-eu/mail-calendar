@@ -10,9 +10,10 @@ use engine_core::{
     ids::{AccountId, MailboxId, MessageId, ThreadId},
     membership::Memberships,
 };
+use mailcal_rules::{MessageKind, ThreadMessage};
 
 use super::*;
-use crate::{row_reach::MessageKind, view_rows::flat_row};
+use crate::view_rows::flat_row;
 
 #[path = "view_tests/flat.rs"]
 mod flat;

@@ -8,7 +8,7 @@ use std::sync::{Arc, mpsc};
 
 use engine_api::{AccountId, EmailAddress, Engine, Provider};
 use mailcal_app::{Account, App, Telemetry, TimeZoneInit};
-use mailcal_viewmodel::SyncStrategyKind;
+use mailcal_rules::SyncStrategyKind;
 
 use crate::{
     account_registry::AccountRegistry,

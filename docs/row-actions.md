@@ -170,41 +170,44 @@ strip of its other messages.
 ## Enforcement
 
 - The reach table is `conversation_reach` and `flag_target` in
-  [`row_reach.rs`](../crates/mailcal-viewmodel/src/row_reach.rs), and `stays_put` in
-  [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs). The menu
-  ([`row_menu.rs`](../crates/mailcal-viewmodel/src/row_menu.rs)) and the batch write
+  [`row_reach.rs`](../crates/mailcal-rules/src/row_reach.rs), and `stays_put` in
+  [`conversation_move.rs`](../crates/mailcal-rules/src/conversation_move.rs). The menu
+  ([`row_menu.rs`](../crates/mailcal-rules/src/row_menu.rs)) and the batch write
   ([`bulk.rs`](../crates/mailcal-app/src/mail_ops/bulk.rs)) both call it; neither restates it.
 - The menu is decided over the list's rows (`ListedRows`, in
-  [`list_rows.rs`](../crates/mailcal-viewmodel/src/list_rows.rs)), not over the store:
+  [`list_rows.rs`](../crates/mailcal-rules/src/list_rows.rs)), not over the store:
   `row_menu_over` builds without the engine facade, for a host that runs the core in a browser
-  (and so does `row_hover`, in [`row_hover.rs`](../crates/mailcal-viewmodel/src/row_hover.rs),
+  (and so does `row_hover`, in [`row_hover.rs`](../crates/mailcal-rules/src/row_hover.rs),
   which reads its buttons off that menu),
-  and builds the rows itself, and `row_menu` is it over the native snapshot's rows.
-  [`row_menu_listed_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_listed_tests.rs) asks it
+  and builds the rows itself, and `row_menu`
+  ([`listed.rs`](../crates/mailcal-viewmodel/src/listed.rs)) is it over the native snapshot's rows.
+  [`row_menu_listed_tests.rs`](../crates/mailcal-rules/src/row_menu_listed_tests.rs) asks it
   of rows built by hand.
 - Which folder a move lands in is `move_target` in
-  [`places.rs`](../crates/mailcal-viewmodel/src/places.rs) (the role, else a conventional name,
+  [`places.rs`](../crates/mailcal-rules/src/places.rs) (the role, else a conventional name,
   else All Mail for Archive), resolved once per account for the menu by `account_places` beside
   it, so an item the menu enables is a write that acts.
 - Which of a conversation's messages a move takes (rule 4, and nothing already in the
   destination) is one predicate in
-  [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs), which the menu
+  [`conversation_move.rs`](../crates/mailcal-rules/src/conversation_move.rs), which the menu
   enables a move by and `conversation_moves` applies for the batch write. Both build without the
   engine facade, for a host that runs the core in a browser.
   `conversation_move_to_role` is `move_target`, `sent_ids` and `conversation_moves` in one call:
   what the batch write's `bulk_move` runs for a conversation, which then also drops whatever the
   store already files in the destination (`filed_in`).
-  [`row_menu_move_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_move_tests.rs) runs the
-  menu and the write over one conversation.
-- The view-model's [`row_menu_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_tests.rs)
+  [`row_menu_move_tests.rs`](../crates/mailcal-rules/src/row_menu_move_tests.rs) runs the
+  menu and the write over one conversation, and
+  [`listed_facts_tests.rs`](../crates/mailcal-viewmodel/src/listed_facts_tests.rs) holds the listed
+  message and the stored one to the same facts.
+- [`row_menu_tests.rs`](../crates/mailcal-rules/src/row_menu_tests.rs)
   holds the three conversations the table was written against (the newest received, sent, or a
   draft); `mailcal-app`'s [`row_menu_tests.rs`](../crates/mailcal-app/src/mail_ops/row_menu_tests.rs)
   asserts what the batch reaches; and
   [`live_row_menu.rs`](../crates/mailcal-bindings/tests/live/live_row_menu.rs) asks the harness's own
   three conversations over JMAP and IMAP, so a fixture that stops threading fails there.
-- A submenu is `RowSubmenu` in [`row_submenu.rs`](../crates/mailcal-viewmodel/src/row_submenu.rs),
+- A submenu is `RowSubmenu` in [`row_submenu.rs`](../crates/mailcal-rules/src/row_submenu.rs),
   built where the menu builds the item it hangs from; its tests are
-  [`row_submenu_tests.rs`](../crates/mailcal-viewmodel/src/row_submenu_tests.rs) and the last of
-  [`row_menu_labels_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_labels_tests.rs).
+  [`row_submenu_tests.rs`](../crates/mailcal-rules/src/row_submenu_tests.rs) and the last of
+  [`row_menu_labels_tests.rs`](../crates/mailcal-rules/src/row_menu_labels_tests.rs).
 - A new action is a `RowAction` variant, a row in the table above with its reach, and an item on
   every client, or it is none of them. A variant nothing draws is a surface that drifts.

@@ -9,11 +9,11 @@
 use std::sync::Arc;
 
 use mailcal_app::{
-    ComposeKind as AppComposeKind, ComposeOpening as AppComposeOpening,
-    ComposeOrigin as AppComposeOrigin, ComposePrefill as AppComposePrefill,
-    ComposerState as AppComposerState, CompositionId, MovedSignature as AppMovedSignature,
-    QuoteSource as AppQuoteSource,
+    ComposeOpening as AppComposeOpening, ComposeOrigin as AppComposeOrigin,
+    ComposePrefill as AppComposePrefill, ComposerState as AppComposerState, CompositionId,
+    MovedSignature as AppMovedSignature, QuoteSource as AppQuoteSource,
 };
+use mailcal_rules::compose::ComposeKind as AppComposeKind;
 
 use crate::{
     MailcalApp, MailcalError,

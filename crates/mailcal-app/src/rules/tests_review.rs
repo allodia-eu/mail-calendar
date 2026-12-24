@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use engine_api::{AccountId, MailRule, RuleName};
-use mailcal_viewmodel::rules::{RuleActionKind, RuleElsewhere, RulesListState, RulesResult};
+use mailcal_rules::mail_rules::{RuleActionKind, RuleElsewhere, RulesListState, RulesResult};
 
 use super::{
     super::{RuleConditionList, RuleEditorChange},
@@ -100,7 +100,7 @@ async fn a_new_rule_equal_to_one_already_there_is_still_added() {
         change(RuleEditorChange::SetConditionKind {
             list: RuleConditionList::Conditions,
             row: 0,
-            kind: mailcal_viewmodel::rules::RuleConditionKind::Subject,
+            kind: mailcal_rules::mail_rules::RuleConditionKind::Subject,
         }),
     )
     .await;

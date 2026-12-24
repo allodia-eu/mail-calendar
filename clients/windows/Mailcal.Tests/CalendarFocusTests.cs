@@ -1,7 +1,7 @@
 // The Windows calendar's focus date (docs/calendar.md, "The focus date"): it moves only through the
 // core, and a strip a gesture took elsewhere takes it along. How far a step goes is the core's, so the
 // fake below only shifts the date and says what it was asked; the rules themselves are pinned in
-// mailcal-viewmodel's focus tests.
+// mailcal-rules' focus tests.
 using Allodia.Mailcal.Calendar;
 using uniffi.mailcal_bindings;
 using Xunit;

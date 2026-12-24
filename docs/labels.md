@@ -6,7 +6,7 @@ one does. Settings → Labels and the rule action that applies one add their rul
 
 **Principle.** The word is **Labels** in every provider's account, whatever the provider calls them.
 The engine keeps the list and the facts about each account (`LabelSupport`); the **core** decides how
-a label looks and which colours a picker offers (`mailcal_viewmodel::labels`, read through
+a label looks and which colours a picker offers (`mailcal_rules::labels`, read through
 `App::label_looks`); a client draws what it is given and words it from the catalog. A client never
 works out a name, a colour or a contrast.
 

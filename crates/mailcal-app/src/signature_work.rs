@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 
 use engine_api::Provider;
 use mailcal_account::{SignatureId, StoredSignature};
-use mailcal_viewmodel::{
+use mailcal_rules::{
     SignatureChangeKind, SignatureOutcome, SignatureRefusal, SignatureResult, SignatureWork,
     body_images, signature_name,
 };

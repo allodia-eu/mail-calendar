@@ -13,7 +13,7 @@
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use fakes::{CalendarFake, calendar_account, calendar_app, calendar_app_on, event_from_today};
-use mailcal_viewmodel::calendar::days::date_at;
+use mailcal_rules::calendar::days::date_at;
 
 use crate::{Surface, tests_fakes as fakes};
 

@@ -4,10 +4,8 @@
 //! these, so the two draw alike.
 
 use engine_api::{EmailAddress, Envelope, MessageAttachment, Provider};
-use mailcal_viewmodel::{
-    AttachmentRow, Avatar, MailPerson, ReadingSnapshot,
-    avatar::{self},
-    importance_banner,
+use mailcal_rules::{
+    AttachmentRow, Avatar, MailPerson, ReadingSnapshot, avatar, importance_banner,
 };
 
 use crate::App;

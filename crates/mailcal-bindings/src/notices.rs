@@ -53,7 +53,7 @@ pub(crate) struct NoticeFacts<'a> {
     /// The questions the core is holding (rule 8).
     pub(crate) questions: &'a Questions,
     /// The accounts whose automatic reply is being sent now, less those dismissed.
-    pub(crate) replies_sending: &'a [mailcal_viewmodel::automatic_replies::ReplySending],
+    pub(crate) replies_sending: &'a [mailcal_rules::automatic_replies::ReplySending],
     /// A change to the settings could not be saved.
     pub(crate) settings_not_saved: bool,
     /// The account whose browser sign-in is out, the Allodia account's being `ACCOUNT_ID`: a

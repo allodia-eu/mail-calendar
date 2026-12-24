@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::{Label, LabelAxis, Mailbox, MailboxId};
 use fakes::{FakeLabels, FakeProvider, account, app, colour, message, open_folder};
-use mailcal_viewmodel::{FolderDelete, FolderRow};
+use mailcal_rules::{FolderDelete, FolderRow};
 
 use crate::{FolderIntent, Intent, reference::FolderRef, tests_fakes as fakes};
 

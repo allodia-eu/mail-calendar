@@ -2,7 +2,7 @@
 //! Mail, about its account with Turn off, closed by the core remembering the reply, and a new
 //! notice for a reply that changed.
 
-use mailcal_viewmodel::automatic_replies::ReplySending;
+use mailcal_rules::automatic_replies::ReplySending;
 
 use super::super::{Dismissal, NoticeBook, NoticeFacts, Questions, raise};
 use crate::{

@@ -7,7 +7,7 @@ use std::{
 };
 
 use engine_api::Importance;
-use mailcal_viewmodel::{ReadingOrigin, ReadingSnapshot};
+use mailcal_rules::{ReadingOrigin, ReadingSnapshot};
 
 use super::{MAX_MESSAGE_FILE_BYTES, MessageFileRefusal};
 use crate::{ReaderId, Surface, tests_fakes as fakes};

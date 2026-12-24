@@ -60,6 +60,7 @@ mod private_bus;
 mod prose;
 mod public_hygiene;
 mod report;
+mod rules_crate;
 mod showcase_flag;
 mod showcase_lists;
 mod store_sandbox;
@@ -149,6 +150,11 @@ pub(crate) const TASKS: &[Task] = &[
         name: "check-license-dir",
         label: "licence directory (default build stands alone)",
         run: license_dir::run,
+    },
+    Task {
+        name: "check-rules-crate",
+        label: "rules crate (no store, runtime, network or engine facade below it)",
+        run: rules_crate::run,
     },
     Task {
         name: "check-showcase-flag",

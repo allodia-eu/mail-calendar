@@ -6,9 +6,7 @@ use engine_api::{
     AccountId, ApiError, FailureClass, LabelAxis, LabelChange, LabelColour, LabelColours, LabelId,
     LabelRename, Provider, SyncError, keyword_for_label,
 };
-use mailcal_viewmodel::labels_page::{
-    LabelChangeKind, LabelNameProblem, LabelsFailure, LabelsResult,
-};
+use mailcal_rules::labels_page::{LabelChangeKind, LabelNameProblem, LabelsFailure, LabelsResult};
 
 use super::{Change, Listed, Listing, check::check};
 use crate::{App, Surface, helpers::generated_idempotency, mail_ops::WriteEnd};

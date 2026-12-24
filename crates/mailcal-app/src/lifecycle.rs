@@ -14,7 +14,7 @@ use std::{
 };
 
 use engine_api::{Engine, Provider};
-use mailcal_viewmodel::ContactsSnapshot;
+use mailcal_rules::ContactsSnapshot;
 use tokio::sync::watch;
 
 use crate::{

@@ -2,7 +2,7 @@
 //! (`docs/automatic-replies.md`, `docs/waiting.md`): while a change is written the form's fields
 //! are held and the control that started it runs; while the reply is read, Refresh runs.
 
-use mailcal_viewmodel::automatic_replies as vm;
+use mailcal_rules::automatic_replies as vm;
 
 use super::records::{
     AutomaticRepliesAccount, AutomaticRepliesChangeKind, AutomaticRepliesFailure,

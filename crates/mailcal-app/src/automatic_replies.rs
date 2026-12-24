@@ -13,7 +13,7 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider, UtcDateTime, VacationResponse, VacationVocabulary};
-use mailcal_viewmodel::automatic_replies::{
+use mailcal_rules::automatic_replies::{
     ReplyChangeKind, ReplyFailure, ReplyOffer, ReplyOutcome, ReplyResult,
 };
 

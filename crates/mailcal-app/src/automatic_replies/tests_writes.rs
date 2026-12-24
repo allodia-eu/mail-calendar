@@ -3,7 +3,7 @@
 //! switched off by the server, and a refusal.
 
 use engine_api::{ProviderError, RulesEffect};
-use mailcal_viewmodel::automatic_replies::{
+use mailcal_rules::automatic_replies::{
     ReplyChangeKind, ReplyFailure, ReplyResult, ReplyRulesEffect,
 };
 

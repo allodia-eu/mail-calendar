@@ -8,7 +8,7 @@
 //! whether a move would take anything, are the core's.
 
 use mailcal_app::RowRef;
-use mailcal_viewmodel::{
+use mailcal_rules::{
     MenuMessage as AppMenuMessage, MessageKind as AppMessageKind, RowAction as AppRowAction,
     RowMenu as AppRowMenu, RowMenuItem as AppRowMenuItem,
 };

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use engine_api::ProviderError;
-use mailcal_viewmodel::automatic_replies::ReplyResult;
+use mailcal_rules::automatic_replies::ReplyResult;
 
 use super::{I, act, fixture, form, holiday, html, type_message};
 use crate::tests_fakes::{FakeProvider, account};

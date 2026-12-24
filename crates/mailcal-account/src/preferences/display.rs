@@ -7,7 +7,7 @@
 //! user changes to make the app *look* the way they want; its sibling `behavior` holds the ones
 //! about how it *reads and composes*, and the parent the rest.
 
-use mailcal_viewmodel::DEFAULT_VISIBLE_HOURS;
+use mailcal_rules::DEFAULT_VISIBLE_HOURS;
 use serde::{Deserialize, Serialize};
 
 /// The serde default for [`Preferences::calendar_visible_hours`]: the field is a `u8`, whose own

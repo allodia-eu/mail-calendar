@@ -7,11 +7,9 @@
 use std::cmp::{Ordering, Reverse};
 
 use engine_api::{MailOrder, MailSortKey, Ranked, SortDirection};
+use mailcal_rules::list_view::{ListSort, ListSortDirection, ListSortKey};
 
-use crate::{
-    list_view::{ListSort, ListSortDirection, ListSortKey},
-    view::AccountMessage,
-};
+use crate::view::AccountMessage;
 
 /// The engine's order for `sort`.
 #[must_use]

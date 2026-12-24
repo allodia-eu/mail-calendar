@@ -30,7 +30,8 @@ use mailcal_app::{
     SendActionOutcome,
 };
 use mailcal_mcp::{AgentDraft, ComposerError, ListenerStatus, MailBackend, McpConfig, McpServer};
-use mailcal_viewmodel::{AccountRow, FolderRow};
+use mailcal_rules::FolderRow;
+use mailcal_viewmodel::AccountRow;
 
 use crate::{
     MailcalApp, McpAccountRow, McpHost, McpIntent, McpPanel, McpStatus, agent_ui::AgentUiSlot,
@@ -142,7 +143,7 @@ impl MailBackend for AppBackend {
             .await
     }
 
-    async fn labels(&self, account: &str) -> Vec<mailcal_viewmodel::labels::LabelLook> {
+    async fn labels(&self, account: &str) -> Vec<mailcal_rules::labels::LabelLook> {
         let Some(id) = Self::account_id(account) else {
             return Vec::new();
         };

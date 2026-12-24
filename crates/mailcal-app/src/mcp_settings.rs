@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 
 use engine_api::Provider;
 use mailcal_account::Preferences;
-use mailcal_viewmodel::{McpAccountRow, McpSettings};
+use mailcal_rules::{McpAccountRow, McpSettings};
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 

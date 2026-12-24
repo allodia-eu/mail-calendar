@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use engine_api::{AccountId, AutoReply, Provider, ReplyAudience, UtcDateTime, VacationResponse};
-use mailcal_viewmodel::automatic_replies::ReplySending;
+use mailcal_rules::automatic_replies::ReplySending;
 
 use super::{RepliesState, Timer, dates};
 use crate::{App, Surface};

@@ -26,7 +26,7 @@
 //! every M365 company that they are not invited to their own meeting.
 
 use fakes::{InvitationFake, MESSAGE_KEY, invitation_app};
-use mailcal_viewmodel::{InvitationKind, ResponseStatus};
+use mailcal_rules::{InvitationKind, ResponseStatus};
 
 use super::MessageRef;
 use crate::tests_fakes as fakes;

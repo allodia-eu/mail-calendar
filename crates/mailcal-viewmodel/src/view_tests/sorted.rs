@@ -1,7 +1,8 @@
 //! A list in the order the person chose (`docs/list-view.md`): messages and conversations alike.
 
+use mailcal_rules::list_view::{ListSort, ListSortDirection, ListSortKey};
+
 use super::*;
-use crate::list_view::{ListSort, ListSortDirection, ListSortKey};
 
 fn sorted(messages: &[AccountMessage], mode: ViewMode, key: ListSortKey) -> MailboxListSnapshot {
     build_sorted(

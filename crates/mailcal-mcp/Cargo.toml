@@ -13,6 +13,7 @@ license.workspace = true
 # from there, so an agent and a person are never shown two different mailboxes.
 mailcal-app = { workspace = true }
 # The row/snapshot types a query returns.
+mailcal-rules = { workspace = true }
 mailcal-viewmodel = { workspace = true }
 # The wire format is JSON-RPC 2.0, so every request/response type is (de)serialized.
 serde = { workspace = true }

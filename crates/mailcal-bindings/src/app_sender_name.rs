@@ -21,7 +21,7 @@ use crate::MailcalApp;
 #[uniffi::export]
 #[must_use]
 pub fn sender_label(name: String, email: String) -> String {
-    mailcal_viewmodel::sender_label(&name, &email)
+    mailcal_rules::sender_label(&name, &email)
 }
 
 #[uniffi::export]

@@ -11,7 +11,7 @@
 use std::sync::{Arc, Mutex};
 
 use fakes::{FakeProvider, account, app, app_with_prefs, message};
-use mailcal_viewmodel::FolderRow;
+use mailcal_rules::FolderRow;
 
 use super::{Intent, reference::FolderRef};
 use crate::{preferences_file::ScratchPreferences, tests_fakes as fakes};

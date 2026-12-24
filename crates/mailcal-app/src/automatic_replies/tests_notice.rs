@@ -8,7 +8,7 @@ use std::{
 };
 
 use engine_api::UtcDateTime;
-use mailcal_viewmodel::automatic_replies::{ReplyChangeKind, ReplyResult};
+use mailcal_rules::automatic_replies::{ReplyChangeKind, ReplyResult};
 
 use super::{C, I, act, at, change, form, holiday, reply};
 use crate::{

@@ -48,6 +48,7 @@ pub(crate) fn invitation_app_with_prefs(
             calendar_users: provider.calendar_users.clone(),
             writes: provider.writes,
             days_ahead: provider.days_ahead,
+            stored_title: provider.stored_title,
         }]
         .into(),
         calendar_provider: provider.has_calendar.then_some(provider),

@@ -5,7 +5,7 @@
 
 use engine_api::Provider;
 use mailcal_account::MAX_PUSH_FOLDERS;
-use mailcal_viewmodel::PushScope;
+use mailcal_rules::PushScope;
 
 use crate::{accounts::Account, sync_unbound::scope_folder};
 

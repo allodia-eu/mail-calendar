@@ -12,8 +12,8 @@ use crate::{
 /// The `YYYY-MM-DD` `offset` days from the showcase's today.
 fn day_from_today(offset: i64) -> String {
     let today: engine_api::CalendarDate = today().parse().expect("a date");
-    let days = mailcal_viewmodel::calendar::days::day_number(today) + offset;
-    mailcal_viewmodel::calendar::days::date_at(days).to_string()
+    let days = mailcal_rules::calendar::days::day_number(today) + offset;
+    mailcal_rules::calendar::days::date_at(days).to_string()
 }
 
 /// Waits for the next `Surface::Calendar`, the signal a client re-pulls its pages on.

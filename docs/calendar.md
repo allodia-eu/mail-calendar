@@ -253,7 +253,7 @@ column 6, and Android, Windows, macOS and iOS/iPadOS all show exactly that.
 
 A cross-platform product decision, the same on every client: the calendar keeps **one focus date**,
 held by the core (`calendar_focus`, `set_calendar_focus`, `step_calendar_focus`, in
-`mailcal-app/src/calendar_pane.rs`; the stepping rules in `mailcal-viewmodel/src/calendar/focus.rs`),
+`mailcal-app/src/calendar_pane.rs`; the stepping rules in `mailcal-rules/src/calendar/focus.rs`),
 and **every view shows the period that contains it**.
 
 1. **Switching views never moves it.** The week, then the month, then the week again comes back to
@@ -563,7 +563,7 @@ The event detail carries **`attendees`**, one row per person: their name (empty 
 carried none, so a client shows the address), their address, whether they called the meeting, and
 how they answered. It is the roster the invitation card's tally is a *count* of, and the two must
 never describe one meeting differently, so both read a participant's answer through the **same**
-function (`mailcal_viewmodel::effective_response`), including the organiser rule above. A meeting
+function (`mailcal_rules::effective_response`), including the organiser rule above. A meeting
 that tallies "2 accepted" over a roster showing one of the two as unanswered is one screen
 contradicting another.
 

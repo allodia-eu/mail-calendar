@@ -1,7 +1,7 @@
 //! What Settings → Automatic replies, and the notice that a reply is being sent, ask of the core
 //! (`docs/automatic-replies.md`).
 
-use mailcal_viewmodel::automatic_replies::{ReplyAudienceView, ReplyBound};
+use mailcal_rules::automatic_replies::{ReplyAudienceView, ReplyBound};
 
 /// A change to the form's reply. Applied at once, and written only by Save.
 #[derive(Debug, Clone, PartialEq, Eq)]

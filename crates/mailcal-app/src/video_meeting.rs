@@ -11,7 +11,7 @@ use engine_api::{
     UtcDateTime, resolve_instant_in,
 };
 use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting};
-use mailcal_viewmodel::calendar::MeetingOption;
+use mailcal_rules::calendar::MeetingOption;
 use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::{Account, App, accounts::MeetingAccount, calendar_cache::CachedCalendar};

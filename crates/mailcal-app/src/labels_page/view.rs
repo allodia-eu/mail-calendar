@@ -2,7 +2,7 @@
 //! (`docs/waiting.md` rule 4).
 
 use engine_api::{LabelAxis, LabelColours, LabelRename, LabelSupport, Provider};
-use mailcal_viewmodel::labels_page::{
+use mailcal_rules::labels_page::{
     LabelDeleteNote, LabelRowView, LabelsAccountRow, LabelsKept, LabelsListState, LabelsOffer,
     LabelsView, LabelsWork,
 };
@@ -34,7 +34,7 @@ fn delete_note(support: &LabelSupport) -> LabelDeleteNote {
 fn row(
     listed: &Listed,
     writing: Option<&str>,
-    look: &mailcal_viewmodel::labels::LabelLook,
+    look: &mailcal_rules::labels::LabelLook,
 ) -> LabelRowView {
     LabelRowView {
         look: look.clone(),

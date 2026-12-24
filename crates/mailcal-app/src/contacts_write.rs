@@ -16,7 +16,7 @@
 //! places contacts come *from*. Offering one as "save to…" produces a save that fails on the
 //! server after the user has typed everything in.
 //!
-//! [`ContactDetail::editable_cards`]: mailcal_viewmodel::ContactDetail::editable_cards
+//! [`ContactDetail::editable_cards`]: mailcal_rules::ContactDetail::editable_cards
 
 #[path = "contacts_delete.rs"]
 mod delete;

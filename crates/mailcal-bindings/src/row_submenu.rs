@@ -1,7 +1,7 @@
 //! What a row menu item or a command bar item opens beside it (`docs/row-actions.md`, rule 11):
-//! drawn as a submenu under the item's own label. Mirrors `mailcal_viewmodel::RowSubmenu`.
+//! drawn as a submenu under the item's own label. Mirrors `mailcal_rules::RowSubmenu`.
 
-use mailcal_viewmodel::{RowSubmenu as AppSubmenu, SubmenuItem as AppItem};
+use mailcal_rules::{RowSubmenu as AppSubmenu, SubmenuItem as AppItem};
 
 use crate::records::labels::PickerLabel;
 

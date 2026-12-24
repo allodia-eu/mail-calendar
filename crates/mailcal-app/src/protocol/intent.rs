@@ -5,9 +5,8 @@
 
 use engine_api::{AccountId, LabelId};
 use mailcal_composer::ComposerDocument;
-use mailcal_viewmodel::{
-    ListFilter, ListSort, QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode,
-};
+use mailcal_rules::{ListFilter, ListSort, QuoteStyleKind, SwipeActionKind, SwipeDirection};
+use mailcal_viewmodel::ViewMode;
 
 // Named only by intra-doc links below, which rustdoc resolves against this module's scope.
 #[allow(unused_imports, reason = "named by intra-doc links on the variants")]

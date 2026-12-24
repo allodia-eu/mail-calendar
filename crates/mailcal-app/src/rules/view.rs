@@ -2,7 +2,7 @@
 //! ask (`docs/waiting.md` rule 4).
 
 use engine_api::{Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules};
-use mailcal_viewmodel::rules::{
+use mailcal_rules::mail_rules::{
     RuleActionKind, RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView,
     RuleRowView, RuleSaveQuestion, RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState,
     RulesOffer, RulesView, RulesWork,
@@ -331,7 +331,7 @@ pub(super) fn save_question(editor: &super::Editor) -> Option<RuleSaveQuestion> 
 fn value(
     text: &str,
     shown: bool,
-    refusal: impl Fn(&str) -> Option<mailcal_viewmodel::rules::RuleValueRefusal>,
+    refusal: impl Fn(&str) -> Option<mailcal_rules::mail_rules::RuleValueRefusal>,
 ) -> RuleValueView {
     RuleValueView {
         text: text.to_owned(),
@@ -343,7 +343,7 @@ fn condition_row(
     row: &ConditionRow,
     offered: &[(
         RuleConditionKind,
-        Vec<mailcal_viewmodel::rules::RuleTextOperator>,
+        Vec<mailcal_rules::mail_rules::RuleTextOperator>,
     )],
     reveal: bool,
 ) -> RuleConditionRowView {

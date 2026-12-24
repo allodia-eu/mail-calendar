@@ -2,7 +2,7 @@
 //! (`docs/conferencing.md`, rule 13) and each account's default video meeting (rule 10).
 
 use engine_api::{JitsiMeetings, Provider};
-use mailcal_viewmodel::calendar::{MeetingDefault, MeetingOption, VideoconferencingPage};
+use mailcal_rules::calendar::{MeetingDefault, MeetingOption, VideoconferencingPage};
 
 use super::video_meeting::JitsiServerRefused;
 use crate::{App, Surface};

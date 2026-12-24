@@ -11,9 +11,8 @@ use std::collections::{HashMap, HashSet};
 use engine_api::{
     AccountId, MailFilter, MailListRow, MailListScope, MailboxId, Provider, ProviderKey,
 };
-use mailcal_viewmodel::{
-    EmptyReason, ListFilter, ListSort, ListView, MailboxListSnapshot, list_view_menu, mail_order,
-};
+use mailcal_rules::{ListFilter, ListSort, ListView, list_view_menu};
+use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, mail_order};
 
 use crate::{App, reference::MessageRef, scope::Scope};
 

@@ -8,10 +8,9 @@ use std::{
 use engine_api::{
     AccountId, Importance, InlinePart, MessageIdHeader, PendingOpId, Provider, ProviderKey,
 };
+use mailcal_rules::compose::{ComposeKind, Threading};
 
-use crate::{
-    App, ComposeKind, CompositionId, DraftStatus, ai::ReplyDraftHeld, reference::MessageRef,
-};
+use crate::{App, CompositionId, DraftStatus, ai::ReplyDraftHeld, reference::MessageRef};
 
 /// What the core knows about one composition, for as long as its composer is open.
 pub(super) struct Composition {
@@ -127,14 +126,6 @@ impl<P: Provider> App<P> {
             held: &mut open.reply_draft,
         }))
     }
-}
-
-/// The headers that place a message in its conversation. A reply names the message it answers; a
-/// forward carries only the chain, because it continues the conversation without answering anyone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Threading {
-    pub(crate) in_reply_to: Option<MessageIdHeader>,
-    pub(crate) references: Vec<MessageIdHeader>,
 }
 
 /// The open compositions, keyed by the id their host minted.

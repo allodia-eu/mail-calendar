@@ -25,7 +25,7 @@ private val BOB = AccountRow("acct-2", "bob@test.local", name = "", expanded = t
 /**
  * What the composer hands the field, standing in for the core's `senderLabel`: this suite loads no
  * cdylib, so the real one cannot be called here. The formatting rule itself is tested in Rust
- * (`mailcal-viewmodel`); what is tested below is that the field draws what it is given, on the
+ * (`mailcal-rules`); what is tested below is that the field draws what it is given, on the
  * selected account and on every item in the menu.
  */
 private fun label(account: AccountRow): String =

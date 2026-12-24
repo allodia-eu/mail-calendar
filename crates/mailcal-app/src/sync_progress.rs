@@ -23,7 +23,7 @@ use std::{
 
 use engine_api::{AccountId, AccountProgress, Provider, SyncCommit, SyncObserver, SyncScope};
 use engine_core::ids::MailboxId;
-use mailcal_viewmodel::SyncProgressSnapshot;
+use mailcal_rules::SyncProgressSnapshot;
 
 use crate::{App, Surface, sync_progress_staged::pretended_progress};
 

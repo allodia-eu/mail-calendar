@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use mailcal_viewmodel::MoreOnServer;
+use mailcal_rules::MoreOnServer;
 
 use super::*;
 use crate::{FolderRef, MailboxConnector};

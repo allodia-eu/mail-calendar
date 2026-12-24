@@ -3,7 +3,7 @@
 //! in [`crate::Surface::Labels`].
 
 use engine_api::{AccountId, ApiError, LabelChange, PendingOpKind, PendingOpState, Provider};
-use mailcal_viewmodel::{labels::label_palette, labels_page::LabelsOffer};
+use mailcal_rules::{labels::label_palette, labels_page::LabelsOffer};
 
 use super::{Job, LabelsState, Listed, Listing};
 use crate::{App, Surface, settings_accounts::Unreached};

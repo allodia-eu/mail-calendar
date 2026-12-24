@@ -14,7 +14,7 @@ use engine_api::{
     AccountId, CalendarDate, Event, Horizon, InboundScheduling, Message, OccurrenceRow, Provider,
     ProviderKey, TimeZoneId, UtcDateTime, day_bounds_utc, resolve_instant_in, to_local,
 };
-use mailcal_viewmodel::{
+use mailcal_rules::{
     InvitationCard, InvitationKind, ResponseStatus,
     calendar::grid::{self, Occurrence, TimeGrid},
 };
@@ -31,10 +31,10 @@ use crate::{
 impl<P: Provider> App<P> {
     /// Builds the invitation card for `message`, or `None` when it is ordinary mail.
     ///
-    /// Returns `None` for anything the RSVP gate rejects (`crate::invitations::classify`), so a
-    /// published `.ics` produces no card and keeps its attachment chip. Best-effort throughout:
-    /// a provider error, an unresolvable time zone, or a diary read that fails yields either no
-    /// card or a card with no conflict preview; never a failed message open, because an
+    /// Returns `None` for anything the RSVP gate rejects (`mailcal_rules::invitation::classify`),
+    /// so a published `.ics` produces no card and keeps its attachment chip. Best-effort
+    /// throughout: a provider error, an unresolvable time zone, or a diary read that fails yields
+    /// either no card or a card with no conflict preview; never a failed message open, because an
     /// invitation the user cannot read is worse than an invitation with no clash summary.
     pub(crate) async fn invitation_card(
         &self,
@@ -49,7 +49,8 @@ impl<P: Provider> App<P> {
         let own = self.account_address_set(&message.account).await;
         let matched = crate::invitations_identity::invited_attendee(event, &own, &scheduling);
         let addresses = crate::invitations_identity::addresses_with(&own, matched.as_deref());
-        let kind = crate::invitations::classify(&scheduling.message.method, matched.is_some())?;
+        let kind =
+            mailcal_rules::invitation::classify(&scheduling.message.method, matched.is_some())?;
 
         let zone = self.active_zone();
         // Without an instant there is no card worth drawing: no "when", no conflict window, no
@@ -284,7 +285,7 @@ impl<P: Provider> App<P> {
                 can_move: false,
                 occurrence_start: String::new(),
                 participation: *response,
-                has_conference: mailcal_viewmodel::calendar::meeting::has_conference(master),
+                has_conference: mailcal_rules::calendar::meeting::has_conference(master),
             })
             .collect();
 
@@ -313,7 +314,7 @@ impl<P: Provider> App<P> {
                 can_move: false,
                 occurrence_start: String::new(),
                 participation: mine,
-                has_conference: mailcal_viewmodel::calendar::meeting::has_conference(event),
+                has_conference: mailcal_rules::calendar::meeting::has_conference(event),
             });
         }
         (

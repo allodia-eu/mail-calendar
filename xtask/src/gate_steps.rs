@@ -84,6 +84,7 @@ const EARLY_CHECKS: &[&str] = &[
     "check-store-sandbox",
     "check-line-endings",
     "check-license-dir",
+    "check-rules-crate",
 ];
 
 /// The in-process contract checks the gate runs after the Python ones, in order. The last five are
@@ -230,21 +231,19 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
         commands(vec![clippy]),
     );
 
-    // The folder projection, the move rules and the settings rules in the configuration a browser
-    // host uses: no engine facade, serde on.
-    // The workspace builds never select it, so it is checked for wasm32 and tested here.
+    // The product rules as a browser host builds them: on their own, for wasm32, serde on. The
+    // workspace builds select neither the target nor the crate alone.
     let browser = vec![
         Cmd::new("cargo")
-            .args(["check", "-p", "mailcal-viewmodel", "--no-default-features"])
-            .args(["--features", "serde", "--target", "wasm32-unknown-unknown"])
+            .args(["check", "-p", "mailcal-rules", "--all-features"])
+            .args(["--target", "wasm32-unknown-unknown"])
             .env("CARGO_TARGET_DIR", &check_dir),
         Cmd::new("cargo")
-            .args(["test", "-p", "mailcal-viewmodel", "--no-default-features"])
-            .args(["--features", "serde"])
+            .args(["test", "-p", "mailcal-rules", "--all-features"])
             .env("CARGO_TARGET_DIR", &check_dir),
     ];
     plan.add(
-        "folder projection, move and settings rules for the browser (wasm32 check, serde tests)",
+        "product rules for the browser (wasm32 check, serde tests)",
         &[],
         lint_dir,
         commands(browser),

@@ -12,9 +12,8 @@ use async_trait::async_trait;
 use mailcal_app::{
     ActionOutcome, MailActionError, MessageDetail, MessagePage, SendActionError, SendActionOutcome,
 };
-use mailcal_viewmodel::{
-    AccountRow, FlatRow, FolderDelete, FolderRole, FolderRow, SearchHorizon, labels::LabelLook,
-};
+use mailcal_rules::{FlatRow, FolderDelete, FolderRole, FolderRow, labels::LabelLook};
+use mailcal_viewmodel::{AccountRow, SearchHorizon};
 
 use crate::backend::{AgentDraft, ComposerError, MailBackend};
 
@@ -92,16 +91,16 @@ fn row() -> FlatRow {
         subject: "Quarterly report".to_owned(),
         from: "Ada".to_owned(),
         from_address: "ada@example.test".to_owned(),
-        avatar: mailcal_viewmodel::avatar::resolve("Ada", "ada@example.test", None),
+        avatar: mailcal_rules::avatar::resolve("Ada", "ada@example.test", None),
         date: "2026-07-27T09:00:00Z".to_owned(),
         unread: true,
         flagged: false,
         has_attachment: false,
-        importance: mailcal_viewmodel::Importance::High,
+        importance: mailcal_rules::Importance::High,
         preview: "the numbers are in".to_owned(),
-        kind: mailcal_viewmodel::MessageKind::Received,
+        kind: mailcal_rules::MessageKind::Received,
         folders: Vec::new(),
-        labels: mailcal_viewmodel::RowLabels::default(),
+        labels: mailcal_rules::RowLabels::default(),
     }
 }
 
@@ -145,7 +144,7 @@ impl MailBackend for FakeBackend {
     }
 
     async fn labels(&self, _account: &str) -> Vec<LabelLook> {
-        let (light, dark) = mailcal_viewmodel::color::neutral_swatches();
+        let (light, dark) = mailcal_rules::color::neutral_swatches();
         let look = |id: &str, name: &str, colour: Option<&str>| LabelLook {
             id: id.to_owned(),
             name: name.to_owned(),

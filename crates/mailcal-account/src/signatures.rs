@@ -15,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use mailcal_viewmodel::Signatures;
+use mailcal_rules::Signatures;
 
 /// The library file's name, next to `preferences.toml` in the app data directory.
 const FILE_NAME: &str = "signatures.toml";
@@ -54,7 +54,7 @@ pub fn save_signatures(path: impl AsRef<Path>, signatures: &Signatures) -> io::R
 
 #[cfg(test)]
 mod tests {
-    use mailcal_viewmodel::{SignatureId, Signatures, StoredSignature};
+    use mailcal_rules::{SignatureId, Signatures, StoredSignature};
 
     use super::{load_signatures, save_signatures, signatures_path};
 

@@ -7,7 +7,7 @@ use std::{
 };
 
 use engine_api::Engine;
-use mailcal_viewmodel::{ResetOutcome, ResetStatus};
+use mailcal_rules::{ResetOutcome, ResetStatus};
 
 use crate::{
     Intent, Surface,

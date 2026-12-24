@@ -91,7 +91,7 @@ cannot be collapsed into the existing selection fields, because `selected_accoun
 would answer a click on the Outbox with everyone's inbox.
 
 Rule 19 is core-side apart from the drawing. `sorted_folder_rows`
-([`folders.rs`](../crates/mailcal-viewmodel/src/folders.rs)) flattens the tree **depth-first**,
+([`folders.rs`](../crates/mailcal-rules/src/folders.rs)) flattens the tree **depth-first**,
 each folder immediately ahead of the folders inside it, and stamps `parent`, `depth` and
 `has_children` on each row; `FolderPaneState::stamp_folders`
 ([`folder_pane.rs`](../crates/mailcal-app/src/folder_pane.rs)) then fills in `expanded` and
@@ -119,7 +119,7 @@ Rule 38 is core-side too: `sorted_folder_rows` keeps the first listing of an id 
 anything, so no platform draws a second row for it.
 
 Rules 1, 5, 6, 7 and 9 are core-side and a client gets them by rendering the snapshot:
-[`folders.rs`](../crates/mailcal-viewmodel/src/folders.rs) projects `FolderRow` (with `unread` and
+[`folders.rs`](../crates/mailcal-rules/src/folders.rs) projects `FolderRow` (with `unread` and
 `role`) and sums `inbox_unread`; [`view.rs`](../crates/mailcal-viewmodel/src/view.rs) carries
 `unified_unread`. Rules 2–4 are [`folder_pane.rs`](../crates/mailcal-app/src/folder_pane.rs) plus
 `Preferences::collapsed_accounts`. Rules 8 and 10 are the client's to keep.

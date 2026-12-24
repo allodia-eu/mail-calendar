@@ -3,7 +3,8 @@
 
 use engine_api::{AccountId, Mailbox, Provider};
 use mailcal_account::SyncDepth;
-use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, MoreOnServer};
+use mailcal_rules::MoreOnServer;
+use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot};
 
 use crate::{App, folder_counts::holds_more, sync_settings::can_fetch_further_back};
 
@@ -97,7 +98,7 @@ impl<P: Provider> App<P> {
     ///
     /// An account's all-mail view and the unified inbox have no one folder to hold further back,
     /// and a folder held in full has nothing older to fetch. See
-    /// [`mailcal_viewmodel::server_holds_more`] for what decides whether it does.
+    /// [`mailcal_rules::server_holds_more`] for what decides whether it does.
     fn bounded_folder<'a>(
         &self,
         selected: Option<&'a AccountId>,

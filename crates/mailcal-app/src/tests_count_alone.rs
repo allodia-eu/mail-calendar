@@ -12,7 +12,8 @@ use std::{
 
 use engine_api::{AccountId, Engine};
 use engine_core::{ids::MailboxId, mail::Message};
-use mailcal_viewmodel::{ListFilter, ViewMode};
+use mailcal_rules::ListFilter;
+use mailcal_viewmodel::ViewMode;
 
 use crate::{
     App, FolderRef, Intent, MIN_LOAD_WINDOW, Scope,

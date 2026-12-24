@@ -9,7 +9,7 @@ use std::{
 use engine_api::{
     Category, Label, LabelAxis, LabelChange, LabelId, LabelRename, LabelSupport, MailEdit, Message,
 };
-use mailcal_viewmodel::{LabelState, SnapshotRow, labels_page::LabelNameProblem};
+use mailcal_rules::{LabelState, SnapshotRow, labels_page::LabelNameProblem};
 
 use crate::{
     App, Intent, ReaderId, ViewMode,
@@ -264,7 +264,7 @@ async fn a_refused_new_label_name_changes_nothing() {
         rig.app
             .check_new_label(&account, "far too long a name")
             .await,
-        Some(mailcal_viewmodel::NewLabel::Refused(
+        Some(mailcal_rules::NewLabel::Refused(
             LabelNameProblem::TooLong { max: 10 }
         ))
     );

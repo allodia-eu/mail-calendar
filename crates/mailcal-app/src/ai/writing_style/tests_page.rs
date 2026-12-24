@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mailcal_account::{StoredWritingStyle, WritingStyleId};
 use mailcal_ai::{Habit, LanguageCode, LanguageStyle, Provenance, StyleGuide};
-use mailcal_viewmodel::writing_style::{RevealPage, RevealTopic};
+use mailcal_rules::writing_style::{RevealPage, RevealTopic};
 
 use super::{
     LearnBlock, StyleOpens, WritingStyleChange, WritingStyleChangeKind, WritingStyleRefusal,

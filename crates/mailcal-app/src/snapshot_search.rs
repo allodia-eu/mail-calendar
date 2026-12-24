@@ -1,6 +1,6 @@
 //! Search projected into the mailbox list: the accounts and folders the active [`SearchScope`]
 //! covers, searched, and merged newest first across accounts. Which ones it covers, the Trash
-//! exclusion included, is `mailcal_viewmodel::searched`, shared with the hosts that search a
+//! exclusion included, is `mailcal_rules::searched`, shared with the hosts that search a
 //! server rather than a store.
 //!
 //! Split out of `snapshot.rs` (which keeps the folder and unified-inbox projections) to stay
@@ -16,9 +16,9 @@ use std::{collections::HashSet, sync::Arc, time::Instant};
 
 use engine_api::{AccountId, Mailbox, MailboxId, Provider, ProviderKey, ThreadId};
 use mailcal_account::SyncDepth;
+use mailcal_rules::{searched, sorted_folder_rows};
 use mailcal_viewmodel::{
-    AccountMessage, AccountRow, MailboxListSnapshot, SearchHorizon, ViewMode, searched,
-    sorted_folder_rows, view,
+    AccountMessage, AccountRow, MailboxListSnapshot, SearchHorizon, ViewMode, view,
 };
 
 use crate::{

@@ -8,7 +8,7 @@
 //! and never on the sync path.
 
 use engine_api::Provider;
-use mailcal_viewmodel::{ResetOutcome, ResetStatus};
+use mailcal_rules::{ResetOutcome, ResetStatus};
 
 use crate::{App, Surface, sync::RefreshProgress};
 

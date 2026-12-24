@@ -5,12 +5,12 @@
 use std::sync::Arc;
 
 use engine_api::{AccountId, RuleFeature, TextOp, TextTest};
-use mailcal_viewmodel::rules::RulesResult;
+use mailcal_rules::mail_rules::RulesResult;
 
 use super::{RulesIntent, act, editor::set_value, fixture, id, rule};
 use crate::tests_fakes::{FakeProvider, FakeRules, account, sieve_vocabulary};
 
-fn edit(index: usize, page: &mailcal_viewmodel::rules::RulesView) -> RulesIntent {
+fn edit(index: usize, page: &mailcal_rules::mail_rules::RulesView) -> RulesIntent {
     RulesIntent::Edit {
         rule: id(page, index),
     }

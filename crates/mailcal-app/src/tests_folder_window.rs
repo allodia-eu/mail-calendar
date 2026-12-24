@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::{AccountId, MailListRow};
 use engine_core::{mail::Message, time::UtcDateTime};
-use mailcal_viewmodel::{SnapshotRow, ViewMode};
+use mailcal_rules::SnapshotRow;
+use mailcal_viewmodel::ViewMode;
 
 use crate::{
     Intent, MIN_LOAD_WINDOW,

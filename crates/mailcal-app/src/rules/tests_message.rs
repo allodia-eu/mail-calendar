@@ -4,9 +4,9 @@
 use std::sync::{Arc, Mutex};
 
 use engine_api::EmailAddress;
-use mailcal_viewmodel::{
+use mailcal_rules::{
     RowAction,
-    rules::{RuleActionKind, RuleConditionKind, RuleTextOperator},
+    mail_rules::{RuleActionKind, RuleConditionKind, RuleTextOperator},
 };
 
 use super::{RulesIntent, act, rule};

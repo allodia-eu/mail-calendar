@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::{ReplyDelivery, ScheduleMethod};
 use engine_provider::RsvpResponse;
-use mailcal_viewmodel::ResponseStatus;
+use mailcal_rules::ResponseStatus;
 
 use super::{
     Intent, InvitationResponse, MessageRef, Surface,

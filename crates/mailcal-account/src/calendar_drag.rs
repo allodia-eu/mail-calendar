@@ -33,7 +33,7 @@ use engine_core::{
     calendar::Event,
     time::{CalendarDateTime, LocalDateTime, TimeZoneId, UtcDateTime},
 };
-use mailcal_viewmodel::calendar::days::{date_at, from_civil};
+use mailcal_rules::calendar::days::{date_at, from_civil};
 
 use crate::{
     AccountError, EventEdit,
@@ -43,7 +43,7 @@ use crate::{
 /// The shortest an event may be left by a resize, in minutes.
 ///
 /// The same floor the grid gives a block so it stays tappable
-/// (`mailcal_viewmodel::calendar::grid`'s `MIN_SEGMENT_MINUTES`). Dragging an edge past its
+/// (`mailcal_rules::calendar::grid`'s `MIN_SEGMENT_MINUTES`). Dragging an edge past its
 /// opposite **clamps** here rather than failing: a calendar that refuses the gesture leaves the
 /// user holding a block that will not shrink, with nothing on screen to say why.
 const MIN_EVENT_MINUTES: i64 = 15;

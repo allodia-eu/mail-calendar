@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_viewmodel::rules::RulesListState;
+use mailcal_rules::mail_rules::RulesListState;
 
 use super::{RulesIntent, act, fixture, rule};
 use crate::{

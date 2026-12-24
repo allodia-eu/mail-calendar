@@ -10,7 +10,7 @@ use std::{cmp::Reverse, collections::HashSet};
 
 use engine_api::{AccountId, Message, Provider, UtcDateTime, find_calendar_part};
 use mailcal_ai::corpus::{SentBody, SentMessage};
-use mailcal_viewmodel::sent_mailboxes;
+use mailcal_rules::sent_mailboxes;
 
 use super::range::admits;
 use crate::App;

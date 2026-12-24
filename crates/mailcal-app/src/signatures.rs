@@ -17,12 +17,11 @@ use engine_api::Provider;
 use mailcal_account::{
     Preferences, SignatureId, SignatureSlot, Signatures, StoredSignature, load_signatures,
 };
-use mailcal_viewmodel::{AccountSignatureRow, SignatureRow, SignatureSlotKind, SignaturesView};
+use mailcal_rules::{AccountSignatureRow, SignatureRow, SignatureSlotKind, SignaturesView};
 
 #[path = "signature_work.rs"]
 mod work;
 
-pub use mailcal_viewmodel::{SIGNATURE_IMAGE_LIMIT_BYTES, signature_image, signature_name};
 pub use work::SignatureChange;
 use work::Work;
 

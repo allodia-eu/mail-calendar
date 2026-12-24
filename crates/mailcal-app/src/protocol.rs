@@ -5,7 +5,7 @@
 
 use mailcal_composer::DraftBlobHandle;
 /// Which folders an active search covers: the shared rule's own type.
-pub use mailcal_viewmodel::SearchScope;
+pub use mailcal_rules::SearchScope;
 
 // The two terminal-state enums a host renders: the send hint and the calendar write hint;
 // and the intent enum itself. Their own files so this one stays under the 500-line limit;
@@ -173,19 +173,6 @@ pub struct StagedAttachment {
     pub file_name: String,
     /// The media type the sender declared.
     pub media_type: String,
-}
-
-/// Suggested recipients for a reply or reply-all, for a host to pre-fill the composer's
-/// editable `To`/`Cc` fields (which the user may then edit before sending). Each is a
-/// comma-separated address list. A plain reply has an empty `cc`; both are empty when the
-/// original message can't be resolved. Produced by [`crate::App::reply_recipients`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RecipientSuggestion {
-    /// The suggested `To` field: the original's `Reply-To`, else its `From`.
-    pub to: String,
-    /// The suggested `Cc` field: for a reply-all, the other original recipients; empty
-    /// for a plain reply.
-    pub cc: String,
 }
 
 /// What one action does to every row the user has selected.

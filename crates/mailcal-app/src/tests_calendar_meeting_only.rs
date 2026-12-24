@@ -13,7 +13,7 @@ use engine_provider::ProviderResult;
 use mailcal_account::{
     MeetingChange, MeetingChoice, RecurrenceEnd, RecurrenceFrequency, SimpleRecurrence,
 };
-use mailcal_viewmodel::calendar::ServiceAccount;
+use mailcal_rules::calendar::ServiceAccount;
 
 use super::fakes::{CalendarFake, calendar_account, calendar_app};
 use crate::{EventIntent, Intent, Surface};

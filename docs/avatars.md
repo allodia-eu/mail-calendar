@@ -159,7 +159,7 @@ they had read, and a dark theme narrows the difference between the two weights f
 
 | Platform | List row | Reading header | Contacts row + detail | Dot rule | Hidden from AT | Where |
 |---|:---:|:---:|:---:|:---:|:---:|---|
-| Core | ✅ | ✅ | ✅ | n/a | n/a | `mailcal-viewmodel/src/avatar.rs`, `mailcal-app/src/avatars.rs` |
+| Core | ✅ | ✅ | ✅ | n/a | n/a | `mailcal-rules/src/avatar.rs`, `mailcal-app/src/avatars.rs` |
 | macOS / iOS / iPadOS | ✅ | ✅ | ✅ | ✅ | ✅ | `AvatarView.swift`, `Mailcal.MailRows.swift`, `Mailcal.TouchRows.swift`, `ReadingView.swift`, `Contacts/` |
 | Android | ✅ | ✅ | ✅ | ✅ | ✅ | `AvatarView.kt`, `MailRows.kt`, `ReadingHeader.kt`, `ThreadReading.kt`, `ContactsScreen.kt`, `ContactDetailSheet.kt` |
 | Windows | ✅ | ✅ | ✅ | ✅ | ✅ | `Controls/AvatarView.cs`, `ViewModels/AvatarItem.cs`, `MailListView.xaml`, `ReadingView.xaml`, `ContactsView.xaml` |
@@ -204,4 +204,4 @@ When you change what an avatar shows:
 4. Never widen the accepted image formats without reading
    [`rendering-security.md`](rendering-security.md) first.
 
-[`color`]: ../crates/mailcal-viewmodel/src/color.rs
+[`color`]: ../crates/mailcal-rules/src/color.rs

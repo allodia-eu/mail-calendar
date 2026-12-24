@@ -17,7 +17,7 @@ nobody has to dig a link out of the notes.
    description, into one conference per meeting (its `calendar-semantics.md`, "Conferences").
    The core flattens each into `EventDetail.conferences` and sets `has_conference` on every
    block, bar, chip and agenda row. Both answers come from one predicate,
-   `mailcal_viewmodel::calendar::meeting::is_shown`, so the glyph and the detail cannot disagree.
+   `mailcal_rules::calendar::meeting::is_shown`, so the glyph and the detail cannot disagree.
    A client adds no meeting it found itself and drops none the core sent.
 2. **What the detail shows for a meeting**, in this order: the service's name (`service`) with
    **Join** (`join_url`), then the meeting ID, the passcode, each dial-in number with its PIN,
@@ -201,7 +201,7 @@ root.
   rule 3's links: a service code is never offered to dial, a PIN only the URI carries is still
   shown, and a meeting still being made offers no Join whatever link it carries.
 - `is_shown` and `has_conference` in
-  [`meeting.rs`](../crates/mailcal-viewmodel/src/calendar/meeting.rs) are the one rule; the
+  [`meeting.rs`](../crates/mailcal-rules/src/calendar/meeting.rs) are the one rule; the
   detail's projection ([`event_conference.rs`](../crates/mailcal-account/src/event_conference.rs))
   and every row call it.
 - [`tests_calendar_conference.rs`](../crates/mailcal-app/src/tests_calendar_conference.rs) reads

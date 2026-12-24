@@ -231,10 +231,7 @@ async fn the_card_reports_the_calendars_answer_not_the_frozen_emails() {
         .reading_view()
         .invitation
         .expect("the message carries an invitation");
-    assert_eq!(
-        card.my_response,
-        mailcal_viewmodel::ResponseStatus::NeedsAction
-    );
+    assert_eq!(card.my_response, mailcal_rules::ResponseStatus::NeedsAction);
     assert!(card.can_respond, "a server-scheduled account can answer");
     assert!(!card.can_comment, "CalDAV/JMAP carry no note");
     assert!(
@@ -265,7 +262,7 @@ async fn an_invitation_the_calendar_has_moved_past_is_marked_superseded() {
         .reading_view()
         .invitation
         .expect("the message carries an invitation");
-    assert_eq!(card.kind, mailcal_viewmodel::InvitationKind::Superseded);
+    assert_eq!(card.kind, mailcal_rules::InvitationKind::Superseded);
     assert!(
         !card.can_respond,
         "a superseded invitation must not offer buttons; its times are not the meeting's"

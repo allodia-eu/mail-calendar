@@ -119,10 +119,10 @@ pub(super) fn page_from(
         .into_iter()
         .skip(offset)
         .filter_map(|row| match row {
-            mailcal_viewmodel::SnapshotRow::Flat(row) => Some(row),
+            mailcal_rules::SnapshotRow::Flat(row) => Some(row),
             // Unreachable: a query always projects `ViewMode::Flat`. Dropping rather than
             // panicking keeps a future threaded projection from taking the process down.
-            mailcal_viewmodel::SnapshotRow::Thread(_) => None,
+            mailcal_rules::SnapshotRow::Thread(_) => None,
         })
         .collect();
     MessagePage {
