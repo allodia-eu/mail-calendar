@@ -1,0 +1,53 @@
+# A message deleted during an interrupted download no longer stays
+
+Platforms: all
+Bump: patch
+
+> A listing of a mailbox whose connection died partway was made again at once, and the messages both
+> attempts saw counted as present. One deleted between the two stayed in the list for good, since no
+> later sync names it. Only what the attempt that ended listed counts now. This reached the first
+> download of a Microsoft 365 folder, a JMAP account and a Google account read over IMAP, and any
+> later full read of them. JMAP mail is now read through the engine's feed, which also resumes an
+> interrupted sync from the last page it stored.
+
+**English**
+
+```
+A message deleted elsewhere while a dropped connection interrupted a mail download no longer stays in the list.
+```
+
+**Nederlands**
+
+```
+Een bericht dat elders is verwijderd terwijl een weggevallen verbinding het downloaden van mail onderbrak, blijft niet meer in de lijst staan.
+```
+
+**Deutsch**
+
+```
+Eine Nachricht, die anderswo gelöscht wurde, während eine abgebrochene Verbindung das Laden der E-Mails unterbrach, bleibt nicht mehr in der Liste stehen.
+```
+
+**Français**
+
+```
+Un message supprimé ailleurs pendant qu'une coupure de connexion interrompait le téléchargement des e-mails ne reste plus dans la liste.
+```
+
+**Español**
+
+```
+Un mensaje eliminado en otro lugar mientras un corte de la conexión interrumpía la descarga del correo ya no permanece en la lista.
+```
+
+**Italiano**
+
+```
+Un messaggio eliminato altrove mentre una connessione caduta interrompeva il download della posta non resta più nell'elenco.
+```
+
+**Português**
+
+```
+Uma mensagem eliminada noutro local enquanto uma quebra de ligação interrompia a transferência do correio já não permanece na lista.
+```

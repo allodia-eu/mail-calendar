@@ -159,7 +159,12 @@ Reading the map:
   over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through
   `engine-api`, and asks `mailcal-rules` for every decision.
 - **`mailcal-account`** deliberately reaches the concrete `provider-*` crates: the engine's facade
-  design has the *host* construct providers and hand them in.
+  design has the *host* construct providers and hand them in. It wraps each mail provider in one
+  that replaces a dead connection, which forwards the engine's `Provider` by hand. ⚠️ A method left
+  out answers with the trait's default and nothing says so: without `mail_feed`, mail whose adapter
+  offers a feed is read from the plain stream. A pass made again on a new connection counts as
+  present only what the attempt that ended listed, since the sync removes what a listing did not
+  name ([`stream_redial.rs`](../crates/mailcal-account/src/stream_redial.rs)).
 - **`mailcal-runtime`** is what a core written as plain state runs on: declared reads, declared
   writes with overlays, keyed tasks and timers, driven by events and answered by a host. It has no
   async runtime, no clock and no I/O, and builds for `wasm32-unknown-unknown` as natively; its
