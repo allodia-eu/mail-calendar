@@ -55,6 +55,6 @@ internal static class FolderLabel
     public static string Unified() => L10n.FolderInbox();
 
     /// <summary>The same, from the core's own role type.</summary>
-    public static string For(uniffi.mailcal_bindings.FolderRole? role, string serverName) =>
+    public static string For(uniffi.mailcal_rules.FolderRole? role, string serverName) =>
         For(MailboxModel.ToSidebarRole(role), serverName);
 }

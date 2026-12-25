@@ -149,7 +149,6 @@ mod records_conference;
 mod records_connectivity;
 mod records_contacts;
 mod records_event_detail;
-mod records_folders;
 mod records_notices;
 mod records_outbox;
 mod records_signatures;
@@ -256,6 +255,12 @@ pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_r
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
 pub use mailcal_app::reading_trace::{SwitchMarks, switch_marks};
+pub(crate) use mailcal_rules::FolderNotice;
+// The folder pane's types cross the FFI as the rules declare them.
+pub use mailcal_rules::{
+    AccountFolderRow, FolderAction, FolderDelete, FolderNameCheck, FolderProblem, FolderRole,
+    FolderRow,
+};
 pub use mailto::{MailtoPrefill, parse_mailto_uri};
 pub use meeting_editor::{InviteeCheck, check_meeting_invitee, meeting_invitee_patch};
 pub use microsoft::{MicrosoftLoginStart, begin_microsoft_login};
@@ -305,8 +310,6 @@ pub use records_conference::{ConferenceDialIn, ConferenceState, EventConference}
 pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, TlsVersion};
 pub use records_contacts::*;
 pub use records_event_detail::{EventAttendee, EventDetail};
-pub(crate) use records_folders::FolderNotice;
-pub use records_folders::*;
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };

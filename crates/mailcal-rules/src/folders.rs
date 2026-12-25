@@ -12,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use engine_core::mail::{Mailbox, MailboxRole};
 
-/// The special role a folder plays, mirroring RFC 6154 SPECIAL-USE and JMAP equivalents.
-/// Exposed on [`FolderRow`] so clients can badge or group well-known folders without
-/// hard-coding name heuristics.
+/// The special role a folder plays (RFC 6154 SPECIAL-USE and the JMAP equivalents). Exposed on
+/// [`FolderRow`] so a client can badge or group well-known folders without name heuristics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FolderRole {
@@ -39,113 +39,117 @@ pub enum FolderRole {
     Other,
 }
 
-/// What deleting a folder does, which a client words its confirmation by
-/// (`docs/folder-pane.md`, rule 26).
+/// What deleting a folder does. A client words its confirmation by it (`docs/folder-pane.md`, rule
+/// 26): `folder_delete_*` for `Trash`, `folder_delete_permanent_*` for `Permanent`,
+/// `label_delete_*` for `Label`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FolderDelete {
-    /// The folder, its subfolders and their mail go to Trash (`folder_delete_*`).
+    /// The folder, its subfolders and their mail go to Trash.
     Trash,
-    /// The folder is in Trash: it, its subfolders and their mail are removed for good
-    /// (`folder_delete_permanent_*`).
+    /// The folder is in Trash: it, its subfolders and their mail are removed for good.
     Permanent,
-    /// The folder is a label of the account (Gmail's): it and the labels inside it are removed from
-    /// every message, and the mail stays (`label_delete_*`).
+    /// The folder is a label of the account (Gmail's): it and the labels inside it come off every
+    /// message, and the mail stays.
     Label,
 }
 
 /// One sidebar folder: its key, display name, optional special role, unread count, and where
 /// it sits in the account's folder tree.
 ///
+/// The rows arrive **depth-first**, each folder immediately followed by the folders inside it,
+/// so a flat list drawn in order with `depth` indent steps is already the tree
+/// (`docs/folder-pane.md`).
+///
 /// With the `serde` feature the row serialises as JSON for a host. `Deserialize` does **not**
-/// re-check what [`sorted_folder_rows`] guarantees (the parent exists, `depth`, `has_children`,
+/// re-check what `sorted_folder_rows` guarantees (the parent exists, `depth`, `has_children`,
 /// `visible`). A host that receives rows across a trust boundary rebuilds them with
-/// [`sorted_folder_rows`] from mailboxes and never trusts deserialised ones.
+/// `sorted_folder_rows` from mailboxes and never trusts deserialised ones.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent facts a pane reads one at a time, not the states of one machine"
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FolderRow {
     /// The mailbox's provider key (stable identity, used to select it).
     pub key: String,
-    /// The folder's display name: the folder's **own** name, never the path to it. Every
-    /// adapter gives the segment alone, so the row says `2024` and the indent says which
-    /// Archive it is in.
+    /// The folder's display name: the folder's **own** name, never the path to it. So two
+    /// folders called `2024` read alike, and the indent is what says which Archive each is in.
     pub name: String,
     /// The folder's special role, or `None` for an ordinary custom folder.
     pub role: Option<FolderRole>,
-    /// How many messages in the folder are unread, as the **server** counts them;
-    /// so it covers mail older than the synced window, which is what makes it the
-    /// same number the user's other mail client shows.
+    /// How many messages in the folder are unread, as the **server** counts them: so it covers
+    /// mail older than the synced window, and is the number the user's other mail client shows.
     ///
-    /// `0` means "show no badge", and folds together the two cases that render
-    /// identically: nothing is unread, and the provider reported no count at all
-    /// (Gmail today, or an IMAP folder the server refused to `STATUS`). A client
-    /// hides the badge at zero rather than drawing one, so distinguishing them
-    /// would change no pixel.
+    /// **Show no badge at `0`**: zero folds together "nothing unread" and "this provider reports
+    /// no count" (an IMAP folder the server refused to `STATUS`), and both render as nothing
+    /// (`docs/folder-pane.md`).
     pub unread: u32,
-    /// The [`key`](FolderRow::key) of the row this one is drawn underneath, or `None` at the
-    /// top of the account's tree.
+    /// The `key` of the row this one is drawn underneath, or `None` at the top of the tree.
     ///
-    /// The row's parent, which is not always the server's: a role-bearing folder is drawn at
-    /// the top however the provider files it, and a folder whose parent this account does not
-    /// list has nowhere else to go ([`sorted_folder_rows`]).
+    /// For a pane whose framework nests rows of its own: attach the row to the item carrying
+    /// this key. A pane that draws a flat list wants `depth` instead.
+    ///
+    /// Not always the server's parent: a role-bearing folder is drawn at the top however the
+    /// provider files it, and so is a folder whose parent this account does not list.
     pub parent: Option<String>,
-    /// How many rows up the chain of parents reaches the top: `0` for a top-level folder, `1`
-    /// for one filed inside it, and so on. What a client multiplies by one indent step.
+    /// How many indent steps in the row sits: `0` at the top, `1` for a folder filed inside
+    /// one of those, and so on.
     pub depth: u32,
-    /// Whether any other row in this account names this one as its [`parent`](FolderRow::parent).
+    /// Whether any other row in this account names this one as its `parent`.
     ///
-    /// What decides whether the row draws a disclosure control at all: a folder that holds only
-    /// mail has nothing to open, and a chevron beside it would promise a tree that is not there.
+    /// **Draw a disclosure control only where this is true.** A folder holding only mail has
+    /// no tree to open, and a chevron beside it promises one.
     pub has_children: bool,
-    /// Whether this folder's own children are showing. Meaningless, and always `false`, where
-    /// [`has_children`](FolderRow::has_children) is `false`.
+    /// Whether the folders inside this one are showing. Always `false` where `has_children`
+    /// is: there is nothing to be open.
     ///
-    /// The core's answer, persisted per account and folder, and changed with
-    /// `Intent::SetFolderExpanded`; a client keeps none of its own
-    /// (`docs/folder-pane.md`, rule 3).
+    /// The chevron's direction. The core owns and persists it, per account and folder; keep no
+    /// copy, and change it with `Intent::SetFolderExpanded` (`docs/folder-pane.md`, rule 3).
     pub expanded: bool,
-    /// Whether the row belongs on screen: `false` when some folder above it in the chain is
-    /// shut.
+    /// Whether the row belongs on screen at all: `false` while some folder above it in the
+    /// chain is shut.
     ///
-    /// Answered here rather than by each pane, because the four of them would each have to
-    /// walk the chain and three of them draw a flat list with an indent, where the walk is not
-    /// something the toolkit does for them. A pane whose framework nests rows of its own
-    /// (Windows) renders the tree and lets the framework hide what is shut, so it reads
-    /// [`expanded`](FolderRow::expanded) and ignores this.
+    /// **Skip a row where this is false.** The core has already walked the chain, so a pane
+    /// drawing a flat list never has to. A pane whose framework nests rows and hides a shut
+    /// item's children for it (Windows) ignores this and uses `parent` and `expanded`.
     pub visible: bool,
     /// Whether a change to this folder, or to one it sits inside, has not reached the server
-    /// yet: queued while offline, or still on its way. A pending folder takes no further
-    /// change, no subfolder and no mail until the server has it, because its key may still move.
+    /// yet: queued while offline, or still on its way. Draw it as waiting (dimmed, or with a
+    /// small clock), and offer no change, no drop and no new folder on it until it clears: its
+    /// key may still move.
     pub pending: bool,
-    /// Whether the folder sits inside the account's Trash, where deleting it is permanent.
+    /// Whether the folder sits inside the account's Trash. Deleting it there is **permanent**;
+    /// outside Trash, delete moves it into Trash.
     pub in_trash: bool,
-    /// What deleting this folder does: the one thing a client words its confirmation by.
+    /// What deleting it does: word the confirmation by this, not by `in_trash` alone.
     pub delete: FolderDelete,
-    /// Whether the user may rename, move or delete this folder. Never a folder with a role,
-    /// which the app names and places itself (`docs/folder-pane.md`, rules 12 and 19).
+    /// Whether to offer Rename, Delete and dragging the row. Never on a role folder, which the
+    /// app names and places itself (`docs/folder-pane.md`, rules 12 and 19).
     pub editable: bool,
-    /// Whether a new folder may be made inside this one, or a folder dropped onto it.
+    /// Whether to offer "New folder" on the row and accept a folder dropped onto it.
     pub accepts_folders: bool,
-    /// Whether messages may be dropped onto this folder.
+    /// Whether to accept messages dropped onto the row.
     pub accepts_messages: bool,
 }
 
-/// One account's sorted folder list; used by the folder pane to show every
-/// account's folders at once, with each account as an expandable group.
+/// One account's sorted folder list, for the folder pane, which shows every account's folders at
+/// once with each account as an expandable group.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AccountFolderRow {
     /// The account's stable id, matching `AccountRow::id`.
     pub account_id: String,
-    /// The account's sorted folder rows, ready for the sidebar.
+    /// The account's sorted folder rows, ready for display.
     pub folders: Vec<FolderRow>,
-    /// Whether this account's folders can be created, renamed, moved and deleted from here.
-    /// What decides whether its account row offers "New folder" and takes a dropped folder.
+    /// Whether this account's folders can be created, renamed, moved and deleted from here:
+    /// offer "New folder" on its account row, and accept a folder dropped there (to the top of
+    /// its tree), only when true.
     pub manages_folders: bool,
 }
 

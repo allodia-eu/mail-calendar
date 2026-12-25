@@ -38,8 +38,9 @@ mailcal-app = { workspace = true }
 mailcal-ai = { workspace = true }
 # Shared compose document renderer and rich-submit contract.
 mailcal-composer = { workspace = true }
-# The pure view-model types the FFI records mirror.
-mailcal-rules = { workspace = true }
+# The pure view-model types: exported across the FFI as they are declared (`uniffi`), or mirrored
+# by the FFI records.
+mailcal-rules = { workspace = true, features = ["uniffi"] }
 mailcal-viewmodel = { workspace = true }
 engine-api = { workspace = true }
 engine-provider = { workspace = true }

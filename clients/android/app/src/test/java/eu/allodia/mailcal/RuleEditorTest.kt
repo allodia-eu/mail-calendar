@@ -31,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionRow
 import uniffi.mailcal_bindings.RuleConditionKind
@@ -50,6 +49,7 @@ import uniffi.mailcal_bindings.RuleValue
 import uniffi.mailcal_bindings.RuleValueRefusal
 import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesIntent
+import uniffi.mailcal_rules.FolderRole
 
 internal fun subjectRow(vararg values: String) = RuleConditionRow(
     kind = RuleConditionKind.SUBJECT,

@@ -20,6 +20,12 @@
 //! calls Rules (`docs/mail-rules.md`).
 //!
 //! The `serde` feature derives `Serialize` and `Deserialize` on the types a host sends or stores.
+//! The `uniffi` feature exports a type across the foreign interface as it is declared here, so its
+//! comments are what a Swift, Kotlin or C# developer reads beside it. Only `mailcal-bindings`
+//! turns it on.
+
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
 
 pub mod attendee;
 pub mod automatic_replies;

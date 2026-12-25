@@ -2634,6 +2634,7 @@ dependencies = [
  "engine-recurrence",
  "serde",
  "serde_json",
+ "uniffi",
 ]
 
 [[package]]

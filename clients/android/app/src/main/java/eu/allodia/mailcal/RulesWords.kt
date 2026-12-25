@@ -4,7 +4,6 @@
 package eu.allodia.mailcal
 
 import android.content.Context
-import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionSummary
 import uniffi.mailcal_bindings.RuleConditionKind
@@ -25,6 +24,7 @@ import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesOffer
 import uniffi.mailcal_bindings.RulesOutcome
 import uniffi.mailcal_bindings.RulesResult
+import uniffi.mailcal_rules.FolderRole
 
 internal object RulesWords {
     /** Between parts of one line: the conditions of a summary, an account and its offer. */

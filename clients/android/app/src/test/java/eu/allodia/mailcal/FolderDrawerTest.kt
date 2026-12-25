@@ -31,11 +31,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
-import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
-import uniffi.mailcal_bindings.FolderDelete
-import uniffi.mailcal_bindings.FolderRole
-import uniffi.mailcal_bindings.FolderRow
+import uniffi.mailcal_rules.AccountFolderRow
+import uniffi.mailcal_rules.FolderDelete
+import uniffi.mailcal_rules.FolderRole
+import uniffi.mailcal_rules.FolderRow
 
 private fun ctx(): Context = RuntimeEnvironment.getApplication()
 

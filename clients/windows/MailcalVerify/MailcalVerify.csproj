@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- The generated C# bindings, shared with the WinUI app (one source of truth). -->
     <Compile Include="..\Generated\mailcal_bindings.cs" Link="Generated\mailcal_bindings.cs" />
+    <Compile Include="..\Generated\mailcal_rules.cs" Link="Generated\mailcal_rules.cs" />
   </ItemGroup>
 
   <ItemGroup>

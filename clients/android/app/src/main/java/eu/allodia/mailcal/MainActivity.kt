@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.AddressBookGroup
 import uniffi.mailcal_bindings.AdvancedPage
@@ -64,6 +63,7 @@ import uniffi.mailcal_bindings.TimeZoneSnapshot
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.calendarPalette
 import uniffi.mailcal_bindings.deviceTimeZone
+import uniffi.mailcal_rules.AccountFolderRow
 
 private const val TAG = "Mailcal"
 private const val NOTIFICATION_PERMISSION_REQUEST = 1001

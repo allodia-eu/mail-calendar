@@ -11,6 +11,7 @@ using System.Collections.ObjectModel;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 using Xunit;
 
 namespace Allodia.Mailcal.Tests;

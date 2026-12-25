@@ -4,15 +4,15 @@
 package eu.allodia.mailcal
 
 import android.content.Context
-import uniffi.mailcal_bindings.AccountFolderRow
-import uniffi.mailcal_bindings.FolderDelete
 import uniffi.mailcal_bindings.FolderIntent
-import uniffi.mailcal_bindings.FolderNameCheck
-import uniffi.mailcal_bindings.FolderRole
-import uniffi.mailcal_bindings.FolderRow
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.SelectedRow
+import uniffi.mailcal_rules.AccountFolderRow
+import uniffi.mailcal_rules.FolderDelete
+import uniffi.mailcal_rules.FolderNameCheck
+import uniffi.mailcal_rules.FolderRole
+import uniffi.mailcal_rules.FolderRow
 
 // The core's two doors for the drawer: the change itself, and the name check a dialog runs as the
 // user types. A class rather than the app object so a test can hand the drawer fakes.

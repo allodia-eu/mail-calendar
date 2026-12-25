@@ -113,7 +113,8 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host
   hand in;
   `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no runtime and
-  no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`); and
+  no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`; its one
+  optional extra is `uniffi`, off by default, for the types native clients draw); and
   `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
   whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,
@@ -348,7 +349,7 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `clients/android/build/reports/problems/problems-report.html`. C#: `TreatWarningsAsErrors` and the
   WinUI analyzer, which reaches XAML: **every `x:Bind` states its `Mode`**, since a binding that
   should follow a change without `OneWay` draws its first value forever. Opt-outs, because UniFFI emits
-  unsafe, undocumented code: `mailcal-bindings`, `MailcalBindings` and the generated Kotlin file. Suppress a misfiring rule beside
+  unsafe, undocumented code: `mailcal-bindings`, `MailcalBindings` and the generated Kotlin files. Suppress a misfiring rule beside
   the code with its reason, never project-wide.
 - **The Rust toolchain is pinned** in [`rust-toolchain.toml`](rust-toolchain.toml); bumping it is a
   standalone PR.

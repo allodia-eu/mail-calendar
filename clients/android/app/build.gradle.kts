@@ -272,7 +272,7 @@ android {
         }
     }
 
-    // The generated UniFFI binding (uniffi/mailcal_bindings/mailcal_bindings.kt) and the
+    // The generated UniFFI bindings (uniffi/<crate>/<crate>.kt) and the
     // cross-compiled cdylib (jniLibs/<abi>/libmailcal_bindings.so) both live under
     // src/main/, so the default source sets already pick them up, no extra wiring needed.
 }
@@ -345,20 +345,34 @@ val generateUniffiBindings = tasks.register<Exec>("generateUniffiBindings") {
         "--no-format",
     )
     inputs.file(hostCdylib)
-    // Only the generated package is an output, the rest of src/main/java is hand-written.
+    inputs.file(layout.projectDirectory.file("proguard-rules.pro"))
+    // Only the generated packages are an output, the rest of src/main/java is hand-written.
     outputs.dir(layout.projectDirectory.dir("src/main/java/uniffi"))
 
-    // The binding touches two objects as bare statements to force their initialisation, which
-    // Kotlin reports as unused expressions, and every warning here is an error. The sources are
-    // UniFFI's, not ours to fix, so that one diagnostic is suppressed in that one file. Kotlin
-    // allows a single `@file:Suppress`, so it joins the one the generator already writes, and a
-    // generator that stops writing it fails here rather than as a compile error elsewhere.
-    val binding = layout.projectDirectory.file("src/main/java/uniffi/mailcal_bindings/mailcal_bindings.kt").asFile
+    // One package per crate that declares exported types. A binding touches two objects as bare
+    // statements to force their initialisation, which Kotlin reports as unused expressions, and
+    // every warning here is an error. The sources are UniFFI's, not ours to fix, so that one
+    // diagnostic is suppressed in those files. Kotlin allows a single `@file:Suppress`, so it joins
+    // the one the generator already writes, and a generator that stops writing it fails here rather
+    // than as a compile error elsewhere.
+    //
+    // R8 strips or renames a package `proguard-rules.pro` does not keep, which only a release build
+    // on a device would show, so a package without its rule fails here too.
+    val packages = layout.projectDirectory.dir("src/main/java/uniffi").asFile
+    val shrinkerRules = layout.projectDirectory.file("proguard-rules.pro").asFile
+    doFirst { packages.deleteRecursively() }
     doLast {
         val generated = "@file:Suppress(\"NAME_SHADOWING\")"
-        val source = binding.readText()
-        check(generated in source) { "${binding.name} no longer carries `$generated`; update this task" }
-        binding.writeText(source.replace(generated, "@file:Suppress(\"NAME_SHADOWING\", \"UNUSED_EXPRESSION\")"))
+        val kept = shrinkerRules.readLines()
+        val bindings = packages.walkTopDown().filter { it.extension == "kt" }.toList()
+        check(bindings.isNotEmpty()) { "the generator wrote no binding under $packages" }
+        bindings.forEach { binding ->
+            val rule = "-keep class uniffi.${binding.parentFile.name}.** { *; }"
+            check(rule in kept) { "proguard-rules.pro lacks `$rule`" }
+            val source = binding.readText()
+            check(generated in source) { "${binding.name} no longer carries `$generated`; update this task" }
+            binding.writeText(source.replace(generated, "@file:Suppress(\"NAME_SHADOWING\", \"UNUSED_EXPRESSION\")"))
+        }
     }
 }
 

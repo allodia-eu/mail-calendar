@@ -118,7 +118,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 needs_folder: row.needs_folder,
                 folder_name: row.folder_name,
                 folder_path: row.folder_path,
-                folder_role: row.folder_role.map(Into::into),
+                folder_role: row.folder_role,
                 folder_gone: row.folder_gone,
                 takes_labels: row.takes_labels,
                 labels: row.labels.into_iter().map(Into::into).collect(),
@@ -357,7 +357,7 @@ impl From<vm::RuleFolder> for RuleFolder {
             key: folder.key,
             name: folder.name,
             path: folder.path,
-            role: folder.role.map(Into::into),
+            role: folder.role,
             depth: folder.depth,
         }
     }
@@ -389,7 +389,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                     takes_folder: action.takes_folder,
                     folder: action.folder.map(Into::into),
                     folder_path: action.folder_path,
-                    folder_role: action.folder_role.map(Into::into),
+                    folder_role: action.folder_role,
                     addresses: action.addresses,
                     labels: action.labels.into_iter().map(Into::into).collect(),
                 })

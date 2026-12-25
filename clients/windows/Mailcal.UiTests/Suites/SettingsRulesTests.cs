@@ -240,4 +240,20 @@ public abstract class RulesCases(HarnessApp harness)
             app.Agent.Collapse(picker);
         }
     });
+
+    [HarnessFact]
+    public void ARuleFilingIntoARoleFolderNamesItAsTheFolderPaneDoes() => Case(nameof(ARuleFilingIntoARoleFolderNamesItAsTheFolderPaneDoes), (app, rules, dialog) =>
+    {
+        // The server calls this folder "Junk Mail"; the app's word for it comes from its role.
+        var junk = Catalog.English("folder_junk");
+        var sender = Marker + "role@test.local";
+        rules.Draft(dialog, sender);
+        rules.Pick(dialog, "RuleAction_0_Kind", Catalog.English("rules_action_move_to_folder"));
+        rules.Pick(dialog, "RuleAction_0_Folder", junk);
+        rules.Save(dialog);
+        rules.Row(dialog, sender);
+        var title = rules.Rows(dialog).Single(row => row.Title.Contains(sender, StringComparison.Ordinal)).Title;
+        Assert.Contains(junk, title, StringComparison.Ordinal);
+        Assert.DoesNotContain("Junk Mail", title, StringComparison.Ordinal);
+    });
 }
