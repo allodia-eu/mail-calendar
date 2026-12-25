@@ -165,8 +165,10 @@ view, through the engine's `mailbox_window`; only an account's all-mail reads th
 rows. A quiet folder therefore lists its mail however much newer mail the rest of the account
 holds, which is also what keeps the empty state above honest. The loaded rows are cached for the
 view they were read for: the same accounts and the same mailboxes, so another folder reloads and
-going back and forth within one view reuses them. A threaded list still completes each
-conversation from the store's thread index.
+going back and forth within one view reuses them. Scrolling past them reads the next page alone,
+from the last cached row on (`mailbox_page`). A list that is sorted, filtered or an account's
+all-mail, or that a running sync has added to, is read from its top again. A threaded list still
+completes each conversation from the store's thread index, for the rows a page added.
 
 **A list says there is more until it has shown everything.** `total` is what is known so far, and
 is greater than the rows whenever a further page can add one: a load that filled its window says
