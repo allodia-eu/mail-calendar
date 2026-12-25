@@ -32,16 +32,26 @@ struct WindowProvider {
     /// The unread count the server reports for the Inbox, when it reports one.
     server_unread: Option<u32>,
     server_total: Option<u32>,
-    /// A sync of the mail that waits here when armed, to hold the account's mail scope.
+    /// A sync that waits here when armed: reading the folder list, or holding the mail scope.
     hold: std::sync::Arc<Hold>,
 }
 
-/// Holds the next mail sync of a [`WindowProvider`] until released.
+/// Holds the next sync of a [`WindowProvider`] until released.
 #[derive(Default)]
 struct Hold {
     armed: std::sync::atomic::AtomicBool,
+    armed_at_folders: std::sync::atomic::AtomicBool,
     started: tokio::sync::Notify,
     release: tokio::sync::Notify,
+}
+
+impl Hold {
+    async fn wait_if(&self, armed: &std::sync::atomic::AtomicBool) {
+        if armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.started.notify_one();
+            self.release.notified().await;
+        }
+    }
 }
 
 impl WindowProvider {
@@ -103,6 +113,7 @@ impl Provider for WindowProvider {
         _account: &AccountId,
         cursor: Option<&SyncState>,
     ) -> ProviderResult<ScopeSync<Mailbox>> {
+        self.hold.wait_if(&self.hold.armed_at_folders).await;
         if cursor.is_some() {
             return Ok(ScopeSync::new(
                 SyncUpdate::delta(Vec::new(), Vec::new()),
@@ -132,10 +143,7 @@ impl Provider for WindowProvider {
         let inner = self.stream_email_now(cursor, &window);
         Box::pin(
             futures::stream::once(async move {
-                if hold.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                    hold.started.notify_one();
-                    hold.release.notified().await;
-                }
+                hold.wait_if(&hold.armed).await;
                 inner
             })
             .flatten(),
@@ -467,6 +475,8 @@ async fn a_list_explains_nothing_after_a_new_accounts_first_download_failed() {
     assert_eq!(app.mailbox_list().empty_reason, None);
 }
 
+#[path = "tests_depth_during_sync.rs"]
+mod during_sync;
 #[path = "tests_folder_depth.rs"]
 mod folder_depth;
 #[path = "tests_folder_depth_fetch.rs"]

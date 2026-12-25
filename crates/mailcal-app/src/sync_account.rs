@@ -156,10 +156,11 @@ impl<P: Provider> App<P> {
     pub(crate) async fn sync_account_pass<K: SyncObserver>(
         &self,
         account: &Account<P>,
-        tuning: StreamTuning,
         observer: &K,
         acct: usize,
     ) -> SyncAccountOutcome {
+        let depth = self.effective_sync_depth(account.id.as_str());
+        let tuning = self.sync_tuning_for(&account.id);
         let (listed, folders_known) = oneshot::channel();
         let watch = ListedWatch {
             inner: observer,
@@ -187,6 +188,8 @@ impl<P: Provider> App<P> {
             }
         });
         let outcome = futures::join!(pass, draw).0;
+        self.drop_mail_beyond_a_narrowed_depth(&account.id, depth)
+            .await;
         self.forget_unlisted_folder_depths(&account.id).await;
         self.labels_account_synced(&account.id);
         outcome

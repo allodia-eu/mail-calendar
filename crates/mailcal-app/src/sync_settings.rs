@@ -359,6 +359,19 @@ impl<P: Provider> App<P> {
         }
     }
 
+    /// Ends a sync that began under the depth `began`: where the user has narrowed it since, what
+    /// the sync stored beyond the new depth is dropped. [`reconcile_sync_depth`] stops a running
+    /// sync only in the folders it had reached by then. Its cursors go too: they record the old
+    /// depth, and a folder held further back later would take that mail as already here.
+    ///
+    /// [`reconcile_sync_depth`]: Self::reconcile_sync_depth
+    pub(crate) async fn drop_mail_beyond_a_narrowed_depth(&self, id: &AccountId, began: SyncDepth) {
+        if is_narrower(self.effective_sync_depth(id.as_str()), began) {
+            let _ = self.engine.clear_mail_cursors(id).await;
+            self.prune_account_to_depth(id).await;
+        }
+    }
+
     /// Drops the account's now-out-of-window mail locally, with no provider round trip. A folder
     /// the user held further back keeps the mail its own window admits.
     async fn prune_account_to_depth(&self, id: &AccountId) {
