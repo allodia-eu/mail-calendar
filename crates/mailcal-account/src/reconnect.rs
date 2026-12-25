@@ -28,7 +28,7 @@ use engine_core::{
     ids::{AccountId, MailboxId},
     mail::{Mailbox, Message, MessageMetadata},
     raw::RawMime,
-    sync::{MailboxWindows, SyncScope, SyncState},
+    sync::{MailboxWindows, SyncScope, SyncState, Widening},
 };
 use engine_provider::{
     ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
@@ -190,9 +190,9 @@ impl Provider for ReconnectingImapProvider {
     /// and each chunk is what puts its rows on screen.
     ///
     /// A retryable failure, a dead session's first command or a connection dropped partway
-    /// through, is redialled once and the pass run again from its start: rewriting a message
-    /// already passed on is harmless, and the sync counts each message once. A second failure is
-    /// reported, and the next pass resumes from the last checkpoint committed.
+    /// through, is redialled once and the pass goes on from the last checkpoint passed on, or from
+    /// its start where there was none. A second failure is reported, and the next pass resumes
+    /// from the last checkpoint committed.
     fn stream_email<'a>(
         &'a self,
         account: &'a AccountId,
@@ -207,6 +207,28 @@ impl Provider for ReconnectingImapProvider {
             account,
             cursor,
             window,
+            fetch_batch,
+            chunk_size,
+        )
+    }
+
+    /// Forwarded with the capability that promises it (`widens_mail_by_band`): the trait's default
+    /// reads the whole folder anew, and the sync would take what is left of an interrupted one for
+    /// a pass that had asked what changed.
+    fn widen_email<'a>(
+        &'a self,
+        account: &'a AccountId,
+        cursor: &'a SyncState,
+        widening: &'a Widening,
+        fetch_batch: usize,
+        chunk_size: usize,
+    ) -> EmailStream<'a> {
+        crate::stream_redial::redialling_widening(
+            || async { self.delegate().await.map(|provider| ((), provider)) },
+            |()| self.invalidate(),
+            account,
+            cursor,
+            widening,
             fetch_batch,
             chunk_size,
         )

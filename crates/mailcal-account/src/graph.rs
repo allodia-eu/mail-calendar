@@ -92,6 +92,8 @@ impl ReconnectingGraphProvider {
                 // counts as one that may have been made, and is lost.
                 .with_changes_recorded()
                 .with_mail()
+                // Forwarded by this wrapper's `Provider`: `fetch_message_source`.
+                .with_message_source()
                 .with_mail_writes()
                 // Forwarded by this wrapper's `MailboxWrites`.
                 .with_mailbox_writes()
@@ -323,6 +325,10 @@ mod tests {
         let provider =
             connect_graph_folder(source_at(endpoint, None), "drafts", None, None).unwrap();
         assert_drafts_reach_the_delegate(provider.as_ref()).await;
+        assert!(
+            provider.connection_info().capabilities.message_source(),
+            "reading a message's source is forwarded, so it must be advertised"
+        );
         assert!(
             provider.connection_info().capabilities.changes_recorded(),
             "the adapter records each change as it leaves, so one cut off before that is made again"

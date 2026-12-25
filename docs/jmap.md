@@ -145,6 +145,16 @@ optional OAuth sign-in, and secure storage of the resulting config.
    sign in again is decided from the account's syncs, dials and token refreshes
    ([`provider-oauth.md`](provider-oauth.md) rule 12).
 
+10. **Mail is read through the engine's feed, and only a pass that proves its end concludes
+    anything.** The feed says how each pass ended. A message a listing did not name is removed, and
+    a change whose answer was lost is settled, only where the pass ended whole; a delta removes only
+    what it names. After any other ending the store keeps what it has, and the next pass goes on
+    from the last checkpoint, or lists from the top where there is none. The account's provider is
+    connected again after a dead connection. **A listing is then made again once**, as a listing
+    whatever the server could answer by then, with only the messages the attempt that ended saw
+    counted as present: one destroyed between the two would otherwise stay for good. **A delta is made again only while it has handed nothing on**
+    ([`reconnecting_feed.rs`](../crates/mailcal-account/src/jmap/reconnecting_feed.rs)).
+
 ## What works today
 
 - **Connect + folder list + message list** (subject / from / date / preview / flags-display),
@@ -349,4 +359,5 @@ testing and CI (`.github/workflows/ci.yml`). The gated integration test
 `crates/mailcal-account/tests/live/live_jmap.rs` connects a JMAP account, syncs, and reads a body;
 it **skips** unless `STALWART_HTTP_ADDR` is set, so the offline suite stays green with no
 Docker; `live_jmap_watch.rs` beside it delivers a message and expects the push stream to report it
-within seconds. See [`docker/stalwart/README.md`](../docker/stalwart/README.md).
+within seconds, and `live_jmap_sync.rs` syncs through a relay that drops connections partway, with
+messages destroyed around each drop. See [`docker/stalwart/README.md`](../docker/stalwart/README.md).

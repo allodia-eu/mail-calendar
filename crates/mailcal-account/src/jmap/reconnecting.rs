@@ -7,11 +7,12 @@
 //! A read is then made once more; a write is made once, since it may have been applied before the
 //! connection died, and only the next request goes out on the new provider. Every connect binds
 //! the same contact book and shared mailbox, so a provider connected again writes where the
-//! first did. The calendar and contacts halves are in `reconnecting_pim`, and the out-of-office
-//! reply and the mail rules in `reconnecting_settings`. The importers (`mail_importer`,
-//! `rules_importer`) are deliberately not forwarded, because they exist only behind the engine's
-//! `import` feature and the app never enables it. Enabling that feature must forward them here
-//! too, or this wrapper answers `None` where the engine's provider offers them.
+//! first did. The mail feed is in `reconnecting_feed`, the calendar and contacts halves in
+//! `reconnecting_pim`, and the out-of-office reply and the mail rules in `reconnecting_settings`.
+//! The importers (`mail_importer`, `rules_importer`) are deliberately not forwarded, because they
+//! exist only behind the engine's `import` feature and the app never enables it. Enabling that
+//! feature must forward them here too, or this wrapper answers `None` where the engine's provider
+//! offers them.
 
 use async_trait::async_trait;
 use engine_api::{DraftReceipt, ProviderKey};
@@ -22,14 +23,15 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState, Widening},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailLabels, MailRules,
-    MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult,
-    ReportReceipt, ScopeSync, SenderIdentity, SenderIdentityId, SharedAccount, SourceStream,
-    SubmissionReceipt, Vacation,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailFeed, MailLabels,
+    MailRules, MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider,
+    ProviderResult, ReportReceipt, ScopeSync, SenderIdentity, SenderIdentityId, SharedAccount,
+    SourceStream, SubmissionReceipt, Vacation,
 };
 use futures::StreamExt;
 use provider_jmap::JmapProvider;
 
+use super::reconnecting_feed::ReconnectingJmapFeed;
 use crate::{
     redialled::{Redial, Redialled},
     shared_client::should_reconnect,
@@ -94,6 +96,14 @@ impl Provider for ReconnectingJmapProvider {
             fetch_batch,
             chunk_size,
         )
+    }
+
+    /// The account's mail as a feed that says how each pass ended (`reconnecting_feed`): what the
+    /// sync reads the mail through, [`stream_email`](Self::stream_email) being for a reader that
+    /// takes none.
+    fn mail_feed(&self, account: &AccountId) -> Option<Box<dyn MailFeed + '_>> {
+        let feed = ReconnectingJmapFeed::of(&self.provider, account)?;
+        Some(Box::new(feed))
     }
 
     /// Walks the bands a widening adds on the provider in use, once: a pass that met a dead
