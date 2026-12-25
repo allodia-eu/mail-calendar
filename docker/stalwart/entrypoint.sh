@@ -108,7 +108,9 @@ fi
 # pre-flight reads as "this server offers no sign-in". The ban on failed sign-ins goes for the same
 # reason: suites refuse sign-ins on purpose (a changed password, a wrong one typed), the default bans
 # the Docker gateway for good after 100 in a day, and a banned address is answered with a closed
-# connection, which every client reads as the server being down.
+# connection, which every client reads as the server being down. The per-account request limits
+# (1,000 signed-in HTTP requests and 2,000 IMAP commands a minute) go because every live suite signs
+# in as alice: one full run can pass them, and IMAP then answers `NO [LIMIT]`.
 #
 # Nothing leaves the box. Every recipient is routed to local delivery, so a message to any domain
 # but test.local bounces inside the container with "Mailbox not found", and the server never looks
@@ -118,7 +120,8 @@ fi
 apply <<'EOF'
 {"@type":"upsert","object":"Domain","matchOn":["name"],"value":{"domain":{"name":"test.local"}}}
 {"@type":"upsert","object":"Account","matchOn":["name"],"value":{"alice":{"@type":"User","name":"alice","domainId":"#domain","description":"Alice Tester","credentials":{"0":{"@type":"Password","secret":"harness-alice-pw"}},"roles":{"@type":"User"}}}}
-{"@type":"update","object":"Http","value":{"rateLimitAnonymous":null}}
+{"@type":"update","object":"Http","value":{"rateLimitAnonymous":null,"rateLimitAuthenticated":null}}
+{"@type":"update","object":"Imap","value":{"rateLimit":null}}
 {"@type":"update","object":"Security","value":{"authBanRate":null}}
 {"@type":"update","object":"MtaOutboundStrategy","value":{"route":{"else":"'local'","match":{}}}}
 EOF
