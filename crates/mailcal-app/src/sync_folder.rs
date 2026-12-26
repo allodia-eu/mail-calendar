@@ -100,6 +100,7 @@ impl<P: Provider> App<P> {
             return FolderRefresh::NotRun;
         };
         let progress = self.begin_sync_labeled(false, true, 1, label);
+        let depth = self.effective_sync_depth(id.as_str());
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
         let (changed, failed) = {
@@ -138,6 +139,7 @@ impl<P: Provider> App<P> {
             )
         };
         self.end_sync(&progress);
+        self.drop_mail_beyond_a_narrowed_depth(id, depth).await;
         // A watch sync that found nothing new (common at boot: the initial refresh already
         // synced this folder, so the watch's "sync once before trusting the watch" races it and
         // usually finds +0) must NOT drop the account cache and rebuild: that redundant
@@ -292,6 +294,7 @@ impl<P: Provider> App<P> {
         );
         // Opening an unsynced folder is an explicit, user-awaited download; show the bar.
         let progress = self.begin_sync_labeled(true, true, 1, "on-demand");
+        let depth = self.effective_sync_depth(account.as_str());
         let tuning = self.sync_tuning_for(account);
         let acct = self.account_ordinal(account).await;
         // The user opened this folder and is waiting on it; the folder list is not what
@@ -301,6 +304,7 @@ impl<P: Provider> App<P> {
             .refresh_folders(core::slice::from_ref(&provider), account, tuning, &progress)
             .await;
         self.end_sync(&progress);
+        self.drop_mail_beyond_a_narrowed_depth(account, depth).await;
         self.drop_list_rows();
         log_refresh(acct, "on-demand", &report);
         if report.first_error().is_some() {

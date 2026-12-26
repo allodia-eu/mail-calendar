@@ -317,8 +317,10 @@ impl<P: Provider> App<P> {
             in_scope: !filtered && in_view.holds(member),
             ..account_message(in_view, account_rows, member)
         };
-        if let Some(members) = self.completed_members(&base) {
-            items.extend(members.iter().map(member_message));
+        // A step that added rows asks about the conversations of those rows alone.
+        let (members, completed) = self.completed_members(&base);
+        items.extend(members.iter().map(member_message));
+        if completed == base.len() {
             return (items, cut);
         }
         // Complete each windowed conversation with the members that fall outside the window
@@ -331,15 +333,9 @@ impl<P: Provider> App<P> {
             .map(|row| (row.account.as_str(), row.mail.key.as_str()))
             .collect();
         let hidden = self.pending_hidden_keys();
-        let threads: HashSet<&str> = base
-            .iter()
-            .filter_map(|row| {
-                row.mail
-                    .thread_id
-                    .as_ref()
-                    .map(engine_api::ThreadId::as_str)
-            })
-            .collect();
+        let (above, added) = base.split_at(completed);
+        let known = threads_of(above);
+        let threads: HashSet<&str> = threads_of(added).difference(&known).copied().collect();
         let completion_start = Instant::now();
         let generation = self.row_cache_generation.load(Ordering::SeqCst);
         let extra = self
@@ -394,6 +390,14 @@ impl<P: Provider> App<P> {
         }
         key
     }
+}
+
+/// The conversations `rows` belong to.
+fn threads_of(rows: &[Arc<MailListRow>]) -> HashSet<&str> {
+    rows.iter()
+        .filter_map(|row| row.mail.thread_id.as_ref())
+        .map(engine_api::ThreadId::as_str)
+        .collect()
 }
 
 /// The owner address of the account `id`, from the switcher rows (its login identity), for

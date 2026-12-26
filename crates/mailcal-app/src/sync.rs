@@ -101,14 +101,13 @@ impl<P: Provider> App<P> {
         // a working account raised earlier goes as soon as that account has synced, not when the
         // slowest account of the pass is done. The pass rebuilds once below.
         join_all(accounts.iter().enumerate().map(|(i, account)| {
-            let tuning = self.sync_tuning_for(&account.id);
             // Borrow the shared forwarder: `async move` would otherwise move it into the first
             // future, and every account's sync reports progress through the same one.
             let progress = &progress;
             async move {
                 let clock = self.pass_clock();
                 let started = Instant::now();
-                let outcome = self.sync_account_pass(account, tuning, progress, i).await;
+                let outcome = self.sync_account_pass(account, progress, i).await;
                 let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                 self.apply_pass_outcome(&account.id, i, &outcome, &clock, seen, Some(elapsed_ms));
             }
@@ -151,12 +150,9 @@ impl<P: Provider> App<P> {
         // Adding an account is an explicit, user-awaited download; show the bar even if other
         // accounts' mail is already on screen.
         let progress = self.begin_sync_labeled(true, true, account.providers.len(), "account-add");
-        let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
         let clock = self.pass_clock();
-        let outcome = self
-            .sync_account_pass(&account, tuning, &progress, acct)
-            .await;
+        let outcome = self.sync_account_pass(&account, &progress, acct).await;
         self.end_sync(&progress);
         self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
     }
@@ -387,12 +383,9 @@ impl<P: Provider> App<P> {
         let seen = self.sign_ins_seen();
         let account = self.account_handle(id).await?;
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
-        let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
         let clock = self.pass_clock();
-        let outcome = self
-            .sync_account_pass(&account, tuning, &progress, acct)
-            .await;
+        let outcome = self.sync_account_pass(&account, &progress, acct).await;
         self.end_sync(&progress);
         self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
         self.rebuild_snapshot().await;

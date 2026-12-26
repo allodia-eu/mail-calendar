@@ -417,7 +417,9 @@ async fn a_folder_key_no_mailbox_can_have_lists_nothing_and_claims_no_unreachabl
 // once: the next step reuses them from the cache.
 
 fn completed(app: &crate::App<crate::tests_fakes::FakeProvider>) -> bool {
-    app.row_cache.lock().unwrap().as_ref().unwrap().completed
+    let cache = app.row_cache.lock().unwrap();
+    let cached = cache.as_ref().unwrap();
+    cached.completed == cached.rows.len()
 }
 
 #[tokio::test]

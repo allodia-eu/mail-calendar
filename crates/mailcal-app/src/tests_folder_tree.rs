@@ -177,6 +177,8 @@ mod count_alone;
 mod coverage;
 #[path = "tests_folder_labels.rs"]
 mod labels;
+#[path = "tests_list_pages.rs"]
+mod list_pages;
 #[path = "tests_long_conversations.rs"]
 mod long_conversations;
 /// Changing the tree rather than drawing it. Its own file to keep both within the 500-line
