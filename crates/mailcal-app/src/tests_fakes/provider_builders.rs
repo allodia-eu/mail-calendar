@@ -96,6 +96,7 @@ impl FakeProvider {
             edit_gate: None,
             source_gate: None,
             windowed: None,
+            withheld: Vec::new(),
             rules: None,
             labels: None,
             vacation: None,

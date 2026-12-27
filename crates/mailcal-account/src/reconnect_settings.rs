@@ -15,40 +15,7 @@ use engine_api::{
 use super::ReconnectingImapProvider;
 use crate::shared_client::lost_its_connection;
 
-/// Which of the account's settings a delegate offers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct Offers {
-    pub(super) rules: bool,
-    pub(super) vacation: bool,
-    pub(super) labels: bool,
-}
-
-impl Offers {
-    pub(super) fn of(provider: &dyn Provider) -> Self {
-        Self {
-            rules: provider.mail_rules().is_some(),
-            vacation: provider.vacation().is_some(),
-            labels: provider.mail_labels().is_some(),
-        }
-    }
-}
-
 impl ReconnectingImapProvider {
-    /// What the live delegate offers, or what the last one did while none is bound.
-    pub(super) fn offers(&self) -> Offers {
-        let live = self
-            .cached
-            .lock()
-            .expect("imap delegate mutex poisoned")
-            .as_ref()
-            .map(|provider| Offers::of(provider.as_ref()));
-        let mut last = self.last_offers.lock().expect("imap offers mutex poisoned");
-        if let Some(live) = live {
-            *last = live;
-        }
-        *last
-    }
-
     /// Runs `call` once on the live delegate: a write that may have been applied before the
     /// connection died. A lost connection still drops the session for the next call.
     pub(super) async fn once<T, F, Fut>(&self, call: F) -> ProviderResult<T>

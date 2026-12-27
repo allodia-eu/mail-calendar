@@ -166,7 +166,10 @@ Reading the map:
   is read whole again. A pass made again on a new connection goes on from
   the last checkpoint it handed on, and counts as present only what the attempt that ended listed,
   since the sync removes what a listing did not name
-  ([`stream_redial.rs`](../crates/mailcal-account/src/stream_redial.rs)).
+  ([`feed_redial.rs`](../crates/mailcal-account/src/feed_redial.rs) for IMAP and JMAP mail,
+  [`stream_redial.rs`](../crates/mailcal-account/src/stream_redial.rs) for the others and for a
+  widening). A JMAP delta that handed something on is the exception: it fails, and the next pass goes
+  on from its last checkpoint.
 - **`mailcal-runtime`** is what a core written as plain state runs on: declared reads, declared
   writes with overlays, keyed tasks and timers, driven by events and answered by a host. It has no
   async runtime, no clock and no I/O, and builds for `wasm32-unknown-unknown` as natively; its

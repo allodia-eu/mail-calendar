@@ -37,6 +37,7 @@ mod error;
 mod event_conference;
 mod event_detail;
 mod event_meeting;
+mod feed_redial;
 mod free_busy_forward;
 mod google;
 mod graph;

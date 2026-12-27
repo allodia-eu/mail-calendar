@@ -2,5 +2,6 @@
 //! app connects it, synced into a real store from a scripted server (`server`).
 
 mod backfill;
+mod feed;
 mod server;
 mod widening;
