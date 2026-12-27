@@ -8,7 +8,7 @@ use std::{
 
 use engine_api::CalendarDate;
 use mailcal_account::CalendarLayout;
-use mailcal_rules::calendar::pane::ShownSpan;
+use mailcal_rules::calendar::pane::{CalendarPane, MiniDay, ShownSpan};
 
 use super::{CalendarPaneQuery, CalendarSeat};
 use crate::{
@@ -80,14 +80,14 @@ async fn the_pane_reads_the_layout_it_is_given() {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = calendar_app(accounts(), &surfaces);
     let query = CalendarPaneQuery {
-        today: date("2026-11-18"),
+        today: "2026-11-18".to_owned(),
         layout: CalendarLayout::Week,
-        anchor: date("2026-11-16"),
+        anchor: "2026-11-16".to_owned(),
         columns: 7,
         month: None,
     };
 
-    let week = app.calendar_pane(query);
+    let week = app.calendar_pane(&query, date("2026-11-18"));
     assert_eq!(week.month.first, "2026-11-01");
     let shown = week
         .month
@@ -99,11 +99,14 @@ async fn the_pane_reads_the_layout_it_is_given() {
     assert_eq!(shown, 7);
 
     // The month layout follows its anchor and marks no days.
-    let month = app.calendar_pane(CalendarPaneQuery {
-        layout: CalendarLayout::Month,
-        anchor: date("2027-02-10"),
-        ..query
-    });
+    let month = app.calendar_pane(
+        &CalendarPaneQuery {
+            layout: CalendarLayout::Month,
+            anchor: "2027-02-10".to_owned(),
+            ..query
+        },
+        date("2026-11-18"),
+    );
     assert_eq!(month.month.first, "2027-02-01");
     assert!(
         month
@@ -113,6 +116,48 @@ async fn the_pane_reads_the_layout_it_is_given() {
             .flat_map(|row| &row.days)
             .all(|day| day.shown == ShownSpan::Outside)
     );
+}
+
+#[tokio::test]
+async fn a_date_that_cannot_be_read_falls_back_and_never_fails_the_draw() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = calendar_app(accounts(), &surfaces);
+    let clock = date("2026-11-18");
+    let query = |today: &str, anchor: &str, month: Option<&str>| CalendarPaneQuery {
+        today: today.to_owned(),
+        layout: CalendarLayout::Week,
+        anchor: anchor.to_owned(),
+        columns: 7,
+        month: month.map(str::to_owned),
+    };
+    let day = |pane: &CalendarPane, wanted: fn(&MiniDay) -> bool| {
+        let mut days = pane.month.weeks.iter().flat_map(|week| &week.days);
+        days.find(|day| wanted(day)).map(|day| day.date.clone())
+    };
+
+    // A bad `today` is the clock's day; a good anchor stays.
+    let pane = app.calendar_pane(&query("", "2026-11-09", None), clock);
+    assert_eq!(
+        day(&pane, |day| day.is_today).as_deref(),
+        Some("2026-11-18")
+    );
+    let first_shown = day(&pane, |day| day.shown != ShownSpan::Outside);
+    assert_eq!(first_shown.as_deref(), Some("2026-11-09"));
+
+    // A bad `anchor` is the query's today, not the clock's.
+    let pane = app.calendar_pane(&query("2027-02-10", "2027-02-30", None), clock);
+    assert_eq!(pane.month.first, "2027-02-01");
+    let first_shown = day(&pane, |day| day.shown != ShownSpan::Outside);
+    assert_eq!(first_shown.as_deref(), Some("2027-02-10"));
+
+    // A bad `month` follows the grid; a good one pages.
+    let pane = app.calendar_pane(&query("2026-11-18", "2026-11-16", Some("soon")), clock);
+    assert_eq!(pane.month.first, "2026-11-01");
+    let pane = app.calendar_pane(
+        &query("2026-11-18", "2026-11-16", Some("2027-01-01")),
+        clock,
+    );
+    assert_eq!(pane.month.first, "2027-01-01");
 }
 
 #[tokio::test]
@@ -128,7 +173,7 @@ async fn a_pressed_day_seats_each_layout() {
             seat(layout),
             CalendarSeat {
                 layout,
-                anchor: date("2026-11-16"),
+                anchor: "2026-11-16".to_owned(),
             }
         );
     }
@@ -141,7 +186,7 @@ async fn a_pressed_day_seats_each_layout() {
             seat(layout),
             CalendarSeat {
                 layout,
-                anchor: day
+                anchor: day.to_string(),
             }
         );
     }
@@ -149,7 +194,7 @@ async fn a_pressed_day_seats_each_layout() {
         seat(CalendarLayout::Agenda),
         CalendarSeat {
             layout: CalendarLayout::Day,
-            anchor: day,
+            anchor: day.to_string(),
         }
     );
 }
@@ -221,7 +266,7 @@ async fn the_focus_moves_by_the_layouts_period_and_is_rung_where_it_is() {
     assert_eq!(
         app.calendar_seat(app.calendar_focus(today), CalendarLayout::Week)
             .anchor,
-        date("2027-10-18")
+        "2027-10-18"
     );
     assert_eq!(
         app.step_calendar_focus(CalendarLayout::Month, -11, today),
@@ -239,13 +284,16 @@ async fn the_focus_moves_by_the_layouts_period_and_is_rung_where_it_is() {
         .map(|cell| cell.date.as_str())
         .collect();
     assert_eq!(rung, ["2026-11-24"]);
-    let pane = app.calendar_pane(CalendarPaneQuery {
+    let pane = app.calendar_pane(
+        &CalendarPaneQuery {
+            today: today.to_string(),
+            layout: CalendarLayout::Month,
+            anchor: "2026-11-24".to_owned(),
+            columns: 7,
+            month: None,
+        },
         today,
-        layout: CalendarLayout::Month,
-        anchor: date("2026-11-24"),
-        columns: 7,
-        month: None,
-    });
+    );
     let rung: Vec<&str> = pane
         .month
         .weeks

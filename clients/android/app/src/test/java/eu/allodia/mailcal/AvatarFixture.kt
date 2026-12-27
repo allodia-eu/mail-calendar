@@ -1,7 +1,7 @@
 package eu.allodia.mailcal
 
 import uniffi.mailcal_bindings.Avatar
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 /**
  * A fixed avatar for fixtures whose tests do not care which person is drawn.

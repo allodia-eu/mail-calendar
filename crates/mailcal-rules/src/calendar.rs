@@ -33,9 +33,10 @@ use crate::color::CalendarColor;
 /// the grid colours its blocks from.
 // Four independent facts about one calendar: drawn or not, writable, able to host a meeting, and
 // the default. Writable does not imply a server that sends invitations, so no enum names their
-// combinations, and the UniFFI record mirrors this one field for field.
+// combinations.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalendarRow {
     /// The owning account's id.
     pub account: String,
@@ -50,8 +51,8 @@ pub struct CalendarRow {
     pub color: CalendarColor,
     /// Whether its events are currently drawn.
     pub visible: bool,
-    /// Whether this account's calendar provider supports writes. The host uses this to
-    /// hide edit affordances on read-only calendars.
+    /// Whether this account's calendar provider supports writes. A client hides edit affordances
+    /// on a calendar that cannot be written.
     pub can_write: bool,
     /// Whether a meeting may be organised here: the calendar can be written **and** its server
     /// sends the invitations a meeting write implies. A client offers invitees only then.
@@ -59,15 +60,20 @@ pub struct CalendarRow {
     /// Whether the calendar's account can be asked when other people are busy, which the
     /// scheduling assistant needs. Independent of `can_invite`: the answer is about the account's
     /// server, not about whether this calendar may take a meeting.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub can_check_availability: bool,
     /// Whether the calendar's account can list the rooms it can book.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub can_list_rooms: bool,
     /// The video meetings the editor may put on an event here, in order: the services the
     /// calendar's own server makes, then Jitsi once a Jitsi server is set; empty for a calendar
-    /// that cannot be written (`docs/conferencing.md`, rule 9).
+    /// that cannot be written, which draws no Video meeting row (`docs/conferencing.md`, rule 9).
+    #[cfg_attr(feature = "uniffi", uniffi(default = []))]
     pub meeting_choices: Vec<MeetingOption>,
-    /// The `id` of the choice a new event here takes once it has an invitee: its account's
-    /// default, while this calendar offers it (`docs/conferencing.md`, rule 10).
+    /// The `MeetingOption::id` a new event here takes once it has an invitee, unless the person
+    /// chose for themselves: its account's default, while this calendar offers it
+    /// (`docs/conferencing.md`, rule 10).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub default_meeting: Option<String>,
     /// Whether a new event lands here unless the user picks another calendar.
     ///
@@ -80,13 +86,16 @@ pub struct CalendarRow {
 
 /// One video meeting a calendar's editor offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MeetingOption {
-    /// What a write sends back to choose it.
+    /// What a write sends back to choose it (`MeetingChange::Set`'s `choice`).
     pub id: String,
     /// The service's name, a brand name the same in every language.
     pub name: String,
     /// The address of the account that makes it, for a meeting made through an account the
-    /// person connected; `None` for the calendar's own server's and for Jitsi.
+    /// person connected, which a client shows beside the name (`event_meeting_through`); `None`
+    /// for the calendar's own server's and for Jitsi.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub through: Option<String>,
 }
 

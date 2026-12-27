@@ -3,6 +3,7 @@
 // it only through the core, so the two cannot disagree.
 using System;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Calendar;
 

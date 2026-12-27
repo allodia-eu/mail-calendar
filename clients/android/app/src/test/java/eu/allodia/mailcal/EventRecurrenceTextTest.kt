@@ -15,10 +15,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.RuntimeEnvironment.setQualifiers
-import uniffi.mailcal_bindings.RecurrenceWeekday
 import uniffi.mailcal_bindings.RepeatRhythm
 import uniffi.mailcal_bindings.RepeatStop
 import uniffi.mailcal_bindings.RepeatSummary
+import uniffi.mailcal_rules.RecurrenceWeekday
 
 @RunWith(RobolectricTestRunner::class)
 class EventRecurrenceTextTest {

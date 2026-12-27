@@ -38,8 +38,7 @@ impl MailcalApp {
                     .block_on(|| app.set_calendar_visible_hours(hours));
             }
             PreferenceIntent::SetCalendarLayout { layout } => {
-                self.runtime
-                    .block_on(|| app.set_calendar_layout(layout.into()));
+                self.runtime.block_on(|| app.set_calendar_layout(layout));
             }
             PreferenceIntent::SetDefaultSendAccount { account } => {
                 self.runtime

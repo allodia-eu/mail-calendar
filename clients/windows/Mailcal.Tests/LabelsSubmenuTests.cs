@@ -4,6 +4,7 @@
 
 using Allodia.Mailcal.Services;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 using Xunit;
 
 namespace Allodia.Mailcal.Tests;

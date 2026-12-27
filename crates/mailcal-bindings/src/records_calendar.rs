@@ -92,28 +92,6 @@ pub enum Appearance {
     Dark,
 }
 
-/// The shape the calendar opens in: the last one the user was looking at.
-///
-/// Persisted in the core rather than in each client: it is the user's choice, and it has to survive
-/// the app closing. Defaults to the whole **week**, which is not an arbitrary preference: a page
-/// IS a week, so any narrower shape leaves the rest of it hanging off the side of the screen as a
-/// scrollable overhang, and on a phone that overhang takes the swipe before the pager does.
-#[derive(uniffi::Enum)]
-pub enum CalendarLayout {
-    /// One day at a time.
-    Day,
-    /// Three days.
-    ThreeDay,
-    /// Monday to Friday.
-    WorkWeek,
-    /// The whole week: the default.
-    Week,
-    /// The month grid: a different layout, not a zoom level.
-    Month,
-    /// The agenda list: likewise.
-    Agenda,
-}
-
 /// The display settings, pulled after a `Surface::Settings` signal.
 #[derive(uniffi::Record)]
 pub struct DisplaySettings {
@@ -134,7 +112,7 @@ pub struct DisplaySettings {
     /// screen is the one the grid shows.
     pub visible_hours_choices: Vec<u8>,
     /// The shape the grid opens in, restored from the last session.
-    pub layout: CalendarLayout,
+    pub layout: crate::CalendarLayout,
 }
 
 /// Which edges of an event a drag moved: the shape of `EventIntent::Move`.
@@ -267,18 +245,6 @@ pub struct AllDayBand {
     pub has_conference: bool,
 }
 
-/// One theme's rendering of a calendar colour.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct Swatch {
-    /// The chip's fill, `#rrggbb`.
-    pub background: String,
-    /// The label colour on that fill; always at least 4.5:1 against it (WCAG AA), resolved
-    /// in the core so three clients cannot disagree about whether a label is readable.
-    pub text: String,
-    /// The chip's edge, `#rrggbb`.
-    pub border: String,
-}
-
 /// How an event block on the time grid wears a calendar colour, in one theme: a light tint fills
 /// it, the colour itself runs down its leading edge, and its title is a deep shade of it (a pale
 /// one on dark). Resolved in the core (`calendar_event_swatch`) so every client draws the same
@@ -291,63 +257,6 @@ pub struct EventSwatch {
     pub accent: String,
     /// The title and time; always at least 4.5:1 against `fill` (WCAG AA).
     pub text: String,
-}
-
-/// A calendar colour, resolved for both themes.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarColor {
-    /// The palette colour it resolved to, `#rrggbb`; what a colour picker shows as selected.
-    pub hex: String,
-    /// How to draw it in a light theme.
-    pub light: Swatch,
-    /// How to draw it in a dark theme.
-    pub dark: Swatch,
-}
-
-/// One calendar: the row a calendar manager lists, and the colour key the grid paints from.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarRow {
-    /// The owning account's id.
-    pub account: String,
-    /// The owning account's address: what a calendar list groups its rows under. The id is not
-    /// something a person should read.
-    pub account_address: String,
-    /// The calendar's provider key, unique within its account.
-    pub id: String,
-    /// The display name.
-    pub name: String,
-    /// The resolved colour, for both themes.
-    pub color: CalendarColor,
-    /// Whether its events are currently drawn.
-    pub visible: bool,
-    /// Whether this account's calendar provider supports writes.
-    pub can_write: bool,
-    /// Whether a meeting may be organised here: the calendar can be written and its server sends
-    /// the invitations. The editor offers invitees only on such a calendar.
-    pub can_invite: bool,
-    /// Whether the calendar's account can be asked when other people are busy: the scheduling
-    /// assistant is offered only then.
-    #[uniffi(default = false)]
-    pub can_check_availability: bool,
-    /// Whether the calendar's account can list the rooms it can book.
-    #[uniffi(default = false)]
-    pub can_list_rooms: bool,
-    /// The video meetings the editor's Video meeting row offers here, in order; empty for a
-    /// calendar that cannot be written. The row is drawn only while this has one
-    /// (`docs/conferencing.md`, rule 9).
-    #[uniffi(default = [])]
-    pub meeting_choices: Vec<crate::MeetingOption>,
-    /// The `MeetingOption::id` a new event here takes once it has an invitee, unless the person
-    /// chose for themselves: its account's default, while this calendar offers it
-    /// (`docs/conferencing.md`, rule 10).
-    #[uniffi(default = None)]
-    pub default_meeting: Option<String>,
-    /// Whether a new event lands here unless the user picks another calendar.
-    ///
-    /// Already resolved against what exists: the stored choice while it is present and writable,
-    /// otherwise the first writable calendar. Exactly one row carries it whenever any calendar can
-    /// be written to, so a client reads it instead of keeping a fallback rule of its own.
-    pub is_default: bool,
 }
 
 /// One page of the calendar, laid out and ready to draw.
@@ -365,7 +274,7 @@ pub struct CalendarPage {
     /// The IANA display zone the layout was computed in.
     pub timezone: String,
     /// Every calendar across every account, for the manager and the colour lookup.
-    pub calendars: Vec<CalendarRow>,
+    pub calendars: Vec<crate::CalendarRow>,
     /// Whether the engine has expanded far enough to answer for this page.
     ///
     /// **`false` does not mean "no events".** It means we have not looked yet. Show a
@@ -438,7 +347,7 @@ pub struct MonthPage {
     /// The IANA display zone the layout was computed in.
     pub timezone: String,
     /// Every calendar across every account, for the manager and the colour lookup.
-    pub calendars: Vec<CalendarRow>,
+    pub calendars: Vec<crate::CalendarRow>,
     /// Whether the engine has expanded far enough to answer for this month.
     ///
     /// **`false` does not mean "no events"**; see [`CalendarPage::is_materialized`].

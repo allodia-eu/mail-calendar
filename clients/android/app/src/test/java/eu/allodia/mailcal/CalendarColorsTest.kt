@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
-import uniffi.mailcal_bindings.CalendarColor
-import uniffi.mailcal_bindings.CalendarRow
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.CalendarColor
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.Swatch
 
 private fun row(account: String, id: String, name: String, hex: String) = CalendarRow(
     account = account,

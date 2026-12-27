@@ -31,7 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import uniffi.mailcal_bindings.NewEventCalendars
+import uniffi.mailcal_rules.NewEventCalendars
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

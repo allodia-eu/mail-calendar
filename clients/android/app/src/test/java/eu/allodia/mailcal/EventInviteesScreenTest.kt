@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.mailcal_bindings.InviteeCheck
-import uniffi.mailcal_bindings.NewEventCalendars
+import uniffi.mailcal_rules.NewEventCalendars
 
 private val NOW = LocalDateTime.of(2026, 8, 1, 9, 15, 0)
 

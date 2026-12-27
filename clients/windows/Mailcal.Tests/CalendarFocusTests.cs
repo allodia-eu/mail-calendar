@@ -4,6 +4,7 @@
 // mailcal-rules' focus tests.
 using Allodia.Mailcal.Calendar;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 using Xunit;
 
 namespace Allodia.Mailcal.Tests;

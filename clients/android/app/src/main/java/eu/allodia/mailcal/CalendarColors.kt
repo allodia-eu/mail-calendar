@@ -9,11 +9,11 @@ package eu.allodia.mailcal
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import java.util.concurrent.ConcurrentHashMap
-import uniffi.mailcal_bindings.CalendarColor
-import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.EventSwatch
-import uniffi.mailcal_bindings.Swatch
 import uniffi.mailcal_bindings.calendarEventSwatch
+import uniffi.mailcal_rules.CalendarColor
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.Swatch
 
 // The chip a block falls back to when its calendar is missing from the page's calendar list. That
 // should not happen, the core lists every calendar it draws from, but a block with no colour at

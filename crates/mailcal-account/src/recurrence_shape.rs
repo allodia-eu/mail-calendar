@@ -23,6 +23,7 @@
 use std::num::{NonZeroI32, NonZeroU32};
 
 use engine_api::{Frequency, NDay, Recurrence, RecurrenceBound, RecurrenceRule, Weekday};
+pub use mailcal_rules::calendar::days::RecurrenceWeekday;
 
 use crate::event_detail::datetime_str;
 
@@ -39,27 +40,8 @@ pub enum RecurrenceFrequency {
     Yearly,
 }
 
-/// A weekday a rule names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecurrenceWeekday {
-    /// Monday.
-    Monday,
-    /// Tuesday.
-    Tuesday,
-    /// Wednesday.
-    Wednesday,
-    /// Thursday.
-    Thursday,
-    /// Friday.
-    Friday,
-    /// Saturday.
-    Saturday,
-    /// Sunday.
-    Sunday,
-}
-
 /// One weekday of a rule, optionally pinned to its nth occurrence in the period.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecurrenceDay {
     /// The weekday.
     pub day: RecurrenceWeekday,
@@ -283,7 +265,7 @@ pub fn recurrence_rule_of(simple: &SimpleRecurrence) -> Option<RecurrenceRule> {
                 Some(nth) => Some(NonZeroI32::new(nth)?),
             };
             Some(NDay {
-                day: to_weekday(day.day),
+                day: to_weekday(&day.day),
                 nth_of_period,
             })
         })
@@ -312,7 +294,7 @@ fn from_weekday(day: Weekday) -> RecurrenceWeekday {
 }
 
 /// The engine's weekday for the editor's.
-fn to_weekday(day: RecurrenceWeekday) -> Weekday {
+fn to_weekday(day: &RecurrenceWeekday) -> Weekday {
     match day {
         RecurrenceWeekday::Monday => Weekday::Mo,
         RecurrenceWeekday::Tuesday => Weekday::Tu,

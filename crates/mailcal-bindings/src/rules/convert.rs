@@ -345,8 +345,8 @@ impl From<vm::RuleLabel> for RuleLabel {
             chosen: label.chosen,
             coloured: label.look.coloured,
             colour: label.look.colour,
-            light: label.look.light.into(),
-            dark: label.look.dark.into(),
+            light: label.look.light,
+            dark: label.look.dark,
         }
     }
 }

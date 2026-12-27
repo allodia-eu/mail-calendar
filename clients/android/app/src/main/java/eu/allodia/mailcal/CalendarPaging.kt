@@ -10,7 +10,7 @@ package eu.allodia.mailcal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import uniffi.mailcal_bindings.CalendarLayout
+import uniffi.mailcal_rules.CalendarLayout
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit

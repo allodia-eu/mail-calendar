@@ -115,11 +115,4 @@ fn a_meeting_made_through_an_account_names_the_account() {
             account: "alice@work.example@graph.microsoft.com".try_into().unwrap(),
         }
     );
-    let option: MeetingOption = AppMeetingOption {
-        id: choice.id(),
-        name: choice.name(),
-        through: Some("alice@work.example".into()),
-    }
-    .into();
-    assert_eq!(option.through.as_deref(), Some("alice@work.example"));
 }

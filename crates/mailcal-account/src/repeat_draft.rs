@@ -95,7 +95,7 @@ pub fn rule_from_draft(draft: &RepeatDraft) -> SimpleRecurrence {
         .as_ref()
         .filter(|stored| stored.frequency == draft.frequency);
     let mut weekdays = draft.weekdays.clone();
-    weekdays.sort_unstable_by_key(|day| week_order(*day));
+    weekdays.sort_unstable_by_key(week_order);
     weekdays.dedup();
     SimpleRecurrence {
         frequency: draft.frequency,

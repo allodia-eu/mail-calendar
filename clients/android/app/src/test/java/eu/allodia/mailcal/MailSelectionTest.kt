@@ -16,8 +16,8 @@ import uniffi.mailcal_bindings.BulkAction
 import uniffi.mailcal_bindings.FlatRow
 import uniffi.mailcal_bindings.SelectedRow
 import uniffi.mailcal_bindings.SnapshotRow
-import uniffi.mailcal_bindings.Swatch
 import uniffi.mailcal_bindings.ThreadRow
+import uniffi.mailcal_rules.Swatch
 
 class MailSelectionTest {
     private fun avatar() = Avatar(

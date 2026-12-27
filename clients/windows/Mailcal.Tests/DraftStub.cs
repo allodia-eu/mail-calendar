@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Allodia.Mailcal.Calendar;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Tests;
 

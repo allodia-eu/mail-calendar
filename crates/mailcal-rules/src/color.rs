@@ -50,10 +50,11 @@ pub const PALETTE: [&str; 10] = [
 /// One theme's rendering of a calendar colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Swatch {
     /// The chip's fill, `#rrggbb`.
     pub background: String,
-    /// The label colour on that fill, `#rrggbb`; always at least 4.5:1 against it.
+    /// The label colour on that fill, `#rrggbb`; always at least 4.5:1 against it (WCAG AA).
     pub text: String,
     /// The chip's edge, `#rrggbb`.
     pub border: String,
@@ -61,6 +62,7 @@ pub struct Swatch {
 
 /// A calendar colour, resolved for both themes.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalendarColor {
     /// The palette colour it snapped to, `#rrggbb`; what a colour picker shows as selected.
     pub hex: String,

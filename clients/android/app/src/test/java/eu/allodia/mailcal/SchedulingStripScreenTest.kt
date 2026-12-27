@@ -34,7 +34,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.mailcal_bindings.MeetingInviteeKind
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.SchedulingBlockKind
 import uniffi.mailcal_bindings.SchedulingGroup
 import uniffi.mailcal_bindings.SchedulingIntent
@@ -45,6 +44,7 @@ import uniffi.mailcal_bindings.SchedulingRoomsCoverage
 import uniffi.mailcal_bindings.SchedulingRoomsState
 import uniffi.mailcal_bindings.SchedulingUnknownReason
 import uniffi.mailcal_bindings.SchedulingRowState
+import uniffi.mailcal_rules.NewEventCalendars
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h900dp")

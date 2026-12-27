@@ -17,11 +17,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import uniffi.mailcal_bindings.CalendarColor
-import uniffi.mailcal_bindings.CalendarRow
-import uniffi.mailcal_bindings.Swatch
 import uniffi.mailcal_bindings.EventDetail
-import uniffi.mailcal_bindings.NewEventCalendars
+import uniffi.mailcal_rules.CalendarColor
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.NewEventCalendars
+import uniffi.mailcal_rules.Swatch
 
 private val NOW = LocalDateTime.of(2026, 8, 1, 9, 15, 0)
 

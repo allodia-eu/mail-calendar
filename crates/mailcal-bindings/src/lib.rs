@@ -144,7 +144,6 @@ mod records_advanced;
 mod records_ai;
 mod records_avatar;
 mod records_calendar;
-mod records_calendar_pane;
 mod records_conference;
 mod records_connectivity;
 mod records_contacts;
@@ -256,10 +255,20 @@ pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
 pub use mailcal_app::reading_trace::{SwitchMarks, switch_marks};
 pub(crate) use mailcal_rules::FolderNotice;
-// The folder pane's types cross the FFI as the rules declare them.
+// The folder pane's and the calendar pane's types cross the FFI as the rules declare them.
 pub use mailcal_rules::{
-    AccountFolderRow, FolderAction, FolderDelete, FolderNameCheck, FolderProblem, FolderRole,
-    FolderRow,
+    AccountFolderRow, CalendarLayout, FolderAction, FolderDelete, FolderNameCheck, FolderProblem,
+    FolderRole, FolderRow,
+    calendar::{
+        CalendarRow, MeetingOption,
+        days::RecurrenceWeekday,
+        focus::CalendarSeat,
+        pane::{
+            CalendarGroup, CalendarPane, CalendarPaneQuery, MiniDay, MiniMonth, MiniWeek,
+            NewEventCalendars, ShownSpan,
+        },
+    },
+    color::{CalendarColor, Swatch},
 };
 pub use mailto::{MailtoPrefill, parse_mailto_uri};
 pub use meeting_editor::{InviteeCheck, check_meeting_invitee, meeting_invitee_patch};
@@ -305,7 +314,6 @@ pub use records_advanced::*;
 pub use records_ai::*;
 pub use records_avatar::Avatar;
 pub use records_calendar::*;
-pub use records_calendar_pane::*;
 pub use records_conference::{ConferenceDialIn, ConferenceState, EventConference};
 pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, TlsVersion};
 pub use records_contacts::*;
@@ -320,7 +328,7 @@ pub use records_notices::{
 pub use records_outbox::{QueuedRow, QueuedState, SendStatus};
 pub use records_recurrence::{
     EventRecurrence, ProposedEdit, RecurrenceChange, RecurrenceDay, RecurrenceEnd,
-    RecurrenceFrequency, RecurrenceWeekday, RepeatDraft, SeriesEditWarning, SimpleRecurrence,
+    RecurrenceFrequency, RepeatDraft, SeriesEditWarning, SimpleRecurrence,
 };
 pub use records_repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary};
 pub use records_signatures::*;

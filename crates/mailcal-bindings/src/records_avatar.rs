@@ -5,7 +5,7 @@
 
 use mailcal_rules::Avatar as AppAvatar;
 
-use crate::records_calendar::Swatch;
+use crate::Swatch;
 
 /// A sender's avatar: what to draw, and in what colour.
 ///
@@ -45,8 +45,8 @@ impl From<AppAvatar> for Avatar {
     fn from(value: AppAvatar) -> Self {
         Self {
             initials: value.initials,
-            light: value.light.into(),
-            dark: value.dark.into(),
+            light: value.light,
+            dark: value.dark,
             image_path: value.image_path,
         }
     }

@@ -34,8 +34,8 @@ import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesOffer
 import uniffi.mailcal_bindings.RulesOutcome
 import uniffi.mailcal_bindings.RulesResult
-import uniffi.mailcal_bindings.Swatch
 import uniffi.mailcal_rules.FolderRole
+import uniffi.mailcal_rules.Swatch
 
 internal fun ruleCondition(
     kind: RuleConditionKind?,

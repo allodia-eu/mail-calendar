@@ -23,9 +23,7 @@ import uniffi.mailcal_bindings.AboutInfo
 import uniffi.mailcal_bindings.AiEndpointForm
 import uniffi.mailcal_bindings.AiEndpointGaps
 import uniffi.mailcal_bindings.Appearance
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.DisplaySettings
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.QuoteSettings
 import uniffi.mailcal_bindings.QuoteStyleKind
 import uniffi.mailcal_bindings.SendAccountSetting
@@ -38,6 +36,8 @@ import uniffi.mailcal_bindings.WeekStart
 import uniffi.mailcal_bindings.WritingStyleLearning
 import uniffi.mailcal_bindings.WritingStyleOpens
 import uniffi.mailcal_bindings.WritingStylePage
+import uniffi.mailcal_rules.CalendarLayout
+import uniffi.mailcal_rules.NewEventCalendars
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsAiOfferTest {

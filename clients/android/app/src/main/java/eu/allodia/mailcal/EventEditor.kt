@@ -17,7 +17,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.EditorMeeting
 import uniffi.mailcal_bindings.EventAttendee
 import uniffi.mailcal_bindings.EventDetail
@@ -25,11 +24,12 @@ import uniffi.mailcal_bindings.EventRecurrence
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingInvitee
 import uniffi.mailcal_bindings.MeetingInviteePatch
-import uniffi.mailcal_bindings.MeetingOption
 import uniffi.mailcal_bindings.RecurrenceChange
 import uniffi.mailcal_bindings.RepeatDraft
 import uniffi.mailcal_bindings.RepeatSummary
 import uniffi.mailcal_bindings.SimpleRecurrence
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.MeetingOption
 
 /**
  * What a save should send for the repeat rule, decided by the core: see `mailcal_account`'s

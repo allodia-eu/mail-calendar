@@ -18,6 +18,7 @@
 using System;
 using System.Globalization;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Services;
 

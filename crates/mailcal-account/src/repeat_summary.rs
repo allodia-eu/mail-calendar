@@ -24,7 +24,7 @@
 //! [`describe_recurrence`]: crate::recurrence_shape::describe_recurrence
 
 use engine_core::time::CalendarDate;
-use mailcal_rules::calendar::days::{day_number, weekday};
+use mailcal_rules::calendar::days::{day_number, weekday_of};
 
 use crate::recurrence_shape::{
     RecurrenceEnd, RecurrenceFrequency, RecurrenceWeekday, SimpleRecurrence,
@@ -167,9 +167,9 @@ fn repeat_rhythm(rule: &SimpleRecurrence, start: CalendarDate) -> Option<RepeatR
             let mut weekdays: Vec<RecurrenceWeekday> = if days.is_empty() {
                 vec![start_weekday(start)]
             } else {
-                days.iter().map(|day| day.day).collect()
+                days.iter().map(|day| day.day.clone()).collect()
             };
-            weekdays.sort_unstable_by_key(|day| week_order(*day));
+            weekdays.sort_unstable_by_key(week_order);
             weekdays.dedup();
             Some(RepeatRhythm::Weekly {
                 interval,
@@ -201,7 +201,7 @@ fn repeat_rhythm(rule: &SimpleRecurrence, start: CalendarDate) -> Option<RepeatR
                     Some(RepeatRhythm::MonthlyOnWeekday {
                         interval,
                         nth: day.nth?,
-                        day: day.day,
+                        day: day.day.clone(),
                     })
                 }
                 _ => None,
@@ -240,7 +240,7 @@ fn repeat_rhythm(rule: &SimpleRecurrence, start: CalendarDate) -> Option<RepeatR
                     Some(RepeatRhythm::YearlyOnWeekday {
                         interval,
                         nth: day.nth?,
-                        day: day.day,
+                        day: day.day.clone(),
                         month,
                     })
                 }
@@ -279,19 +279,11 @@ fn date_part(wall_clock: &str) -> Option<String> {
 
 /// The weekday an event starting on `start` falls on.
 pub(crate) fn start_weekday(start: CalendarDate) -> RecurrenceWeekday {
-    match weekday(day_number(start)) {
-        0 => RecurrenceWeekday::Monday,
-        1 => RecurrenceWeekday::Tuesday,
-        2 => RecurrenceWeekday::Wednesday,
-        3 => RecurrenceWeekday::Thursday,
-        4 => RecurrenceWeekday::Friday,
-        5 => RecurrenceWeekday::Saturday,
-        _ => RecurrenceWeekday::Sunday,
-    }
+    weekday_of(day_number(start))
 }
 
 /// Monday-first order, so a listed set of weekdays reads as a week rather than as it arrived.
-pub(crate) fn week_order(day: RecurrenceWeekday) -> u8 {
+pub(crate) fn week_order(day: &RecurrenceWeekday) -> u8 {
     match day {
         RecurrenceWeekday::Monday => 0,
         RecurrenceWeekday::Tuesday => 1,

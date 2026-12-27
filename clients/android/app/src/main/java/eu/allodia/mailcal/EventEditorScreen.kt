@@ -54,10 +54,10 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import uniffi.mailcal_bindings.CalendarRow
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.RecipientSuggestions
 import uniffi.mailcal_bindings.SeriesEditWarning
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.NewEventCalendars
 
 @Composable
 internal fun EventEditorScreen(

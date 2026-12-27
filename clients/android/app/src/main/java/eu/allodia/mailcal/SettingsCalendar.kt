@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.DisplaySettings
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.NewEventCalendars
 
 /** How times are shown, in mail and calendar alike. */
 @Composable

@@ -18,9 +18,9 @@ import uniffi.mailcal_bindings.EventRecurrence
 import uniffi.mailcal_bindings.RecurrenceChange
 import uniffi.mailcal_bindings.RecurrenceEnd
 import uniffi.mailcal_bindings.RecurrenceFrequency
-import uniffi.mailcal_bindings.RecurrenceWeekday
 import uniffi.mailcal_bindings.RepeatDraft
 import uniffi.mailcal_bindings.SimpleRecurrence
+import uniffi.mailcal_rules.RecurrenceWeekday
 
 private val WEEKLY_RULE = SimpleRecurrence(
     frequency = RecurrenceFrequency.WEEKLY,

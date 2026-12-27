@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Calendar;
 

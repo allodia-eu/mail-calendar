@@ -8,7 +8,7 @@
 
 use mailcal_account::{RepeatRhythm as CoreRhythm, RepeatStop as CoreStop};
 
-use crate::records_recurrence::RecurrenceWeekday;
+use crate::RecurrenceWeekday;
 
 /// The rhythm a rule repeats on: one variant per sentence a client has words for.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -108,17 +108,12 @@ impl From<CoreRhythm> for RepeatRhythm {
     fn from(rhythm: CoreRhythm) -> Self {
         match rhythm {
             CoreRhythm::Daily { interval } => Self::Daily { interval },
-            CoreRhythm::Weekly { interval, days } => Self::Weekly {
-                interval,
-                days: days.into_iter().map(Into::into).collect(),
-            },
+            CoreRhythm::Weekly { interval, days } => Self::Weekly { interval, days },
             CoreRhythm::MonthlyOnDay { interval, day } => Self::MonthlyOnDay { interval, day },
             CoreRhythm::MonthlyOnLastDay { interval } => Self::MonthlyOnLastDay { interval },
-            CoreRhythm::MonthlyOnWeekday { interval, nth, day } => Self::MonthlyOnWeekday {
-                interval,
-                nth,
-                day: day.into(),
-            },
+            CoreRhythm::MonthlyOnWeekday { interval, nth, day } => {
+                Self::MonthlyOnWeekday { interval, nth, day }
+            }
             CoreRhythm::YearlyOnDate {
                 interval,
                 month,
@@ -136,7 +131,7 @@ impl From<CoreRhythm> for RepeatRhythm {
             } => Self::YearlyOnWeekday {
                 interval,
                 nth,
-                day: day.into(),
+                day,
                 month,
             },
         }

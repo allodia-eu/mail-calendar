@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.util.Locale
 import uniffi.mailcal_bindings.CalendarPage
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 /** The day headings' row: a weekday label over a 28dp date circle, with a little air. */
 private val HEADER_HEIGHT = 56.dp

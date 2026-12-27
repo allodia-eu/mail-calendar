@@ -19,7 +19,6 @@ import uniffi.mailcal_bindings.AllodiaIntent
 import uniffi.mailcal_bindings.AllodiaSubscriptionState
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.DisplaySettings
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.NotificationsPage
 import uniffi.mailcal_bindings.QuoteSettings
 import uniffi.mailcal_bindings.QuoteStyleKind
@@ -32,6 +31,7 @@ import uniffi.mailcal_bindings.MeetingServiceIntent
 import uniffi.mailcal_bindings.VideoconferencingPage
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.NewEventCalendars
 
 // One category's screen: its group cards, in the same grouping as the macOS and Windows detail
 // panels. The reset confirmation lives with the screen (the dialog outlives this scroll column).

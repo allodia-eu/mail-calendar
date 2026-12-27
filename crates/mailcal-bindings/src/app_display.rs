@@ -12,12 +12,12 @@
 //! Settings alone, because the core computes nothing from it.
 
 use mailcal_account::{
-    Appearance as AppAppearance, CalendarLayout as AppCalendarLayout, TimeFormat as AppTimeFormat,
-    WeekStart as AppWeekStart, load_preferences, preferences_path, visible_hours_choices,
+    Appearance as AppAppearance, TimeFormat as AppTimeFormat, WeekStart as AppWeekStart,
+    load_preferences, preferences_path, visible_hours_choices,
 };
 use mailcal_app::DisplaySettings as AppDisplaySettings;
 
-use crate::{Appearance, CalendarLayout, DisplaySettings, MailcalApp, TimeFormat, WeekStart};
+use crate::{Appearance, DisplaySettings, MailcalApp, TimeFormat, WeekStart};
 
 /// The persisted [`Appearance`] read straight out of `data_dir`, with no app and no engine.
 ///
@@ -53,33 +53,7 @@ impl From<AppDisplaySettings> for DisplaySettings {
             dark_message_background: settings.dark_message_background,
             visible_hours: settings.visible_hours,
             visible_hours_choices: visible_hours_choices(settings.visible_hours),
-            layout: settings.layout.into(),
-        }
-    }
-}
-
-impl From<AppCalendarLayout> for CalendarLayout {
-    fn from(layout: AppCalendarLayout) -> Self {
-        match layout {
-            AppCalendarLayout::Day => Self::Day,
-            AppCalendarLayout::ThreeDay => Self::ThreeDay,
-            AppCalendarLayout::WorkWeek => Self::WorkWeek,
-            AppCalendarLayout::Week => Self::Week,
-            AppCalendarLayout::Month => Self::Month,
-            AppCalendarLayout::Agenda => Self::Agenda,
-        }
-    }
-}
-
-impl From<CalendarLayout> for AppCalendarLayout {
-    fn from(layout: CalendarLayout) -> Self {
-        match layout {
-            CalendarLayout::Day => Self::Day,
-            CalendarLayout::ThreeDay => Self::ThreeDay,
-            CalendarLayout::WorkWeek => Self::WorkWeek,
-            CalendarLayout::Week => Self::Week,
-            CalendarLayout::Month => Self::Month,
-            CalendarLayout::Agenda => Self::Agenda,
+            layout: settings.layout,
         }
     }
 }

@@ -12,8 +12,8 @@ import uniffi.mailcal_bindings.EditorMeeting
 import uniffi.mailcal_bindings.EventDetail
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingChange
-import uniffi.mailcal_bindings.MeetingOption
 import uniffi.mailcal_bindings.MeetingWords
+import uniffi.mailcal_rules.MeetingOption
 
 private val NOW = LocalDateTime.of(2026, 8, 1, 9, 15, 0)
 private val TEAMS = MeetingOption("server:teams", "Microsoft Teams")

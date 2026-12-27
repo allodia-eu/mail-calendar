@@ -21,10 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uniffi.mailcal_bindings.Appearance
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.CalendarLayout
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsHorizonTest {

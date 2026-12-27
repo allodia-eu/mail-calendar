@@ -8,11 +8,39 @@ use engine_core::time::CalendarDate;
 
 use super::{
     CalendarRow,
-    days::{date_at, day_number, from_civil, iso_week, weekday},
+    days::{RecurrenceWeekday, date_at, day_number, from_civil, iso_week, weekday, weekday_of},
 };
+use crate::CalendarLayout;
 
 /// How many weeks a mini month always has, so its height never changes as it pages.
 pub const MINI_WEEKS: usize = 6;
+
+/// What the pane is asked for: where the grid is, and what day it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct CalendarPaneQuery {
+    /// Today, `YYYY-MM-DD`, in the display zone, by the client's clock.
+    pub today: String,
+    /// What the grid is drawing.
+    pub layout: CalendarLayout,
+    /// The first day the grid shows, `YYYY-MM-DD`; any day of the month for the month layout.
+    pub anchor: String,
+    /// How many days the grid shows; ignored for the month and the agenda.
+    pub columns: u32,
+    /// The month the person paged the mini month to, as a `MiniMonth::previous` or `next` handed
+    /// it; `None` follows the grid. A client clears it when the grid's shown days change.
+    pub month: Option<String>,
+}
+
+/// The calendar pane, ready to draw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct CalendarPane {
+    /// The mini month.
+    pub month: MiniMonth,
+    /// Every calendar under its account, in the account order.
+    pub groups: Vec<CalendarGroup>,
+}
 
 /// What the grid beside the pane is drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +64,7 @@ pub enum PaneView {
 /// Where a day sits in the band marking the days the grid shows, within its own row of the mini
 /// month: a band that crosses a week boundary is two capsules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ShownSpan {
     /// Outside the band: not shown.
     Outside,
@@ -49,8 +78,9 @@ pub enum ShownSpan {
     End,
 }
 
-/// One day of the mini month.
+/// One day of the mini month: a button that seats the grid with `calendar_seat`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MiniDay {
     /// The date, `YYYY-MM-DD`: what a press moves the grid to.
     pub date: String,
@@ -59,9 +89,10 @@ pub struct MiniDay {
     /// Whether the day belongs to the month shown, rather than to a neighbour's leading or
     /// trailing days, which a client dims.
     pub in_month: bool,
-    /// Whether it is today, by the client's own clock.
+    /// Whether it is today, by the client's own clock: a filled accent circle.
     pub is_today: bool,
-    /// Whether it is the calendar's focus date ([`super::focus`]), which a client rings.
+    /// Whether it is the calendar's focus date (`calendar_focus`), which a client rings.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub is_focus: bool,
     /// Its place in the band of days the grid shows.
     pub shown: ShownSpan,
@@ -69,6 +100,7 @@ pub struct MiniDay {
 
 /// One row of the mini month.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MiniWeek {
     /// The ISO 8601 week number, whatever the week start.
     pub number: u32,
@@ -76,8 +108,9 @@ pub struct MiniWeek {
     pub days: Vec<MiniDay>,
 }
 
-/// The mini month.
+/// The mini month: always six weeks.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MiniMonth {
     /// The month's first day, `YYYY-MM-01`; the client words the title.
     pub first: String,
@@ -85,17 +118,18 @@ pub struct MiniMonth {
     pub previous: String,
     /// The next month's first day, likewise.
     pub next: String,
-    /// The seven weekdays heading the columns, `0` = Monday … `6` = Sunday, in week-start
-    /// order; the client words each one.
-    pub weekdays: Vec<u8>,
-    /// Exactly [`MINI_WEEKS`] rows.
+    /// The seven weekdays heading the columns, in week-start order; the client words each
+    /// initial.
+    pub weekdays: Vec<RecurrenceWeekday>,
+    /// Exactly six rows.
     pub weeks: Vec<MiniWeek>,
 }
 
 /// One account's calendars, as the pane lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalendarGroup {
-    /// The account's id.
+    /// The account's id, for `PreferenceIntent::SetCalendarGroupExpanded`.
     pub account: String,
     /// The account's address: the heading a person reads.
     pub address: String,
@@ -191,9 +225,7 @@ pub fn mini_month(
         first: first.to_string(),
         previous: neighbour(first, -1).to_string(),
         next: neighbour(first, 1).to_string(),
-        weekdays: (0..7)
-            .map(|step| u8::try_from((start_index + step) % 7).expect("0..=6"))
-            .collect(),
+        weekdays: (0..7).map(|step| weekday_of(grid_first + step)).collect(),
         weeks,
     }
 }
@@ -220,10 +252,13 @@ pub fn groups(rows: Vec<CalendarRow>, expanded: impl Fn(&str) -> bool) -> Vec<Ca
 }
 
 /// The calendars a new event can be put on, under their accounts: what Settings offers as the
-/// default calendar and what an editor's calendar picker lists.
+/// default calendar and what an editor's calendar picker lists. The selection is each row's
+/// `is_default`, which is resolved against what exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NewEventCalendars {
-    /// Each account's writable calendars, in the account order; an account with none is left out.
+    /// Each account's writable calendars, in the account order; an account with none is left out,
+    /// so an empty list means nowhere a new event could go.
     pub groups: Vec<CalendarGroup>,
     /// Whether each group is headed by its account: only while there are two or more. A single
     /// account states itself, and its calendars need nothing to tell them apart.

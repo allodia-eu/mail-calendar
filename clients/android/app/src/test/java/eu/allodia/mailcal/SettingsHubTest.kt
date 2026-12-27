@@ -32,9 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uniffi.mailcal_bindings.Appearance
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.DisplaySettings
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.QuoteSettings
 import uniffi.mailcal_bindings.AboutInfo
 import uniffi.mailcal_bindings.AllodiaDevices
@@ -49,6 +47,8 @@ import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.VideoconferencingPage
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.CalendarLayout
+import uniffi.mailcal_rules.NewEventCalendars
 
 /**
  * The About payload the screen renders. A record, not a core call: this suite never loads the

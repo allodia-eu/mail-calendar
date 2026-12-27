@@ -12,19 +12,13 @@
 //! which `Surface::Calendar` (now a cache-invalidation signal) tells the client to re-pull.
 
 use mailcal_app::{CalendarPage as AppCalendarPage, EventDetail as AppEventDetail, EventRef};
-use mailcal_rules::{
-    calendar::{
-        CalendarRow as AppCalendarRow,
-        grid::{
-            AllDayBand as AppAllDayBand, GridDay as AppGridDay, TimedSegment as AppTimedSegment,
-        },
-    },
-    color::{CalendarColor as AppCalendarColor, Swatch as AppSwatch},
+use mailcal_rules::calendar::grid::{
+    AllDayBand as AppAllDayBand, GridDay as AppGridDay, TimedSegment as AppTimedSegment,
 };
 
 use crate::{
-    AllDayBand, CalendarColor, CalendarPage, CalendarRow, EventAttendee, EventDetail, GridDay,
-    MailcalApp, ProposedEdit, SeriesEditWarning, Swatch, TimedSegment,
+    AllDayBand, CalendarPage, EventAttendee, EventDetail, GridDay, MailcalApp, ProposedEdit,
+    SeriesEditWarning, TimedSegment,
 };
 
 #[uniffi::export]
@@ -194,7 +188,7 @@ impl From<AppCalendarPage> for CalendarPage {
             all_day: page.grid.all_day.into_iter().map(Into::into).collect(),
             all_day_lanes: page.grid.all_day_lanes,
             timezone: page.grid.timezone,
-            calendars: page.calendars.into_iter().map(Into::into).collect(),
+            calendars: page.calendars,
             is_materialized: page.is_materialized,
         }
     }
@@ -248,46 +242,6 @@ impl From<AppAllDayBand> for AllDayBand {
             occurrence_start: band.occurrence_start,
             participation: band.participation.into(),
             has_conference: band.has_conference,
-        }
-    }
-}
-
-impl From<AppCalendarRow> for CalendarRow {
-    fn from(row: AppCalendarRow) -> Self {
-        Self {
-            account: row.account,
-            account_address: row.account_address,
-            id: row.id,
-            name: row.name,
-            color: row.color.into(),
-            visible: row.visible,
-            can_write: row.can_write,
-            can_invite: row.can_invite,
-            can_check_availability: row.can_check_availability,
-            can_list_rooms: row.can_list_rooms,
-            meeting_choices: row.meeting_choices.into_iter().map(Into::into).collect(),
-            default_meeting: row.default_meeting,
-            is_default: row.is_default,
-        }
-    }
-}
-
-impl From<AppCalendarColor> for CalendarColor {
-    fn from(color: AppCalendarColor) -> Self {
-        Self {
-            hex: color.hex,
-            light: color.light.into(),
-            dark: color.dark.into(),
-        }
-    }
-}
-
-impl From<AppSwatch> for Swatch {
-    fn from(swatch: AppSwatch) -> Self {
-        Self {
-            background: swatch.background,
-            text: swatch.text,
-            border: swatch.border,
         }
     }
 }

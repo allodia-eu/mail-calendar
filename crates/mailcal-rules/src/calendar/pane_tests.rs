@@ -82,17 +82,22 @@ fn the_arrows_carry_the_neighbouring_months_across_a_year() {
 
 #[test]
 fn always_six_weeks_of_seven_in_the_week_start_order() {
+    use RecurrenceWeekday::{Friday, Monday, Saturday, Sunday, Thursday, Tuesday, Wednesday};
     let month = mini_month(&PaneView::Agenda, date("2026-02-10"), None, true);
     assert_eq!(month.weeks.len(), 6);
     assert!(month.weeks.iter().all(|week| week.days.len() == 7));
-    assert_eq!(month.weekdays, vec![0, 1, 2, 3, 4, 5, 6]);
+    let mut week = [
+        Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
+    ];
+    assert_eq!(month.weekdays, week);
     // February 2026 starts on a Sunday: a Monday-start month opens on 26 January.
     assert_eq!(month.weeks[0].days[0].date, "2026-01-26");
     assert!(!month.weeks[0].days[0].in_month);
     assert!(month.weeks[0].days[6].in_month);
 
     let sunday = mini_month(&PaneView::Agenda, date("2026-02-10"), None, false);
-    assert_eq!(sunday.weekdays, vec![6, 0, 1, 2, 3, 4, 5]);
+    week.rotate_right(1);
+    assert_eq!(sunday.weekdays, week);
     assert_eq!(sunday.weeks[0].days[0].date, "2026-02-01");
     assert_eq!(sunday.weeks[0].days[0].day, 1);
 }

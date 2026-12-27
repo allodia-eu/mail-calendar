@@ -19,7 +19,7 @@ import java.util.Locale
 import uniffi.mailcal_bindings.RepeatRhythm
 import uniffi.mailcal_bindings.RepeatStop
 import uniffi.mailcal_bindings.RepeatSummary
-import uniffi.mailcal_bindings.RecurrenceWeekday
+import uniffi.mailcal_rules.RecurrenceWeekday
 
 /**
  * The repeat summary shown on an event's detail and in its editor.

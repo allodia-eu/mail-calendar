@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.mailcal_bindings.CalendarPage
 import uniffi.mailcal_bindings.GridDay
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 private val ANCHOR: LocalDate = LocalDate.of(2026, 7, 6)
 
