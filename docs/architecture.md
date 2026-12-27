@@ -151,9 +151,11 @@ Reading the map:
   `engine-api`, which brings the store and the runtime. A host stores what a rule validates its own
   way (`mailcal-account` in files, a web host in its own store). A new rule starts here; it goes in
   a crate above only when it cannot be stated without what that crate has. A type a native client
-  draws as it stands (the folder pane's) crosses the FFI from its declaration here, through the
+  draws as it stands (the folder pane's, the calendar pane's) crosses the FFI from its declaration here, through the
   optional `uniffi` feature, with no copy in `mailcal-bindings`: its comments are the client
-  developer's, its ids are strings, and its field order is the generated constructors'.
+  developer's, its ids and dates are strings, and its field order is the generated constructors'.
+  The `ts` feature declares the folder types in TypeScript for a browser host; no client's
+  build asks for it.
 - **`mailcal-viewmodel`** is pure projection of what the engine's store returns: the mailbox list
   over stored rows, the outbox and the folder changes still queued, and the scheduling assistant
   over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through

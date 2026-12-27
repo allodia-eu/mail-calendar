@@ -102,6 +102,9 @@ pub fn stamp_folder_actions(
 /// say why otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "ts", derive(tsify::Tsify))]
 pub enum FolderNameCheck {
     /// The name can be used.
     Valid,

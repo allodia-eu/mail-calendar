@@ -373,3 +373,18 @@ fn a_role_this_build_does_not_know_reads_as_other() {
     let role: FolderRole = serde_json::from_str(r#""snoozed""#).unwrap();
     assert_eq!(role, FolderRole::Other);
 }
+
+/// What the JSON above is to a browser host: an absent role or parent is `null` there, never a
+/// missing key, and a value is its wire name.
+#[cfg(feature = "ts")]
+#[test]
+fn the_typescript_declarations_say_what_the_json_holds() {
+    use tsify::Tsify;
+
+    let row = FolderRow::DECL;
+    assert!(row.contains("role: FolderRole | null;"), "{row}");
+    assert!(row.contains("parent: string | null;"), "{row}");
+    assert!(FolderRole::DECL.contains(r#""inbox""#));
+    assert!(super::FolderDelete::DECL.contains(r#""permanent""#));
+    assert!(crate::FolderNameCheck::DECL.contains(r#""surrounded""#));
+}

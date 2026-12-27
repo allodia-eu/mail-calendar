@@ -1,7 +1,8 @@
 //! UniFFI bindings over `mailcal-app`: a [`MailcalApp`] object exposing the unidirectional loop.
 //! A host `dispatch`es an [`Intent`] (fire-and-forget), the app notifies a foreign [`Observer`]
 //! when a [`Surface`] changes, and the host pulls that surface's snapshot
-//! ([`MailcalApp::mailbox_list`]). FFI types mirror the binding-free `mailcal-app` types.
+//! ([`MailcalApp::mailbox_list`]). FFI types mirror the binding-free `mailcal-app` types, or are
+//! exported as `mailcal-rules` declares them.
 
 use std::sync::Arc;
 

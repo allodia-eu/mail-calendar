@@ -18,6 +18,7 @@ use engine_core::mail::{Mailbox, MailboxRole};
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "ts", derive(tsify::Tsify))]
 pub enum FolderRole {
     /// The primary inbox.
     Inbox,
@@ -46,6 +47,7 @@ pub enum FolderRole {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "ts", derive(tsify::Tsify))]
 pub enum FolderDelete {
     /// The folder, its subfolders and their mail go to Trash.
     Trash,
@@ -74,6 +76,8 @@ pub enum FolderDelete {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "ts", derive(tsify::Tsify))]
+#[cfg_attr(feature = "ts", tsify(missing_as_null))]
 pub struct FolderRow {
     /// The mailbox's provider key (stable identity, used to select it).
     pub key: String,

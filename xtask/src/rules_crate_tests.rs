@@ -152,6 +152,41 @@ fn an_optional_foreign_interface_with_a_feature_of_its_own_passes() {
 }
 
 #[test]
+fn the_typescript_declarations_pass_only_as_they_were_judged() {
+    let locked = BTreeSet::from(["tsify".to_owned(), "wasm-bindgen".to_owned()]);
+    let feature = "ts = [\"serde\", \"dep:tsify\", \"dep:wasm-bindgen\"]";
+    let entries = "tsify = { workspace = true, optional = true }\n\
+                   wasm-bindgen = { workspace = true, optional = true }";
+    let judged = manifest(feature, entries);
+    assert_eq!(switched_on(&judged, &locked), Vec::<String>::new());
+
+    for (case, wrong) in [
+        ("another feature", judged.replace("ts = [", "serde = [")),
+        (
+            "a wider feature",
+            judged.replace("\"serde\",", "\"serde\", \"uniffi\","),
+        ),
+        (
+            "every host",
+            judged.replace(
+                "tsify = { workspace = true, optional = true }",
+                "tsify.workspace = true",
+            ),
+        ),
+        (
+            "no entry",
+            manifest(feature, "tsify = { workspace = true, optional = true }"),
+        ),
+        (
+            "a third crate",
+            judged.clone() + "js-sys = { workspace = true, optional = true }\n",
+        ),
+    ] {
+        assert!(!switched_on(&wrong, &locked).is_empty(), "{case}");
+    }
+}
+
+#[test]
 fn a_foreign_interface_every_host_builds_fails() {
     for manifest in [
         "[dependencies]\nuniffi = { workspace = true }",

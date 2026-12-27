@@ -231,9 +231,10 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
         commands(vec![clippy]),
     );
 
-    // The product rules as a browser host builds them: on their own, for wasm32, bare and with
-    // serde. The workspace builds select neither the target nor the crate alone, and they turn on
-    // the `uniffi` feature, which a browser host does without.
+    // The product rules as a browser host builds them: on their own, for wasm32, bare, with
+    // serde, and with the TypeScript declarations. The workspace builds select neither the target
+    // nor the crate alone, and they turn on the `uniffi` feature, which a browser host does
+    // without.
     let browser = vec![
         Cmd::new("cargo")
             .args(["check", "-p", "mailcal-rules"])
@@ -244,11 +245,15 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
             .args(["--target", "wasm32-unknown-unknown"])
             .env("CARGO_TARGET_DIR", &check_dir),
         Cmd::new("cargo")
-            .args(["test", "-p", "mailcal-rules", "--features", "serde"])
+            .args(["check", "-p", "mailcal-rules", "--features", "ts"])
+            .args(["--target", "wasm32-unknown-unknown"])
+            .env("CARGO_TARGET_DIR", &check_dir),
+        Cmd::new("cargo")
+            .args(["test", "-p", "mailcal-rules", "--features", "ts"])
             .env("CARGO_TARGET_DIR", &check_dir),
     ];
     plan.add(
-        "product rules for the browser (wasm32 check, serde tests)",
+        "product rules for the browser (wasm32 check, JSON and TypeScript tests)",
         &[],
         lint_dir,
         commands(browser),

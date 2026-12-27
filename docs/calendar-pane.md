@@ -41,7 +41,7 @@ tri-state check on the group heading; "show only this calendar".
 | 2 (week numbers) | `iso_week` (`calendar/days.rs`), also behind `GridDay::week` | `days_tests.rs` |
 | 5, 7 | `focus::seat` (`mailcal-rules/src/calendar/focus.rs`), `App::set_calendar_group_expanded` (`mailcal-app/src/calendar_pane.rs`); `Preferences::calendar_group_expanded` | `calendar_pane_tests.rs`, `preferences/calendar_pane.rs` |
 | 13 | `App::redraw_listed_calendars`, `ListStored` (`mailcal-app/src/calendar_listed.rs`, a module of `calendar_refresh.rs`), driven from `refresh_account_calendar` (`calendar_refresh.rs`) | `tests_calendar_listed.rs` |
-| FFI | `calendar_pane`, `calendar_seat`, `calendar_groups` (`app_calendar_pane.rs`) | `records_calendar_pane_tests.rs` |
+| FFI | `calendar_pane`, `calendar_seat`, `calendar_groups` (`app_calendar_pane.rs`), over the types as `mailcal-rules` declares them. The query's dates are text, read in one place: a malformed `today` or `anchor` reads as today, a malformed `month` follows the grid (`QueryDates`, `mailcal-app/src/calendar_pane.rs`) | `calendar_pane_tests.rs` |
 
 ## Per-platform
 

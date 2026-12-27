@@ -399,9 +399,10 @@ jobs:
         run: |
           cargo check -p mailcal-rules --target wasm32-unknown-unknown
           cargo check -p mailcal-rules --features serde --target wasm32-unknown-unknown
+          cargo check -p mailcal-rules --features ts --target wasm32-unknown-unknown
 
       - name: Product rules tests, as the browser host builds them
-        run: cargo test -p mailcal-rules --features serde
+        run: cargo test -p mailcal-rules --features ts
 
       # The runtime under the core runs in a browser too: no async runtime, no engine.
       - name: Core runtime builds for the browser
