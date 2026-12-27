@@ -12,15 +12,15 @@ use std::{
 
 use engine_api::{AccountId, CalendarWrites};
 use engine_core::{
-    ids::MailboxId,
+    ids::{MailboxId, ProviderKey},
     mail::{Mailbox, MailboxRole, Message},
     raw::RawMime,
     sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate},
 };
 use engine_provider::{
-    Capabilities, ConnectionInfo, EmailChunk, EmailStream, MailEdit, MailEditReceipt, MailboxEdit,
-    MailboxEditReceipt, MessageReport, Provider, ProviderError, ProviderResult, ReportReceipt,
-    ScopeSync, SourceStream,
+    Capabilities, ConnectionInfo, EmailChunk, EmailStream, MailEdit, MailEditReceipt, MailFeed,
+    MailboxEdit, MailboxEditReceipt, MessageReport, Provider, ProviderError, ProviderResult,
+    ReportReceipt, ScopeSync, SourceStream,
 };
 use futures::StreamExt;
 pub(crate) use gates::EditGate;
@@ -35,6 +35,8 @@ mod answers;
 mod builders;
 #[path = "provider_chunks.rs"]
 mod chunks;
+#[path = "provider_feed.rs"]
+mod feed;
 #[path = "provider_gates.rs"]
 mod gates;
 pub(crate) use builders::SourceFailure;
@@ -123,6 +125,9 @@ pub(crate) struct FakeProvider {
     /// When set, a scope's first pass fetches only what its windows admit, as a real adapter's
     /// snapshot does, and each pass's windows are recorded here.
     windowed: Option<Arc<Mutex<Vec<MailboxWindows>>>>,
+    /// The messages the server lists and gives no content for
+    /// ([`withholding`](Self::withholding)). With any, the mail is offered as a feed.
+    withheld: Vec<ProviderKey>,
     /// The account's mail rules, when it offers them ([`with_rules`](Self::with_rules)).
     pub(super) rules: Option<Arc<super::rules::FakeRules>>,
     /// The account's automatic reply, when it offers one ([`with_vacation`](Self::with_vacation)).
@@ -210,6 +215,10 @@ impl Provider for FakeProvider {
             SyncUpdate::snapshot(self.mailboxes.clone(), present),
             SyncState::new("mbox-1"),
         ))
+    }
+
+    fn mail_feed(&self, account: &AccountId) -> Option<Box<dyn MailFeed + '_>> {
+        self.feed(self.email_scope(account))
     }
 
     fn stream_email<'a>(

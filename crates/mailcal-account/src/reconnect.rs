@@ -31,13 +31,16 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState, Widening},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailFeed, MailboxEdit,
     MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult, ReportReceipt,
     ScopeSync, SharedAccount, SourceStream, SubmissionReceipt,
 };
 use futures::StreamExt;
 
-use crate::shared_client::{lost_its_connection, should_reconnect};
+use crate::{
+    feed_redial::{Connections, redialled_feed},
+    shared_client::{lost_its_connection, should_reconnect},
+};
 
 /// Re-dials a fresh, logged-in IMAP session bound to the wrapper's mailbox. Boxed so it can
 /// be injected (a real `ImapProvider::connect` on the live path, a fake in tests).
@@ -55,15 +58,12 @@ pub(crate) struct ReconnectingImapProvider {
     /// The mailbox this provider is bound to; used to report the sync scopes without
     /// touching the (possibly dead) delegate, exactly as [`crate::graph`] does for Graph.
     mailbox: MailboxId,
-    /// What the live delegate last reported, so the wrapper still reports it while no session
-    /// is cached. Not the defaults: those say one fetch at a time and one message per request,
-    /// and a body warm that reads them in the moment between a lost connection and the redial
-    /// runs its whole pass that way. The width describes the account's pool, which outlives
-    /// any one session, so the last value is the right one to keep.
-    last_info: Mutex<ConnectionInfo>,
-    /// Whether the live delegate last offered the account's rules and its reply
-    /// (`reconnect_settings`), kept for the same reason as [`last_info`](Self::last_info).
-    last_offers: Mutex<Offers>,
+    /// The delegate connected last, for what is answered without a request, so the wrapper still
+    /// answers it while no session is cached. Not the defaults: those offer no feed, and say one
+    /// fetch at a time and one message per request, and a sync or a body warm that reads them in
+    /// the moment between a lost connection and the redial runs its whole pass that way. The
+    /// answers describe the account, which outlives any one session.
+    last: Mutex<Arc<dyn Provider>>,
     /// The live delegate, or `None` after a retryable failure invalidated it (the next call
     /// re-dials). Held behind a std mutex read only to clone the `Arc`; never across an
     /// `.await`.
@@ -74,7 +74,6 @@ impl core::fmt::Debug for ReconnectingImapProvider {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ReconnectingImapProvider")
             .field("mailbox", &self.mailbox)
-            .field("last_info", &self.last_info)
             .finish_non_exhaustive()
     }
 }
@@ -84,13 +83,10 @@ impl ReconnectingImapProvider {
     /// reports and the `redial` closure that rebuilds a fresh session after a drop. No
     /// second connect happens: the initial session is used until it fails.
     pub(crate) fn adopt(initial: Arc<dyn Provider>, mailbox: MailboxId, redial: Redial) -> Self {
-        let last_info = Mutex::new(initial.connection_info());
-        let last_offers = Mutex::new(Offers::of(initial.as_ref()));
         Self {
             redial,
             mailbox,
-            last_info,
-            last_offers,
+            last: Mutex::new(Arc::clone(&initial)),
             cached: Mutex::new(Some(initial)),
         }
     }
@@ -105,7 +101,13 @@ impl ReconnectingImapProvider {
         }
         let provider = (self.redial)().await?;
         *self.cached.lock().expect("imap delegate mutex poisoned") = Some(Arc::clone(&provider));
+        *self.last.lock().expect("imap last mutex poisoned") = Arc::clone(&provider);
         Ok(provider)
+    }
+
+    /// The delegate connected last, live or not.
+    fn last(&self) -> Arc<dyn Provider> {
+        Arc::clone(&self.last.lock().expect("imap last mutex poisoned"))
     }
 
     /// Drops the cached delegate so the next [`delegate`](Self::delegate) re-dials; called
@@ -145,17 +147,7 @@ impl ReconnectingImapProvider {
 #[async_trait]
 impl Provider for ReconnectingImapProvider {
     fn connection_info(&self) -> ConnectionInfo {
-        let live = self
-            .cached
-            .lock()
-            .expect("imap delegate mutex poisoned")
-            .as_ref()
-            .map(|provider| provider.connection_info());
-        let mut last = self.last_info.lock().expect("imap info mutex poisoned");
-        if let Some(live) = live {
-            *last = live;
-        }
-        *last
+        self.last().connection_info()
     }
 
     fn mailbox_scope(&self, account: &AccountId) -> SyncScope {
@@ -210,6 +202,13 @@ impl Provider for ReconnectingImapProvider {
             fetch_batch,
             chunk_size,
         )
+    }
+
+    /// The folder's mail as a feed that says how each pass ended (`crate::feed_redial`): what the
+    /// sync reads the mail through, [`stream_email`](Self::stream_email) being for a reader that
+    /// takes none.
+    fn mail_feed(&self, account: &AccountId) -> Option<Box<dyn MailFeed + '_>> {
+        redialled_feed(self, self.last(), account)
     }
 
     /// Forwarded with the capability that promises it (`widens_mail_by_band`): the trait's default
@@ -406,18 +405,33 @@ impl Provider for ReconnectingImapProvider {
 
     /// This wrapper, where the delegate last offered a reply (`reconnect_settings`).
     fn vacation(&self) -> Option<&dyn Vacation> {
-        self.offers().vacation.then_some(self)
+        self.last().vacation().is_some().then_some(self)
     }
 
     /// This wrapper, where the delegate last offered rules (`reconnect_settings`): ManageSieve
     /// answered, and the folder is the account's own rather than a shared mailbox's.
     fn mail_rules(&self) -> Option<&dyn MailRules> {
-        self.offers().rules.then_some(self)
+        self.last().mail_rules().is_some().then_some(self)
     }
 
     /// This wrapper, where the delegate last offered labels (`reconnect_labels`).
     fn mail_labels(&self) -> Option<&dyn MailLabels> {
-        self.offers().labels.then_some(self)
+        self.last().mail_labels().is_some().then_some(self)
+    }
+}
+
+impl Connections for ReconnectingImapProvider {
+    type Generation = ();
+    type Provider = dyn Provider;
+
+    const RESUMES: bool = true;
+
+    async fn connected(&self) -> ProviderResult<((), Arc<dyn Provider>)> {
+        self.delegate().await.map(|provider| ((), provider))
+    }
+
+    fn drop_dead(&self, (): ()) {
+        self.invalidate();
     }
 }
 
@@ -452,7 +466,6 @@ impl MailboxWrites for ReconnectingImapProvider {
 mod labels;
 #[path = "reconnect_settings.rs"]
 mod settings;
-use settings::Offers;
 
 #[cfg(test)]
 #[path = "reconnect_tests.rs"]

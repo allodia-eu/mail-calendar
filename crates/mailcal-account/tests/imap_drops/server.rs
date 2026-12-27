@@ -10,7 +10,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use engine_api::{Engine, IgnoreCommits, StreamTuning, SyncObserver};
+use engine_api::{Engine, IgnoreCommits, MailSyncReport, StreamTuning, SyncObserver};
 use engine_core::{ids::AccountId, mail::SystemKeyword, sync::SyncWindow, time::CalendarDate};
 use engine_provider::{MailEdit, Provider};
 use mailcal_account::{CertificateException, ImapConnections, connect_mail_providers, load_str};
@@ -45,6 +45,8 @@ pub(crate) struct Folder {
     /// For each connection to drop, how many message reads are answered before, and what is
     /// expunged as it drops.
     pub(crate) drops: Vec<(usize, Option<u32>)>,
+    /// The messages listed whose content the server never gives.
+    pub(crate) withheld: BTreeSet<u32>,
     /// How many times the connection drops where it is asked what changed.
     pub(crate) deltas_dropped: usize,
     /// Each command that read or searched messages.
@@ -182,7 +184,8 @@ impl Folder {
                     return None;
                 }
                 let asked = uids_of(words.nth(1).unwrap());
-                for uid in self.uids.intersection(&asked) {
+                let given = self.uids.difference(&self.withheld);
+                for uid in given.filter(|uid| asked.contains(uid)) {
                     write!(
                         out,
                         "* {uid} FETCH (UID {uid} FLAGS ({}) \
@@ -317,10 +320,22 @@ impl Account {
         tuning: StreamTuning,
         observer: &impl SyncObserver,
     ) -> bool {
-        let synced = self
-            .engine
-            .sync_mail(&self.providers, &self.id, tuning, observer);
-        synced.await.is_ok()
+        self.report_of(tuning, observer).await.is_ok()
+    }
+
+    pub(crate) async fn report_of(
+        &self,
+        tuning: StreamTuning,
+        observer: &impl SyncObserver,
+    ) -> MailSyncReport {
+        self.engine
+            .sync_mail(&self.providers, &self.id, tuning, observer)
+            .await
+    }
+
+    /// Whether the folder's provider offers its mail as a feed.
+    pub(crate) fn offers_a_feed(&self) -> bool {
+        self.providers[0].mail_feed(&self.id).is_some()
     }
 
     /// The subjects stored, which name the UIDs.

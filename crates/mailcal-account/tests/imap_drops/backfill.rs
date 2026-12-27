@@ -29,7 +29,10 @@ async fn a_download_that_goes_on_after_a_drop_does_not_count_past_its_total() {
     let tuning = StreamTuning::new(2, 0).within(since(2026, 1));
     let seen = Mutex::new(Vec::new());
     let observer = |commit: &SyncCommit<'_>| {
-        seen.lock().unwrap().push((commit.fetched, commit.total));
+        // Each checkpoint is a commit of its own, behind the messages it covers.
+        if !commit.upserted.is_empty() {
+            seen.lock().unwrap().push((commit.fetched, commit.total));
+        }
     };
 
     assert!(account.sync_with(tuning, &observer).await);

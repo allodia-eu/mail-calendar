@@ -10,7 +10,8 @@
 use std::{sync::Mutex, time::Duration};
 
 use engine_api::{
-    AccountId, Engine, MailSyncReport, Provider, StreamTuning, SyncCommit, SyncObserver, SyncScope,
+    AccountId, Engine, FolderSync, MailSyncReport, Provider, StreamTuning, SyncCommit,
+    SyncObserver, SyncScope,
 };
 use engine_core::ids::MailboxId;
 use futures::channel::oneshot;
@@ -277,6 +278,7 @@ fn log_pass(acct: usize, report: &MailSyncReport, reaches: &[Reach]) {
             }
             Err(err) => log::warn!("sync[a{acct}]: folder[{index}] failed in {ms}ms: {err}"),
         }
+        warn_of_withheld(&format!("sync[a{acct}]: folder[{index}]"), folder);
     }
 
     let busy = reaches.iter().filter(|r| **r == Reach::Busy).count();
@@ -322,6 +324,18 @@ fn log_pass(acct: usize, report: &MailSyncReport, reaches: &[Reach]) {
     );
 }
 
+/// Warns of the messages the server listed in `folder` and gave no content for. The pass goes on
+/// without them and a later one does not count them again, so this line is all that says why they
+/// are not shown.
+pub(crate) fn warn_of_withheld(place: &str, folder: &FolderSync) {
+    if folder.withheld > 0 {
+        log::warn!(
+            "{place}: skipped {} message(s) the server lists but gives no content for",
+            folder.withheld,
+        );
+    }
+}
+
 /// The furthest-out instant any scope in this pass was given.
 ///
 /// A pass fans out, so several scopes can be refused at once and each may name its own window;
@@ -344,3 +358,7 @@ fn longest_stated_wait(report: &MailSyncReport) -> Option<Duration> {
 mod reach;
 use reach::throttled;
 pub(crate) use reach::{Reach, pass_verdict, reach_of, reach_of_api, reachability};
+
+#[cfg(test)]
+#[path = "sync_account_tests.rs"]
+mod tests;

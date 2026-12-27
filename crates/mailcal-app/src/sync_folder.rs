@@ -14,6 +14,7 @@ use engine_api::{AccountId, MailSyncReport, MailboxRole, Provider, SyncScope};
 use crate::{
     App,
     sync::{ACCOUNT_SYNC_BUSY_RETRY_ATTEMPTS, busy_retry_delay},
+    sync_account::warn_of_withheld,
     sync_unbound::scope_folder,
 };
 
@@ -351,6 +352,9 @@ impl<P: Provider> App<P> {
 fn log_refresh(acct: usize, label: &str, report: &MailSyncReport) {
     let ms = report.elapsed.as_millis();
     let folder = report.folders.first();
+    if let Some(folder) = folder {
+        warn_of_withheld(&format!("refresh[a{acct}/{label}]"), folder);
+    }
     match report.first_error() {
         // The folder is left to the sync that holds it, which is not a failure of anything.
         Some(err) if err.is_busy() => log::info!(
