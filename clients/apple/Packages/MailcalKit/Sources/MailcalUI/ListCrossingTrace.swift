@@ -85,7 +85,7 @@ enum ListCrossingTrace {
         // Let the window settle, so the first call does not compete with the launch.
         try await Task.sleep(for: .seconds(3))
         var samples: [Sample] = []
-        for (paced, rounds) in [(true, 80), (false, 200)] {
+        for (paced, rounds) in [(true, 40), (false, 200)] {
             for round in 0 ..< rounds {
                 for probe in probes.shuffled() {
                     if paced { try await Task.sleep(for: .milliseconds(250)) }
