@@ -16,6 +16,7 @@ use crate::{
     App,
     signin_expired::{PassVerdict, SignInsSeen},
     sync_account::SyncAccountOutcome,
+    sync_folder::OwedRedraw,
     use_problems::refresh::PassClock,
 };
 
@@ -382,6 +383,7 @@ impl<P: Provider> App<P> {
         }
         let seen = self.sign_ins_seen();
         let account = self.account_handle(id).await?;
+        let owed = OwedRedraw::unless_drawn(&self.redraw_owed);
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
         let acct = self.account_ordinal(id).await;
         let clock = self.pass_clock();
@@ -389,6 +391,7 @@ impl<P: Provider> App<P> {
         self.end_sync(&progress);
         self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
         self.rebuild_snapshot().await;
+        owed.drawn();
         Some(outcome)
     }
 

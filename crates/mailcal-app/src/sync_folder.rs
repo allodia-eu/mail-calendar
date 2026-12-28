@@ -7,7 +7,10 @@
 //! does no account-level work, and reaches the engine through `refresh_folders` rather than
 //! `sync_mail`.
 
-use std::time::Instant;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
+};
 
 use engine_api::{AccountId, MailSyncReport, MailboxRole, Provider, SyncScope};
 
@@ -17,6 +20,33 @@ use crate::{
     sync_account::warn_of_withheld,
     sync_unbound::scope_folder,
 };
+
+/// Held by a sync from before it stores anything until the list was drawn again. One that is
+/// stopped in between, as a change of the account's sync settings stops it, leaves the redraw to
+/// the next refresh: that one is told of nothing new, and a message the first removed would stay
+/// listed.
+pub(crate) struct OwedRedraw<'a> {
+    owed: &'a AtomicBool,
+    drawn: bool,
+}
+
+impl<'a> OwedRedraw<'a> {
+    pub(crate) fn unless_drawn(owed: &'a AtomicBool) -> Self {
+        Self { owed, drawn: false }
+    }
+
+    pub(crate) fn drawn(mut self) {
+        self.drawn = true;
+    }
+}
+
+impl Drop for OwedRedraw<'_> {
+    fn drop(&mut self) {
+        if !self.drawn {
+            self.owed.store(true, Ordering::SeqCst);
+        }
+    }
+}
 
 /// How a one-folder refresh ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +130,7 @@ impl<P: Provider> App<P> {
         let Some(provider) = connector.connect_folder(id, folder_key).await else {
             return FolderRefresh::NotRun;
         };
+        let owed = OwedRedraw::unless_drawn(&self.redraw_owed);
         let progress = self.begin_sync_labeled(false, true, 1, label);
         let depth = self.effective_sync_depth(id.as_str());
         let tuning = self.sync_tuning_for(id);
@@ -145,11 +176,12 @@ impl<P: Provider> App<P> {
         // synced this folder, so the watch's "sync once before trusting the watch" races it and
         // usually finds +0) must NOT drop the account cache and rebuild: that redundant
         // whole-account reload was a large part of the boot CPU + scroll jank. Do the expensive
-        // work only when the folder actually changed.
-        if changed {
+        // work only when the folder actually changed, or when a sync stopped before it did it.
+        if self.redraw_owed.swap(false, Ordering::SeqCst) || changed {
             self.drop_list_rows();
             self.rebuild_snapshot().await;
         }
+        owed.drawn();
         drop(provider);
         FolderRefresh::Ran { changed, failed }
     }
@@ -371,3 +403,7 @@ fn log_refresh(acct: usize, label: &str, report: &MailSyncReport) {
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "tests_unfinished_refresh.rs"]
+mod tests;

@@ -145,6 +145,7 @@ impl<P: Provider> App<P> {
             row_cache: Mutex::new(None),
             folder_counts: crate::folder_counts::FolderCountStore::default(),
             row_cache_dropped: AtomicBool::new(false),
+            redraw_owed: AtomicBool::new(false),
             pending_removals: Mutex::new(HashMap::new()),
             row_cache_generation: AtomicU64::new(0),
             inbox_keys: Mutex::new(HashMap::new()),

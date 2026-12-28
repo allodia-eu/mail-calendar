@@ -318,6 +318,8 @@ pub struct App<P> {
     /// would take away until the pass's rebuild put them back. Cleared by
     /// [`load_rows`](Self::load_rows) once the store read repopulates it.
     row_cache_dropped: AtomicBool,
+    /// Whether a sync was stopped before it drew what it stored ([`sync_folder::OwedRedraw`]).
+    redraw_owed: AtomicBool,
     /// Messages (by `(account id, provider key)`) hidden from the list **optimistically** the
     /// instant the user archives/deletes one, so the row leaves the list without waiting for
     /// the move to land server-side and the re-sync to observe the expunge (IMAP deltas don't
