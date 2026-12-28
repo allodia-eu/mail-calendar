@@ -53,6 +53,11 @@ public partial class App : Application
     /// <summary>Creates and activates the main window.</summary>
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (Services.ListCrossingTrace.On)
+        {
+            _ = Services.ListCrossingTrace.RunAsync();
+            return;
+        }
         _window = new MainWindow();
         MainWindow = _window;
         _window.Activate();
