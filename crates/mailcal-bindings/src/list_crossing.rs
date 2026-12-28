@@ -56,9 +56,9 @@ impl ListCrossing {
         Ok(Arc::new(Self { before, after }))
     }
 
-    /// The lists of `case`.
-    pub fn prepare(&self, case: CrossingCase) -> Arc<ListCrossingCase> {
-        let count = if case == CrossingCase::SyncOf500 {
+    /// The lists of the case `which`: a name of C's own would not compile in the Swift header.
+    pub fn prepare(&self, which: CrossingCase) -> Arc<ListCrossingCase> {
+        let count = if which == CrossingCase::SyncOf500 {
             500
         } else {
             100
@@ -67,12 +67,12 @@ impl ListCrossing {
             let rows = list
                 .rows
                 .iter()
-                .filter(|row| case != CrossingCase::SyncWithoutLong || messages_of(row) < LONG);
+                .filter(|row| which != CrossingCase::SyncWithoutLong || messages_of(row) < LONG);
             rows.take(count).cloned().collect::<Vec<_>>()
         };
         let before = window(&self.before);
         let mut after = self.after.clone();
-        after.rows = if case == CrossingCase::OneFlag {
+        after.rows = if which == CrossingCase::OneFlag {
             let mut rows = before.clone();
             flag(&mut rows[FLAGGED_ROW]);
             rows
