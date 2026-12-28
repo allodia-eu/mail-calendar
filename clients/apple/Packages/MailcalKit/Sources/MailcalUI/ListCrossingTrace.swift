@@ -4,9 +4,10 @@
 // `MAILCAL_LIST_CROSSING=1` at launch, in any build, runs it instead of opening the accounts, writes
 // `list-crossing.jsonl` beside `mailcal.log` and exits. Judge a Release build on a release core only.
 //
-// Each line is one case, one call and one pace, in microseconds, with every sample in call order.
-// `paced` leaves 250 ms between calls, as the core does between two list signals; `tight` leaves
-// none. A sample runs from the call until Swift holds the values; the list shown before stays alive
+// Each line is one call, in the fields `scripts/dev/list-crossing.py sum` reads. `paced` leaves 250 ms
+// between calls, as the core does between two list signals; otherwise nothing separates them. Swift
+// counts neither bytes nor collections, so both are 0 and mean nothing.
+// A sample runs from the call until Swift holds the values; the list shown before stays alive
 // throughout and is freed after it. So `changes` includes copying the held array once, which is
 // what replacing rows costs while the view still holds the previous ones.
 
@@ -24,7 +25,17 @@ enum ListCrossingTrace {
         let name: String
         let call: String
         let measure: @MainActor () -> Double
-        var samples: [Double] = []
+    }
+
+    private struct Sample: Encodable {
+        var process = ProcessInfo.processInfo.processIdentifier
+        let `case`: String
+        let call: String
+        let paced: Bool
+        let round: Int
+        let us: Double
+        var bytes = 0
+        var collections = 0
     }
 
     static func run() async {
@@ -65,33 +76,37 @@ enum ListCrossingTrace {
             ("SyncWithoutLong", .syncWithoutLong),
         ]
         let ready = cases.map { ($0.0, lists.prepare(which: $0.1)) }
-        let fresh = ready.flatMap(probes)
+        let probes = ready.flatMap(Self.probes)
         // Let the window settle, so the first call does not compete with the launch.
         try await Task.sleep(for: .seconds(3))
-        var lines: [String] = []
-        for (pace, rounds) in [("paced", 80), ("tight", 200)] {
-            var probes = fresh
-            for _ in 0 ..< rounds {
-                for index in probes.indices.shuffled() {
-                    if pace == "paced" { try await Task.sleep(for: .milliseconds(250)) }
-                    probes[index].samples.append(probes[index].measure())
+        var samples: [Sample] = []
+        for (paced, rounds) in [(true, 80), (false, 200)] {
+            for round in 0 ..< rounds {
+                for probe in probes.shuffled() {
+                    if paced { try await Task.sleep(for: .milliseconds(250)) }
+                    let us = probe.measure()
+                    samples.append(
+                        Sample(case: probe.name, call: probe.call, paced: paced, round: round, us: us))
                 }
             }
-            lines += try probes.map { try line($0, pace) }
         }
         // Last, because it makes the calls the first samples are the first of.
         for (name, lists) in ready {
             let made = applied(lists.changes().ops, to: lists.held().rows)
             precondition(made == lists.window().rows, "\(name): the changes made another list")
+            for round in 0 ..< 20 {
+                let us = Double(lists.diffNanos()) / 1000
+                samples.append(Sample(case: name, call: "diff", paced: false, round: round, us: us))
+            }
         }
-        return lines
+        return try samples.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
     }
 
     private static func probes(_ name: String, _ lists: ListCrossingCase) -> [Probe] {
         let held = lists.held().rows
         return [
             Probe(name: name, call: "whole", measure: timed(lists.whole)),
-            Probe(name: name, call: "wholeWithoutRows", measure: timed(lists.wholeWithoutRows)),
+            Probe(name: name, call: "pane", measure: timed(lists.wholeWithoutRows)),
             Probe(name: name, call: "window", measure: timed(lists.window)),
             Probe(name: name, call: "changes", measure: timed { applied(lists.changes().ops, to: held) }),
         ]
@@ -121,22 +136,5 @@ enum ListCrossingTrace {
             }
         }
         return rows
-    }
-
-    private static func line(_ probe: Probe, _ pace: String) throws -> String {
-        func summary(_ samples: some Collection<Double>) -> [String: Double] {
-            let sorted = samples.sorted()
-            func at(_ quantile: Double) -> Double {
-                sorted[Int((Double(sorted.count - 1) * quantile).rounded())]
-            }
-            return ["n": Double(sorted.count), "median": at(0.5), "p95": at(0.95), "min": at(0), "max": at(1)]
-        }
-        let fields: [String: Any] = [
-            "case": probe.name, "call": probe.call, "pace": pace, "first": probe.samples[0],
-            "first20": summary(probe.samples.prefix(20)), "warm": summary(probe.samples.dropFirst(20)),
-            "samples": probe.samples,
-        ]
-        let json = try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys)
-        return String(decoding: json, as: UTF8.self)
     }
 }
