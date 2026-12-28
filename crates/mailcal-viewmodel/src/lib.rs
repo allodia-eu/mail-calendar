@@ -8,6 +8,7 @@
 //! [`view::build`] to refresh these.
 
 mod folder_changes;
+mod list_changes;
 mod listed;
 mod outbox;
 pub mod scheduling;
@@ -17,6 +18,7 @@ mod view_order;
 mod view_rows;
 
 pub use folder_changes::{QueuedFolderChange, pending_folder_key, with_folder_changes};
+pub use list_changes::{Changes, RowOp, Window, row_ops};
 pub use listed::{
     command_bar, command_bar_offering_of, conversation_message, row_menu, row_menu_with_rules_of,
     stop_after_removing,

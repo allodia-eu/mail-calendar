@@ -23,7 +23,7 @@ const DATABASE: &str = "mailcal.sqlite";
 const NOTE: &str = "seeded.json";
 
 /// Any failure, for a tool that only prints it.
-pub(crate) type Failure = Box<dyn Error + Send + Sync>;
+pub type Failure = Box<dyn Error + Send + Sync>;
 
 /// What a store holds, written beside it.
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -2468,6 +2468,7 @@ dependencies = [
  "mailcal-ai",
  "mailcal-app",
  "mailcal-autodetect",
+ "mailcal-bench",
  "mailcal-buildenv",
  "mailcal-composer",
  "mailcal-l10n",

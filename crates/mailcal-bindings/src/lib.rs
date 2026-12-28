@@ -115,6 +115,7 @@ mod jmap_session;
 mod labels_page;
 mod launch;
 mod list_count;
+mod list_crossing;
 mod logging;
 mod mailto;
 mod mcp;
@@ -163,6 +164,7 @@ mod talk_offer;
 mod command_bar;
 mod meeting_editor;
 mod records_invitation;
+mod records_list_changes;
 mod records_meeting;
 mod records_recurrence;
 mod records_repeat_summary;
@@ -252,6 +254,7 @@ pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
 pub use labels_page::*;
 pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_readable};
+pub use list_crossing::{CrossingCase, ListCrossing, ListCrossingCase};
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
 pub use mailcal_app::reading_trace::{SwitchMarks, switch_marks};
@@ -322,6 +325,7 @@ pub use records_event_detail::{EventAttendee, EventDetail};
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };
+pub use records_list_changes::{ListChanges, ListOp, ListWindow};
 pub use records_meeting::*;
 pub use records_notices::{
     Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot,

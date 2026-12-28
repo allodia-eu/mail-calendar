@@ -42,6 +42,8 @@ mailcal-composer = { workspace = true }
 # by the FFI records.
 mailcal-rules = { workspace = true, features = ["uniffi"] }
 mailcal-viewmodel = { workspace = true }
+# The lists `list_crossing.rs` hands over: a measurement, on a branch that ships nothing.
+mailcal-bench = { path = "../mailcal-bench" }
 engine-api = { workspace = true }
 engine-provider = { workspace = true }
 # The reading document, the print page, the link policy and the address finder behind
