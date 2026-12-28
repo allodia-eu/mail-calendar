@@ -46,6 +46,8 @@ enum ListCrossingTrace {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = true
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            logConditions()
         #endif
         let output = FileLog.shared.fileURL
             .deletingLastPathComponent().appendingPathComponent("list-crossing.jsonl")
@@ -55,6 +57,9 @@ enum ListCrossingTrace {
             let file = try FileHandle(forWritingTo: output)
             try file.seekToEnd()
             try file.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
+            #if os(iOS)
+                logConditions()
+            #endif
             finish("INFO", "list crossing: done, \(lines.count) lines")
             exit(0)
         } catch {
@@ -62,6 +67,20 @@ enum ListCrossingTrace {
             exit(1)
         }
     }
+
+    #if os(iOS)
+        /// What can slow a phone, before and after the calls.
+        private static func logConditions() {
+            let device = UIDevice.current
+            let power = ["unknown", "unplugged", "charging", "full"][device.batteryState.rawValue]
+            let info = ProcessInfo.processInfo
+            finish(
+                "INFO",
+                "list crossing: battery \(power) at \(Int(device.batteryLevel * 100))%, low power mode "
+                    + "\(info.isLowPowerModeEnabled), thermal state \(info.thermalState.rawValue), "
+                    + "display up to \(UIScreen.main.maximumFramesPerSecond) Hz")
+        }
+    #endif
 
     private static func finish(_ level: String, _ message: String) {
         FileLog.shared.appendNow(level: level, target: "apple-ui", message: message)

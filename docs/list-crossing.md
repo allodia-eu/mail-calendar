@@ -291,3 +291,97 @@ Swift has no garbage collector and the bytes were not measured, so both columns 
 | SyncWithoutLong | tight | changes | 600 | 510 | 589 | 506 | 3071 | n/a | n/a |
 | SyncWithoutLong | tight | pane | 600 | 55 | 70 | 54 | 366 | n/a | n/a |
 | SyncWithoutLong | core | diff | 60 | 44 | 56 | 43 | 88 | n/a | n/a |
+
+## Running it on an iPhone
+
+```bash
+scripts/dev/device.sh build --release && scripts/dev/device.sh install --release
+scripts/dev/device.sh run MAILCAL_LIST_CROSSING=1 MAILCAL_LIST_CROSSING_CASE=Sync
+```
+
+One launch per process start, with the phone unlocked; wait until the app has quit before the next.
+`list-crossing.jsonl` is beside `mailcal.log` in the app's container, and the log holds the battery,
+Low Power Mode, thermal state and display rate before and after each run.
+
+## Results on an iPhone
+
+An iPhone 13 Pro (A15), iOS 27.2.1, on the cable and charging at 100%, Low Power Mode off, thermal
+state nominal before and after every start, a display of up to 120 Hz. The same number of starts as
+on the Mac, and the same empty columns.
+
+The median paced call takes 4.2 to 8.3 times the tight one for **whole** and 10 to 17 times for
+**changes**, depending on the case. The likely cause is the one given for the Mac, and it was not
+measured here either.
+
+### Release, on the phone
+
+| Case | Calls | Handed over | n | Median | p95 | Min | Max | Bytes | Collections |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Sync | first | whole | 5 | 17814 | 18919 | 17600 | 18919 | n/a | n/a |
+| Sync | first | window | 5 | 17479 | 18760 | 16970 | 18760 | n/a | n/a |
+| Sync | first | changes | 5 | 6371 | 7512 | 4972 | 7512 | n/a | n/a |
+| Sync | first | pane | 5 | 592 | 1444 | 560 | 1444 | n/a | n/a |
+| Sync | first 20 | whole | 100 | 17391 | 22262 | 7335 | 22817 | n/a | n/a |
+| Sync | first 20 | window | 100 | 17044 | 21214 | 7131 | 21921 | n/a | n/a |
+| Sync | first 20 | changes | 100 | 4503 | 6235 | 1490 | 7512 | n/a | n/a |
+| Sync | first 20 | pane | 100 | 561 | 656 | 350 | 1444 | n/a | n/a |
+| Sync | warm | whole | 100 | 17257 | 22191 | 16155 | 22470 | n/a | n/a |
+| Sync | warm | window | 100 | 17030 | 21887 | 15852 | 22354 | n/a | n/a |
+| Sync | warm | changes | 100 | 4474 | 4555 | 1434 | 4625 | n/a | n/a |
+| Sync | warm | pane | 100 | 551 | 597 | 514 | 664 | n/a | n/a |
+| Sync | tight | whole | 1000 | 2311 | 2495 | 2301 | 16618 | n/a | n/a |
+| Sync | tight | window | 1000 | 2269 | 2390 | 2259 | 16493 | n/a | n/a |
+| Sync | tight | changes | 1000 | 438 | 467 | 434 | 4310 | n/a | n/a |
+| Sync | tight | pane | 1000 | 48 | 53 | 47 | 502 | n/a | n/a |
+| Sync | core | diff | 100 | 48 | 52 | 46 | 74 | n/a | n/a |
+| OneFlag | first | whole | 3 | 17334 | 19618 | 16520 | 19618 | n/a | n/a |
+| OneFlag | first | window | 3 | 16524 | 19789 | 16421 | 19789 | n/a | n/a |
+| OneFlag | first | changes | 3 | 505 | 2010 | 452 | 2010 | n/a | n/a |
+| OneFlag | first | pane | 3 | 586 | 690 | 578 | 690 | n/a | n/a |
+| OneFlag | first 20 | whole | 60 | 16631 | 20728 | 15792 | 21379 | n/a | n/a |
+| OneFlag | first 20 | window | 60 | 16416 | 20747 | 16006 | 21373 | n/a | n/a |
+| OneFlag | first 20 | changes | 60 | 150 | 201 | 124 | 2010 | n/a | n/a |
+| OneFlag | first 20 | pane | 60 | 560 | 606 | 518 | 3413 | n/a | n/a |
+| OneFlag | warm | whole | 60 | 16600 | 20092 | 15585 | 21396 | n/a | n/a |
+| OneFlag | warm | window | 60 | 16323 | 19237 | 7508 | 21118 | n/a | n/a |
+| OneFlag | warm | changes | 60 | 146 | 168 | 118 | 200 | n/a | n/a |
+| OneFlag | warm | pane | 60 | 547 | 596 | 513 | 635 | n/a | n/a |
+| OneFlag | tight | whole | 600 | 2188 | 2415 | 2182 | 10072 | n/a | n/a |
+| OneFlag | tight | window | 600 | 2142 | 2267 | 2136 | 20611 | n/a | n/a |
+| OneFlag | tight | changes | 600 | 9 | 10 | 8 | 62 | n/a | n/a |
+| OneFlag | tight | pane | 600 | 48 | 53 | 47 | 474 | n/a | n/a |
+| OneFlag | core | diff | 60 | 30 | 42 | 29 | 52 | n/a | n/a |
+| SyncOf500 | first | whole | 3 | 43056 | 46598 | 42120 | 46598 | n/a | n/a |
+| SyncOf500 | first | window | 3 | 42464 | 43866 | 41797 | 43866 | n/a | n/a |
+| SyncOf500 | first | changes | 3 | 6017 | 7507 | 5960 | 7507 | n/a | n/a |
+| SyncOf500 | first | pane | 3 | 593 | 1407 | 577 | 1407 | n/a | n/a |
+| SyncOf500 | first 20 | whole | 60 | 42692 | 49160 | 41667 | 50508 | n/a | n/a |
+| SyncOf500 | first 20 | window | 60 | 42544 | 49976 | 41149 | 50653 | n/a | n/a |
+| SyncOf500 | first 20 | changes | 60 | 5530 | 5649 | 5081 | 7507 | n/a | n/a |
+| SyncOf500 | first 20 | pane | 60 | 578 | 608 | 531 | 1407 | n/a | n/a |
+| SyncOf500 | warm | whole | 60 | 42928 | 50794 | 42190 | 50901 | n/a | n/a |
+| SyncOf500 | warm | window | 60 | 42694 | 49619 | 42034 | 50651 | n/a | n/a |
+| SyncOf500 | warm | changes | 60 | 5589 | 5676 | 5257 | 5708 | n/a | n/a |
+| SyncOf500 | warm | pane | 60 | 569 | 602 | 527 | 622 | n/a | n/a |
+| SyncOf500 | tight | whole | 600 | 10199 | 10300 | 10170 | 19345 | n/a | n/a |
+| SyncOf500 | tight | window | 600 | 10154 | 10265 | 10123 | 36600 | n/a | n/a |
+| SyncOf500 | tight | changes | 600 | 555 | 566 | 552 | 4891 | n/a | n/a |
+| SyncOf500 | tight | pane | 600 | 48 | 49 | 47 | 104 | n/a | n/a |
+| SyncOf500 | core | diff | 60 | 164 | 171 | 162 | 207 | n/a | n/a |
+| SyncWithoutLong | first | whole | 3 | 16671 | 17964 | 16238 | 17964 | n/a | n/a |
+| SyncWithoutLong | first | window | 3 | 13973 | 14636 | 13684 | 14636 | n/a | n/a |
+| SyncWithoutLong | first | changes | 3 | 6769 | 7078 | 6388 | 7078 | n/a | n/a |
+| SyncWithoutLong | first | pane | 3 | 573 | 1393 | 569 | 1393 | n/a | n/a |
+| SyncWithoutLong | first 20 | whole | 60 | 14494 | 17641 | 13448 | 17964 | n/a | n/a |
+| SyncWithoutLong | first 20 | window | 60 | 14225 | 16939 | 5391 | 17271 | n/a | n/a |
+| SyncWithoutLong | first 20 | changes | 60 | 4523 | 6153 | 1504 | 7078 | n/a | n/a |
+| SyncWithoutLong | first 20 | pane | 60 | 576 | 658 | 287 | 1393 | n/a | n/a |
+| SyncWithoutLong | warm | whole | 60 | 14442 | 17666 | 5300 | 17765 | n/a | n/a |
+| SyncWithoutLong | warm | window | 60 | 14150 | 17120 | 5272 | 17320 | n/a | n/a |
+| SyncWithoutLong | warm | changes | 60 | 4492 | 4633 | 1519 | 4753 | n/a | n/a |
+| SyncWithoutLong | warm | pane | 60 | 557 | 625 | 435 | 683 | n/a | n/a |
+| SyncWithoutLong | tight | whole | 600 | 1741 | 1946 | 1731 | 14592 | n/a | n/a |
+| SyncWithoutLong | tight | window | 600 | 1694 | 1958 | 1686 | 7579 | n/a | n/a |
+| SyncWithoutLong | tight | changes | 600 | 437 | 500 | 435 | 2225 | n/a | n/a |
+| SyncWithoutLong | tight | pane | 600 | 48 | 55 | 47 | 199 | n/a | n/a |
+| SyncWithoutLong | core | diff | 60 | 42 | 46 | 40 | 63 | n/a | n/a |
