@@ -46,8 +46,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import uniffi.mailcal_bindings.RecurrenceEnd
 import uniffi.mailcal_bindings.RecurrenceFrequency
-import uniffi.mailcal_bindings.RecurrenceWeekday
 import uniffi.mailcal_bindings.RepeatDraft
+import uniffi.mailcal_rules.RecurrenceWeekday
 
 /** What the frequency picker offers, including the choice not to repeat. */
 internal enum class RepeatChoice {

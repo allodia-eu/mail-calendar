@@ -30,7 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.MeetingDefault
-import uniffi.mailcal_bindings.MeetingOption
+import uniffi.mailcal_rules.MeetingOption
 
 /** The card below the Jitsi server, drawn only while an account's calendars offer a meeting. */
 @Composable

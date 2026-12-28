@@ -20,10 +20,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import uniffi.mailcal_bindings.CalendarColor
-import uniffi.mailcal_bindings.CalendarRow
-import uniffi.mailcal_bindings.NewEventCalendars
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.CalendarColor
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.NewEventCalendars
+import uniffi.mailcal_rules.Swatch
 
 private fun swatch() = Swatch(background = "#2f6fa8", text = "#ffffff", border = "#245782")
 

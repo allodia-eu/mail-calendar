@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.mailcal_bindings.Avatar
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 private const val PHOTO_CACHE_KIB = 8 * 1024
 

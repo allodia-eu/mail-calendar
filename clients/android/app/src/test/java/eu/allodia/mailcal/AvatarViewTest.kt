@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.Avatar
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 // Native graphics, so a path decodes to what the file holds. Robolectric's legacy shadow makes up a
 // bitmap for any path, a missing one included, and the unreadable photo then replaced the monogram

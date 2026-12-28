@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
-import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.InvitationCard
 import uniffi.mailcal_bindings.InvitationKind
@@ -71,6 +70,7 @@ import uniffi.mailcal_bindings.InvitationPreview
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.ReadingSnapshot
 import uniffi.mailcal_bindings.chosenAnswer
+import uniffi.mailcal_rules.CalendarRow
 
 // The preview carries no calendar list, it is one already-loaded day, not a page, so every block
 // falls back to the neutral swatch. The preview is about *when*, not about which calendar.

@@ -14,7 +14,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.System;
 using uniffi.mailcal_bindings;
-using PaneRecord = uniffi.mailcal_bindings.CalendarPane;
+using uniffi.mailcal_rules;
+using PaneRecord = uniffi.mailcal_rules.CalendarPane;
 
 namespace Allodia.Mailcal.Views;
 

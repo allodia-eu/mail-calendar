@@ -18,6 +18,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Settings;
 

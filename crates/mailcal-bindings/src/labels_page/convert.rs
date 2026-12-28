@@ -72,8 +72,8 @@ pub(super) fn page(view: vm::LabelsView) -> LabelsPage {
 fn palette_colour(entry: LabelPaletteEntry) -> LabelPaletteColour {
     LabelPaletteColour {
         colour: entry.colour,
-        light: entry.light.into(),
-        dark: entry.dark.into(),
+        light: entry.light,
+        dark: entry.dark,
     }
 }
 

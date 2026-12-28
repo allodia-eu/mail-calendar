@@ -121,8 +121,8 @@ impl From<AppLook> for LabelLook {
             name: look.name,
             coloured: look.coloured,
             colour: look.colour,
-            light: look.light.into(),
-            dark: look.dark.into(),
+            light: look.light,
+            dark: look.dark,
         }
     }
 }

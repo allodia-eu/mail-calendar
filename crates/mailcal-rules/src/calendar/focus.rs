@@ -45,13 +45,15 @@ impl Stride {
     }
 }
 
-/// Where the grid goes when a day of the mini month is pressed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a pressed day of the mini month puts the grid; a client applies it the way it applies the
+/// layout menu's choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalendarSeat {
     /// The layout to draw.
     pub layout: CalendarLayout,
-    /// The grid's first day, or a day within the month for the month layout.
-    pub anchor: CalendarDate,
+    /// The grid's first day, `YYYY-MM-DD`, or a day within the month for the month layout.
+    pub anchor: String,
 }
 
 /// Where pressing `date` in the mini month puts the grid drawing `layout`: a week-shaped layout
@@ -59,19 +61,16 @@ pub struct CalendarSeat {
 /// start at the date, and the agenda, which shows no particular day, opens that day.
 #[must_use]
 pub fn seat(date: CalendarDate, layout: CalendarLayout, week_starts_monday: bool) -> CalendarSeat {
-    match layout {
-        CalendarLayout::Week | CalendarLayout::WorkWeek => CalendarSeat {
-            layout,
-            anchor: week_start(date, week_starts_monday),
-        },
-        CalendarLayout::Day | CalendarLayout::ThreeDay | CalendarLayout::Month => CalendarSeat {
-            layout,
-            anchor: date,
-        },
-        CalendarLayout::Agenda => CalendarSeat {
-            layout: CalendarLayout::Day,
-            anchor: date,
-        },
+    let (layout, anchor) = match layout {
+        CalendarLayout::Week | CalendarLayout::WorkWeek => {
+            (layout, week_start(date, week_starts_monday))
+        }
+        CalendarLayout::Day | CalendarLayout::ThreeDay | CalendarLayout::Month => (layout, date),
+        CalendarLayout::Agenda => (CalendarLayout::Day, date),
+    };
+    CalendarSeat {
+        layout,
+        anchor: anchor.to_string(),
     }
 }
 

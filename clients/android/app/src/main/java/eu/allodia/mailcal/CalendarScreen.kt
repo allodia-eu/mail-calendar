@@ -42,8 +42,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
 import kotlinx.coroutines.delay
-import uniffi.mailcal_bindings.CalendarGroup
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.CalendarPage
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.ControlState
@@ -52,11 +50,13 @@ import uniffi.mailcal_bindings.EventDetail
 import uniffi.mailcal_bindings.EventRow
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.MonthPage
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.RecipientSuggestions
 import uniffi.mailcal_bindings.SeriesEditWarning
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.CalendarGroup
+import uniffi.mailcal_rules.CalendarLayout
+import uniffi.mailcal_rules.NewEventCalendars
 
 
 /**

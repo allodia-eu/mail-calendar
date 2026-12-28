@@ -9,56 +9,54 @@ use engine_api::{CalendarDate, Provider};
 use mailcal_account::CalendarLayout;
 use mailcal_rules::calendar::{
     focus::{self, CalendarSeat, Stride},
-    pane::{self, CalendarGroup, MiniMonth, NewEventCalendars, PaneView},
+    pane::{self, CalendarGroup, CalendarPane, CalendarPaneQuery, NewEventCalendars, PaneView},
 };
 
 use crate::App;
 
-/// What the pane is asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CalendarPaneQuery {
-    /// Today in the display zone, by the client's clock.
-    pub today: CalendarDate,
-    /// What the grid is drawing.
-    pub layout: CalendarLayout,
-    /// The first day the grid shows; any day of the month for the month layout.
-    pub anchor: CalendarDate,
-    /// How many days the grid shows; read only for a time grid.
-    pub columns: u32,
-    /// The month the person paged the mini month to, or `None` to follow the grid.
-    pub month: Option<CalendarDate>,
+/// The days a [`CalendarPaneQuery`] names, read from its text: the one place that reads them.
+struct QueryDates {
+    today: CalendarDate,
+    anchor: CalendarDate,
+    month: Option<CalendarDate>,
 }
 
-/// The pane, ready to draw.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CalendarPane {
-    /// The mini month.
-    pub month: MiniMonth,
-    /// Every calendar, under its account.
-    pub groups: Vec<CalendarGroup>,
+impl QueryDates {
+    /// A malformed `today` reads as `clock`, a malformed `anchor` as today, and a malformed `month`
+    /// follows the grid.
+    fn read(query: &CalendarPaneQuery, clock: CalendarDate) -> Self {
+        let today = query.today.parse().unwrap_or(clock);
+        Self {
+            today,
+            anchor: query.anchor.parse().unwrap_or(today),
+            month: query.month.as_ref().and_then(|month| month.parse().ok()),
+        }
+    }
 }
 
 impl<P: Provider> App<P> {
-    /// The calendar pane for the grid `query` describes.
+    /// The calendar pane for the grid `query` describes. `clock` is the day to draw when the query
+    /// names none that can be read.
     #[must_use]
-    pub fn calendar_pane(&self, query: CalendarPaneQuery) -> CalendarPane {
+    pub fn calendar_pane(&self, query: &CalendarPaneQuery, clock: CalendarDate) -> CalendarPane {
+        let dates = QueryDates::read(query, clock);
         let view = match query.layout {
             CalendarLayout::Day
             | CalendarLayout::ThreeDay
             | CalendarLayout::WorkWeek
             | CalendarLayout::Week => PaneView::Days {
-                from: query.anchor,
+                from: dates.anchor,
                 columns: query.columns,
             },
             CalendarLayout::Month => PaneView::Month {
-                anchor: query.anchor,
+                anchor: dates.anchor,
             },
             CalendarLayout::Agenda => PaneView::Agenda,
         };
         let mut month = pane::mini_month(
             &view,
-            query.today,
-            query.month,
+            dates.today,
+            dates.month,
             self.display_settings().week_start.starts_monday(),
         );
         if let Some(focus) = self.focus_date().map(|focus| focus.to_string()) {

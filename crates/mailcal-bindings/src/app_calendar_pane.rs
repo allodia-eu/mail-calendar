@@ -2,8 +2,6 @@
 //! page, so a client re-pulls on `Surface::Calendar`, on `Surface::Settings`, and when the grid
 //! comes to rest on another day.
 
-use mailcal_app::calendar_pane::CalendarPaneQuery as AppCalendarPaneQuery;
-
 use crate::{
     CalendarGroup, CalendarLayout, CalendarPane, CalendarPaneQuery, CalendarSeat, MailcalApp,
     NewEventCalendars, app_calendar::today,
@@ -14,23 +12,14 @@ impl MailcalApp {
     /// The pane beside the grid `query` describes. A malformed `today` or `anchor` reads as today;
     /// a malformed `month` follows the grid.
     pub fn calendar_pane(&self, query: CalendarPaneQuery) -> CalendarPane {
-        let today_date = query.today.parse().unwrap_or_else(|_| today());
-        self.app
-            .calendar_pane(AppCalendarPaneQuery {
-                today: today_date,
-                layout: query.layout.into(),
-                anchor: query.anchor.parse().unwrap_or(today_date),
-                columns: query.columns,
-                month: query.month.and_then(|month| month.parse().ok()),
-            })
-            .into()
+        self.app.calendar_pane(&query, today())
     }
 
     /// Where pressing `date` (`YYYY-MM-DD`) in the mini month puts the grid drawing `layout`. A
     /// client applies it through the path its layout menu uses.
     pub fn calendar_seat(&self, date: String, layout: CalendarLayout) -> CalendarSeat {
         let date = date.parse().unwrap_or_else(|_| today());
-        self.app.calendar_seat(date, layout.into()).into()
+        self.app.calendar_seat(date, layout)
     }
 
     /// The calendar's focus date (`YYYY-MM-DD`): the day every view is drawn around, `today` (the
@@ -58,24 +47,20 @@ impl MailcalApp {
             .parse()
             .unwrap_or_else(|_| crate::app_calendar::today());
         self.app
-            .step_calendar_focus(layout.into(), steps, today)
+            .step_calendar_focus(layout, steps, today)
             .to_string()
     }
 
     /// Every calendar grouped under its account, in the account order: what the pane lists, and
     /// what a phone's calendar manager and a calendar picker group by.
     pub fn calendar_groups(&self) -> Vec<CalendarGroup> {
-        self.app
-            .calendar_groups()
-            .into_iter()
-            .map(Into::into)
-            .collect()
+        self.app.calendar_groups()
     }
 
     /// The calendars a new event can be put on, under their accounts, and whether each account is
     /// named: what Settings → Calendar offers as the default and what an editor's calendar picker
     /// lists. Read from memory; a client reads it again on `Surface::Calendar`.
     pub fn new_event_calendars(&self) -> NewEventCalendars {
-        self.app.new_event_calendars().into()
+        self.app.new_event_calendars()
     }
 }

@@ -9,9 +9,10 @@
 //! crate's dependencies for every target and, for a crate of this workspace, its dev-dependencies
 //! and optional ones too: more than any one build uses, and never less.
 //!
-//! `UniFFI` is the one crate a host may ask for that the rules do without: it derives the foreign
-//! interface on the types the native clients draw. The lockfile cannot say that a dependency is
-//! optional, so that part is read from the crate's manifest.
+//! A host may ask for what the rules do without: `UniFFI`, which derives the foreign interface on
+//! the types the native clients draw, and `tsify` over `wasm-bindgen`, which declares types in
+//! TypeScript for a browser host. The lockfile cannot say that a dependency is optional, so that
+//! part is read from the crate's manifest.
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -43,7 +44,13 @@ const DIRECT: &[&str] = &[
 
 /// What the crate may name besides, only as an optional dependency of the build itself, and with no
 /// default feature to switch it on: a build that does not ask for one compiles without it.
-const OPTIONAL: &[&str] = &["uniffi"];
+const OPTIONAL: &[&str] = &["tsify", "uniffi", "wasm-bindgen"];
+
+/// The feature lines that may name one of [`OPTIONAL`], spelled as the manifest has them.
+const FEATURES: &[&str] = &[
+    r#"ts = ["serde", "dep:tsify", "dep:wasm-bindgen"]"#,
+    r#"uniffi = ["dep:uniffi"]"#,
+];
 
 /// The only crates of this workspace and of the engine the rules may reach. Any other one is a
 /// finding, so a new engine crate is refused until it is judged here.
@@ -58,8 +65,8 @@ const ALLOWED: &[&str] = &[
 
 /// Crates from elsewhere that bring a runtime, a store or the network, refused at any depth. The
 /// list names what these repositories use or could, so it is no proof about a crate it does not
-/// name: that is judged when the direct dependency bringing it is added to [`DIRECT`]. One of
-/// [`OPTIONAL`] is refused below any other crate, where nothing makes it optional.
+/// name: that is judged when the direct dependency bringing it is added to [`DIRECT`]. `uniffi` is
+/// refused below any other crate, where nothing makes it optional.
 const REFUSED: &[&str] = &[
     "async-std",
     "hyper",
@@ -140,11 +147,11 @@ fn findings(packages: &BTreeMap<String, Package>) -> Result<Report, String> {
 /// What in the crate's manifest would build one of [`OPTIONAL`] for a host that did not ask for it.
 /// `locked` holds the crate's own dependencies in the lockfile.
 ///
-/// Not a TOML parser. A line that names one of them passes in two spellings only, its feature
-/// (`uniffi = ["dep:uniffi"]`) and its dependency on one line of `[dependencies]` with
-/// `optional = true`; every other line naming it is a finding. So is a dependency under a name
-/// nobody judged, since the workspace's table may give a crate another name, any default feature,
-/// and a line this cannot place in a table.
+/// Not a TOML parser. A line that names one of them passes in two spellings only, a feature of
+/// [`FEATURES`] and its dependency on one line of `[dependencies]` with `optional = true`; every
+/// other line naming it is a finding. So is a dependency under a name nobody judged, since the
+/// workspace's table may give a crate another name, any default feature, and a line this cannot
+/// place in a table.
 fn switched_on(manifest: &str, locked: &BTreeSet<String>) -> Vec<String> {
     let mut findings = Vec::new();
     let mut declared = BTreeSet::new();
@@ -182,13 +189,13 @@ fn switched_on(manifest: &str, locked: &BTreeSet<String>) -> Vec<String> {
         if let Some(name) = optional {
             let dependency =
                 table == "dependencies" && key == *name && code.contains("optional = true");
-            let feature = table == "features" && code == format!("{name} = [\"dep:{name}\"]");
+            let feature = table == "features" && FEATURES.contains(&code);
             if dependency {
                 declared.insert(*name);
             } else if !feature {
                 findings.push(format!(
-                    "{MANIFEST}: {name} may be named by a feature of its own and by one optional \
-                     line of [dependencies]: `{line}`"
+                    "{MANIFEST}: {name} may be named by the feature judged for it and by one \
+                     optional line of [dependencies]: `{line}`"
                 ));
             }
         } else if table.contains("dependencies") {

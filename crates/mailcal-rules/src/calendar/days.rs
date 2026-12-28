@@ -8,6 +8,26 @@
 
 use engine_core::time::CalendarDate;
 
+/// A weekday a repeat rule names, or that heads a column of the mini month; the client words it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum RecurrenceWeekday {
+    /// Monday.
+    Monday,
+    /// Tuesday.
+    Tuesday,
+    /// Wednesday.
+    Wednesday,
+    /// Thursday.
+    Thursday,
+    /// Friday.
+    Friday,
+    /// Saturday.
+    Saturday,
+    /// Sunday.
+    Sunday,
+}
+
 /// Days from the civil epoch (1970-01-01) for a proleptic-Gregorian date; Howard
 /// Hinnant's `days_from_civil`, exact for every date the engine can represent and free of
 /// leap-year special cases.
@@ -67,6 +87,20 @@ pub fn date_at(day: i64) -> CalendarDate {
 pub fn weekday(day: i64) -> u8 {
     // 1970-01-01 (day 0) was a Thursday, which is index 3 in a Monday-based week.
     u8::try_from((day + 3).rem_euclid(7)).expect("0..=6")
+}
+
+/// The weekday of a day number, by name.
+#[must_use]
+pub fn weekday_of(day: i64) -> RecurrenceWeekday {
+    match weekday(day) {
+        0 => RecurrenceWeekday::Monday,
+        1 => RecurrenceWeekday::Tuesday,
+        2 => RecurrenceWeekday::Wednesday,
+        3 => RecurrenceWeekday::Thursday,
+        4 => RecurrenceWeekday::Friday,
+        5 => RecurrenceWeekday::Saturday,
+        _ => RecurrenceWeekday::Sunday,
+    }
 }
 
 /// The ISO 8601 week number of a day number: weeks run Monday to Sunday, and week 1 is the one

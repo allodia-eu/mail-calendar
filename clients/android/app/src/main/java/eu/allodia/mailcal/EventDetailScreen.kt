@@ -47,10 +47,10 @@ import androidx.compose.ui.unit.dp
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.EventDetail
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.chosenAnswer
+import uniffi.mailcal_rules.CalendarRow
 
 @Composable
 internal fun EventDetailScreen(

@@ -42,7 +42,7 @@ import uniffi.mailcal_bindings.LabelsOffer
 import uniffi.mailcal_bindings.LabelsOutcome
 import uniffi.mailcal_bindings.LabelsPage
 import uniffi.mailcal_bindings.LabelsResult
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 private val ADA_LABELS = LabelsAccount("acc-ada", "ada@test.local", LabelsOffer.OFFERED)
 private val GRACE_LABELS = LabelsAccount("acc-grace", "grace@test.local", LabelsOffer.NOT_OFFERED)

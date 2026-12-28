@@ -51,7 +51,6 @@ import uniffi.mailcal_bindings.AllodiaIntent
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.MeetingServiceIntent
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.NotificationsPage
 import uniffi.mailcal_bindings.QuoteSettings
 import uniffi.mailcal_bindings.QuoteStyleKind
@@ -63,6 +62,7 @@ import uniffi.mailcal_bindings.TimeZoneSnapshot
 import uniffi.mailcal_bindings.VideoconferencingPage
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.NewEventCalendars
 
 @Composable
 internal fun SettingsScreen(

@@ -19,22 +19,22 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import uniffi.mailcal_bindings.AllDayBand
 import uniffi.mailcal_bindings.Appearance
-import uniffi.mailcal_bindings.CalendarColor
-import uniffi.mailcal_bindings.CalendarGroup
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.CalendarPage
-import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.GridDay
 import uniffi.mailcal_bindings.MonthCell
 import uniffi.mailcal_bindings.MonthPage
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.ResponseStatus
-import uniffi.mailcal_bindings.Swatch
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.TimedSegment
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.CalendarColor
+import uniffi.mailcal_rules.CalendarGroup
+import uniffi.mailcal_rules.CalendarLayout
+import uniffi.mailcal_rules.CalendarRow
+import uniffi.mailcal_rules.NewEventCalendars
+import uniffi.mailcal_rules.Swatch
 
 // A Sunday, 09:45, "now" is pinned so the now line and the "back to today" glyph are deterministic
 // rather than racing the wall clock.

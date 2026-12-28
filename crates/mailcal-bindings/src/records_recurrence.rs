@@ -12,6 +12,8 @@
 //! seeding an editor from a partial picture would rewrite the user's rule without the parts it
 //! could not see.
 
+use crate::RecurrenceWeekday;
+
 /// How often an event repeats.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RecurrenceFrequency {
@@ -23,25 +25,6 @@ pub enum RecurrenceFrequency {
     Monthly,
     /// Every year.
     Yearly,
-}
-
-/// A weekday a rule names.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum RecurrenceWeekday {
-    /// Monday.
-    Monday,
-    /// Tuesday.
-    Tuesday,
-    /// Wednesday.
-    Wednesday,
-    /// Thursday.
-    Thursday,
-    /// Friday.
-    Friday,
-    /// Saturday.
-    Saturday,
-    /// Sunday.
-    Sunday,
 }
 
 /// One weekday of a rule, optionally pinned to its nth occurrence in the period.
@@ -125,7 +108,7 @@ impl From<mailcal_account::RepeatDraft> for RepeatDraft {
         Self {
             frequency: draft.frequency.into(),
             interval: draft.interval,
-            weekdays: draft.weekdays.into_iter().map(Into::into).collect(),
+            weekdays: draft.weekdays,
             end: draft.end.into(),
             stored: draft.stored.map(Into::into),
         }
@@ -137,7 +120,7 @@ impl From<RepeatDraft> for mailcal_account::RepeatDraft {
         Self {
             frequency: draft.frequency.into(),
             interval: draft.interval,
-            weekdays: draft.weekdays.into_iter().map(Into::into).collect(),
+            weekdays: draft.weekdays,
             end: draft.end.into(),
             stored: draft.stored.map(Into::into),
         }
@@ -197,22 +180,8 @@ impl From<mailcal_account::RecurrenceFrequency> for RecurrenceFrequency {
 impl From<mailcal_account::RecurrenceDay> for RecurrenceDay {
     fn from(day: mailcal_account::RecurrenceDay) -> Self {
         Self {
-            day: day.day.into(),
+            day: day.day,
             nth: day.nth,
-        }
-    }
-}
-
-impl From<mailcal_account::RecurrenceWeekday> for RecurrenceWeekday {
-    fn from(day: mailcal_account::RecurrenceWeekday) -> Self {
-        match day {
-            mailcal_account::RecurrenceWeekday::Monday => Self::Monday,
-            mailcal_account::RecurrenceWeekday::Tuesday => Self::Tuesday,
-            mailcal_account::RecurrenceWeekday::Wednesday => Self::Wednesday,
-            mailcal_account::RecurrenceWeekday::Thursday => Self::Thursday,
-            mailcal_account::RecurrenceWeekday::Friday => Self::Friday,
-            mailcal_account::RecurrenceWeekday::Saturday => Self::Saturday,
-            mailcal_account::RecurrenceWeekday::Sunday => Self::Sunday,
         }
     }
 }
@@ -291,22 +260,8 @@ impl From<RecurrenceFrequency> for mailcal_account::RecurrenceFrequency {
 impl From<RecurrenceDay> for mailcal_account::RecurrenceDay {
     fn from(day: RecurrenceDay) -> Self {
         Self {
-            day: day.day.into(),
+            day: day.day,
             nth: day.nth,
-        }
-    }
-}
-
-impl From<RecurrenceWeekday> for mailcal_account::RecurrenceWeekday {
-    fn from(day: RecurrenceWeekday) -> Self {
-        match day {
-            RecurrenceWeekday::Monday => Self::Monday,
-            RecurrenceWeekday::Tuesday => Self::Tuesday,
-            RecurrenceWeekday::Wednesday => Self::Wednesday,
-            RecurrenceWeekday::Thursday => Self::Thursday,
-            RecurrenceWeekday::Friday => Self::Friday,
-            RecurrenceWeekday::Saturday => Self::Saturday,
-            RecurrenceWeekday::Sunday => Self::Sunday,
         }
     }
 }

@@ -118,11 +118,11 @@ fn a_pressed_day_seats_each_layout_and_each_layout_strides_by_its_period() {
     ] {
         let expected = CalendarSeat {
             layout: drawn,
-            anchor: date(anchor),
+            anchor: anchor.to_owned(),
         };
         assert_eq!(seat(pressed, layout, true), expected);
         assert_eq!(Stride::of(layout), stride);
     }
     let sunday = seat(pressed, CalendarLayout::Week, false);
-    assert_eq!(sunday.anchor, date("2027-09-12"));
+    assert_eq!(sunday.anchor, "2027-09-12");
 }

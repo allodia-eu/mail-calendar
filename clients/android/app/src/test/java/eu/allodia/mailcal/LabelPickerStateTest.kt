@@ -13,7 +13,7 @@ import uniffi.mailcal_bindings.MessageLabelsIntent
 import uniffi.mailcal_bindings.NewLabel
 import uniffi.mailcal_bindings.PickerLabel
 import uniffi.mailcal_bindings.SelectedRow
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 private val SWATCH = Swatch("#eeeeee", "#111111", "#cccccc")
 

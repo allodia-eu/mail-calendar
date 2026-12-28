@@ -44,8 +44,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
-import uniffi.mailcal_bindings.CalendarGroup
-import uniffi.mailcal_bindings.CalendarRow
+import uniffi.mailcal_rules.CalendarGroup
+import uniffi.mailcal_rules.CalendarRow
 
 /** The manager screen: every account's calendars, each with a colour dot and a visibility tick. */
 @Composable

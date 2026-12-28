@@ -348,6 +348,10 @@ schemars = { version = "1", features = ["preserve_order"] }
 # can move a dependency the generator's tag does not accept, and `cargo update` would then break C#
 # binding generation. Both move together, in one PR, once the generator has a tag for the target.
 uniffi = "=0.32.0"
+# TypeScript declarations for the types a browser host receives (crates/mailcal-rules, feature `ts`).
+# Only a browser build compiles either.
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
+wasm-bindgen = "0.2"
 async-trait = "0.1"
 # A lightweight logging facade: the core emits `log::{info,debug,…}!` records with no
 # knowledge of where they go, and the bindings install a bridge that forwards them to the

@@ -26,9 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import uniffi.mailcal_bindings.AboutInfo
 import uniffi.mailcal_bindings.AccountsSnapshot
 import uniffi.mailcal_bindings.Appearance
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.DisplaySettings
-import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.Notice
 import uniffi.mailcal_bindings.NoticeAction
 import uniffi.mailcal_bindings.NoticeKind
@@ -44,6 +42,8 @@ import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.VideoconferencingPage
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.WeekStart
+import uniffi.mailcal_rules.CalendarLayout
+import uniffi.mailcal_rules.NewEventCalendars
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsNoticeTest {

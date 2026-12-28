@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 using Windows.Storage.Streams;
 
 namespace Allodia.Mailcal.Views;

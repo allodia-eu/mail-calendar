@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.LabelLook
-import uniffi.mailcal_bindings.Swatch
+import uniffi.mailcal_rules.Swatch
 
 /** The swatch to draw this label with in the active theme. */
 internal fun LabelLook.swatch(dark: Boolean): Swatch = if (dark) this.dark else this.light

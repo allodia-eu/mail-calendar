@@ -12,6 +12,7 @@ using System.Globalization;
 using System.Linq;
 using Windows.UI;
 using uniffi.mailcal_bindings;
+using uniffi.mailcal_rules;
 
 namespace Allodia.Mailcal.Calendar;
 

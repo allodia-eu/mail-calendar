@@ -18,7 +18,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.ShowcaseLocale
 import uniffi.mailcal_bindings.deviceTimeZone
 import uniffi.mailcal_bindings.showcaseCalendarOpens
@@ -27,6 +26,7 @@ import uniffi.mailcal_bindings.showcaseLocaleForLanguage
 import uniffi.mailcal_bindings.showcaseMeeting
 import uniffi.mailcal_bindings.showcaseNow
 import uniffi.mailcal_bindings.showcaseReply
+import uniffi.mailcal_rules.CalendarLayout
 
 // Which screen a screenshot run drives to once the mailbox has loaded.
 internal enum class ShowcaseScreen(val flag: String) {

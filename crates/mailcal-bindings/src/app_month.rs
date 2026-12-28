@@ -38,7 +38,7 @@ impl MailcalApp {
     /// A synchronous, in-memory read of the same cache a page is drawn from; no store, no network.
     /// Exactly one row has `is_default` set whenever any calendar can take a write.
     pub fn calendars(&self) -> Vec<CalendarRow> {
-        self.app.calendars().into_iter().map(Into::into).collect()
+        self.app.calendars()
     }
 }
 
@@ -70,7 +70,7 @@ impl From<AppMonthPage> for MonthPage {
         Self {
             cells: page.grid.cells.into_iter().map(Into::into).collect(),
             timezone: page.grid.timezone,
-            calendars: page.calendars.into_iter().map(Into::into).collect(),
+            calendars: page.calendars,
             is_materialized: page.is_materialized,
         }
     }

@@ -22,7 +22,8 @@
 //! The `serde` feature derives `Serialize` and `Deserialize` on the types a host sends or stores.
 //! The `uniffi` feature exports a type across the foreign interface as it is declared here, so its
 //! comments are what a Swift, Kotlin or C# developer reads beside it. Only `mailcal-bindings`
-//! turns it on.
+//! turns it on. The `ts` feature brings `serde` and declares the folder types in TypeScript as that
+//! JSON has them, for a browser host.
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

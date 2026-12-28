@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.mailcal_bindings.MeetingDefault
-import uniffi.mailcal_bindings.MeetingOption
+import uniffi.mailcal_rules.MeetingOption
 
 @RunWith(RobolectricTestRunner::class)
 class DefaultMeetingListTest {

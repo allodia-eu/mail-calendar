@@ -7,35 +7,10 @@ use mailcal_account::{
     EditorMeeting as AppEditorMeeting, MeetingChange as AppMeetingChange, MeetingChoice,
 };
 use mailcal_rules::calendar::{
-    MeetingDefault as AppMeetingDefault, MeetingOption as AppMeetingOption,
-    VideoconferencingPage as AppVideoconferencingPage,
+    MeetingDefault as AppMeetingDefault, VideoconferencingPage as AppVideoconferencingPage,
 };
 
-use crate::MailcalApp;
-
-/// One video meeting a calendar's editor offers.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct MeetingOption {
-    /// What a write sends back to choose it (`MeetingChange::Set`'s `choice`).
-    pub id: String,
-    /// The service's name, a brand name the same in every language.
-    pub name: String,
-    /// The address of the account that makes it, for a meeting made through an account the
-    /// person connected, which a client shows beside the name (`event_meeting_through`); `None`
-    /// for the calendar's own server's and for Jitsi.
-    #[uniffi(default = None)]
-    pub through: Option<String>,
-}
-
-impl From<AppMeetingOption> for MeetingOption {
-    fn from(option: AppMeetingOption) -> Self {
-        Self {
-            id: option.id,
-            name: option.name,
-            through: option.through,
-        }
-    }
-}
+use crate::{MailcalApp, MeetingOption};
 
 /// One account's default video meeting, as Settings → Videoconferencing lists it
 /// (`docs/conferencing.md`, rule 10).
@@ -56,7 +31,7 @@ impl From<AppMeetingDefault> for MeetingDefault {
         Self {
             account: default.account,
             account_address: default.account_address,
-            choices: default.choices.into_iter().map(Into::into).collect(),
+            choices: default.choices,
             chosen: default.chosen,
         }
     }
