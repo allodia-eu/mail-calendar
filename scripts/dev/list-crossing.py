@@ -2,6 +2,7 @@
 """Runs and sums up the timing of a mail list crossing into a client (docs/list-crossing.md).
 
   list-crossing.py run <app> <results.jsonl> [<case>:<starts> ...]
+  list-crossing.py android <serial> <package> <results.jsonl> [<case>:<starts> ...]
   list-crossing.py sum <results.jsonl>
 """
 
@@ -28,6 +29,33 @@ def run(app, results, starts):
             # A launch handed to a copy that already runs ends well and writes nothing.
             if not os.path.exists(results) or os.path.getsize(results) == before:
                 sys.exit(f"{case}: the app wrote no results")
+
+
+def run_android(serial, package, results, starts):
+    def adb(*args, timeout=30):
+        done = subprocess.run(
+            ["adb", "-s", serial, *args], check=True, capture_output=True, text=True, timeout=timeout
+        )
+        return done.stdout.strip()
+
+    output = f"/sdcard/Android/data/{package}/files/list-crossing.jsonl"
+    adb("shell", "rm", "-f", output)
+    for start in starts or STARTS:
+        case, count = start.split(":")
+        for _ in range(int(count)):
+            # To the millisecond: a whole second would find the line of the launch before.
+            since = adb("shell", "date '+%Y-%m-%d %H:%M:%S.%N'")[:23]
+            activity = f"{package}/eu.allodia.mailcal.MainActivity"
+            adb("shell", "am", "start", "-S", "-W", "-n", activity, "--es", "list_crossing", case)
+            # Blocks until the app logs its one line, "done" or "failed".
+            wait = ["logcat", "-v", "raw", "-m", "1", "-T", f"'{since}'", "-s", "MailcalCrossing"]
+            said = adb("shell", *wait, timeout=240)
+            focus = adb("shell", "dumpsys window | grep mCurrentFocus")
+            print(said.splitlines()[-1], flush=True)
+            if "done:" not in said or package not in focus:
+                sys.exit(f"{case}: not a clean launch: {said} {focus}")
+    adb("pull", output, results)
+    adb("shell", "am", "force-stop", package)
 
 
 def part_of(line):
@@ -66,6 +94,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["run", app, results, *starts]:
             run(app, results, starts)
+        case ["android", serial, package, results, *starts]:
+            run_android(serial, package, results, starts)
         case ["sum", results]:
             sum_up(results)
         case _:

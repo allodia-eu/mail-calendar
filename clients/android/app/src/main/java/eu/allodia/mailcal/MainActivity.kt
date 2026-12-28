@@ -419,6 +419,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (ListCrossingTrace.takesOver(this)) return
 
         // Each resume tells the core the app is at the front, which reads every account's automatic
         // reply again as often as it allows (AutomaticRepliesUi.kt).
