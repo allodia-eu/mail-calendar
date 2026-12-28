@@ -7,7 +7,7 @@
 //!
 //! **The fast path may only publish a list it can build completely.** It re-projects the *whole*
 //! visible list (every account of the unified inbox, not just the commit's) so a cache dropped
-//! mid-pass (a reconcile pass tombstones rows it cannot name) would leave the list missing rows
+//! mid-pass (an edit of the user's own does) would leave the list missing rows
 //! until the authoritative rebuild restored them a second later. On screen that is the entire
 //! list flashing to a shorter one and back. So a dropped cache is neither seeded from a delta nor
 //! projected over: the update is skipped and the current snapshot stays up. See `App::row_cache`
@@ -19,7 +19,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit, ThreadId};
+use engine_api::{AccountId, MailListRow, Message, Provider, SyncCommit, ThreadId};
 use mailcal_rules::{ListView, search_scope_menu};
 use mailcal_viewmodel::{AccountMessage, AccountRow, attach_labels, view};
 
@@ -31,38 +31,19 @@ use crate::{
 impl<P: Provider> App<P> {
     /// Applies one streamed mail commit to the live cache and republishes the visible list.
     ///
-    /// Enumerated upserts/removals are safe to splice immediately. Present-set tombstones
-    /// only report a count, not keys, so those still fall back to the final authoritative
-    /// rebuild after the sync pass.
+    /// A commit names the messages it brought and not the ones it took away, so a message that is
+    /// gone stays listed until the rebuild that ends the pass.
     pub(crate) fn apply_live_mailbox_commit(&self, commit: &SyncCommit<'_>) -> bool {
-        self.apply_live_mail_delta(
-            commit.scope.account(),
-            commit.upserted,
-            commit.removed,
-            commit.tombstoned,
-        )
+        self.apply_live_mail_delta(commit.scope.account(), commit.upserted)
     }
 
     /// [`apply_live_mailbox_commit`](Self::apply_live_mailbox_commit) over the parts of a commit,
     /// so the rule can be driven from a test; `SyncCommit` is `#[non_exhaustive]`, so a test
     /// cannot build one.
-    pub(crate) fn apply_live_mail_delta(
-        &self,
-        account: &AccountId,
-        upserted: &[Message],
-        removed: &[ProviderKey],
-        tombstoned: usize,
-    ) -> bool {
-        if (upserted.is_empty() && removed.is_empty() && tombstoned == 0) || tombstoned > 0 {
-            if tombstoned > 0 {
-                self.drop_list_rows();
-            }
+    pub(crate) fn apply_live_mail_delta(&self, account: &AccountId, upserted: &[Message]) -> bool {
+        if upserted.is_empty() || !self.splice_live_rows(account, upserted) {
             return false;
         }
-        if !self.splice_live_rows(account, upserted, removed) {
-            return false;
-        }
-        self.remove_confirmed_pending(account, removed);
         self.rebuild_live_mailbox_snapshot()
     }
 
@@ -73,18 +54,12 @@ impl<P: Provider> App<P> {
     /// whole list *look* like the delta; leave it dropped and let the store read that follows the
     /// pass reload it. A commit for an account the shown list does not span changes nothing on
     /// screen either, so it is likewise no reason to republish.
-    fn splice_live_rows(
-        &self,
-        account: &AccountId,
-        upserted: &[Message],
-        removed: &[ProviderKey],
-    ) -> bool {
+    fn splice_live_rows(&self, account: &AccountId, upserted: &[Message]) -> bool {
         // A sorted or narrowed list is cut by the store in its own order, and a delta cannot say
         // where a row falls in it or whether it meets the filter: the pass's rebuild reads it.
         if self.list_view() != ListView::default() {
             return false;
         }
-        let removed: HashSet<&str> = removed.iter().map(ProviderKey::as_str).collect();
         let view_accounts = self.live_view_accounts();
         let window = self.load_window();
         let in_view = self.live_in_view();
@@ -108,12 +83,8 @@ impl<P: Provider> App<P> {
             return false;
         }
         self.row_cache_generation.fetch_add(1, Ordering::SeqCst);
-        let kept = |row: &&Arc<MailListRow>| {
-            row.account.as_str() != account.as_str() || !removed.contains(row.mail.key.as_str())
-        };
-        let mut rows: Vec<Arc<MailListRow>> = cached.rows.iter().filter(kept).cloned().collect();
-        let mut members: Vec<Arc<MailListRow>> =
-            cached.members.iter().filter(kept).cloned().collect();
+        let mut rows: Vec<Arc<MailListRow>> = cached.rows.as_ref().clone();
+        let mut members: Vec<Arc<MailListRow>> = cached.members.as_ref().clone();
         // Projected here, through the engine's own projection, so a row spliced from a stream and
         // a row read back from the store are the same row.
         let (held, elsewhere): (Vec<MailListRow>, Vec<MailListRow>) = upserted
@@ -193,18 +164,6 @@ impl<P: Provider> App<P> {
         cached.completed = 0;
         cached.end = None;
         true
-    }
-
-    fn remove_confirmed_pending(&self, account: &AccountId, removed: &[ProviderKey]) {
-        if removed.is_empty() {
-            return;
-        }
-        let account = account.as_str();
-        let removed: HashSet<&str> = removed.iter().map(ProviderKey::as_str).collect();
-        self.pending_removals
-            .lock()
-            .expect("pending-removals mutex poisoned")
-            .retain(|(acct, key), _| acct != account || !removed.contains(key.as_str()));
     }
 
     fn rebuild_live_mailbox_snapshot(&self) -> bool {

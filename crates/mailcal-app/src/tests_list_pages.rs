@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use engine_api::{AccountId, MailListRow, ProviderKey};
+use engine_api::{AccountId, MailListRow};
 use engine_core::{mail::Message, time::UtcDateTime};
 use mailcal_rules::SnapshotRow;
 use mailcal_viewmodel::{MailboxListSnapshot, ViewMode};
@@ -135,9 +135,8 @@ async fn an_older_message_spliced_in_live_is_not_where_the_next_page_starts() {
     let messages = folder(3_000);
     let app = opened(FakeProvider::with(messages.clone()), ViewMode::Flat).await;
     let id = AccountId::try_from("acct-1").unwrap();
-    let gone = ProviderKey::new("m00003").unwrap();
-    app.apply_live_mail_delta(&id, &[], &[gone], 0);
-    app.apply_live_mail_delta(&id, &messages[2_900..2_901], &[], 0);
+    app.apply_live_mail_delta(&id, &[aged("m00003", "archive", "m00003", 3)]);
+    app.apply_live_mail_delta(&id, &messages[2_900..2_901]);
     let (rows, _) = held(&app);
     assert_eq!(rows.last().unwrap().mail.key.as_str(), "m02900");
 

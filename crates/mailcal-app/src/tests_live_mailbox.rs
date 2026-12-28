@@ -47,7 +47,7 @@ async fn a_live_commit_keeps_the_rows_of_a_list_whose_cache_was_dropped() {
     app.drop_list_rows();
 
     let one = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")], &[], 0);
+    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")]);
 
     assert!(
         flat_subjects(&app.mailbox_list()).contains(&"From two".to_owned()),
@@ -81,7 +81,7 @@ async fn a_live_commit_keeps_the_all_inboxes_badge_it_did_not_recompute() {
     );
 
     let one = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")], &[], 0);
+    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")]);
 
     assert_eq!(
         app.mailbox_list().unified_unread,
@@ -112,7 +112,7 @@ async fn a_live_commit_over_a_dropped_cache_does_not_shrink_the_list_to_its_delt
 
     let one = AccountId::try_from("acct-1").unwrap();
     app.drop_list_rows();
-    app.apply_live_mail_delta(&one, &[message("m2", "a", "Second")], &[], 0);
+    app.apply_live_mail_delta(&one, &[message("m2", "a", "Second")]);
 
     assert_eq!(
         flat_subjects(&app.mailbox_list()).len(),
@@ -143,8 +143,6 @@ async fn a_first_commit_still_paints_before_the_authoritative_rebuild() {
     app.apply_live_mail_delta(
         &AccountId::try_from("acct-1").unwrap(),
         &[message("m9", "a", "Streamed in")],
-        &[],
-        0,
     );
     assert!(
         flat_subjects(&app.mailbox_list()).contains(&"Streamed in".to_owned()),
@@ -337,7 +335,7 @@ async fn a_live_commit_keeps_a_preview_the_resent_message_does_not_carry() {
     let resent = message("m1", "a", "Quarterly report");
     assert!(resent.preview.is_none());
     let account_id = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&account_id, &[resent], &[], 0);
+    app.apply_live_mail_delta(&account_id, &[resent]);
 
     assert_eq!(
         flat_previews(&app.mailbox_list()),
@@ -419,7 +417,7 @@ async fn a_live_commit_keeps_the_senders_photos() {
 
     let one = AccountId::try_from("acct-1").unwrap();
     from_ada.envelope.subject = Some("From Ada, edited".to_owned());
-    app.apply_live_mail_delta(&one, &[from_ada], &[], 0);
+    app.apply_live_mail_delta(&one, &[from_ada]);
 
     let rows = app.mailbox_list().rows;
     let Some(mailcal_rules::SnapshotRow::Flat(row)) = rows.first() else {
@@ -455,7 +453,7 @@ async fn a_live_commit_that_changes_nothing_leaves_the_list_as_it_was() {
     );
 
     let one = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&one, &[held], &[], 0);
+    app.apply_live_mail_delta(&one, &[held]);
 
     assert_eq!(app.mailbox_list(), before);
 }

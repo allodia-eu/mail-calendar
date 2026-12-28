@@ -154,7 +154,7 @@ async fn a_live_arrival_leaves_the_list_saying_there_is_more() {
     let mut fresh = nth(0, "fresh");
     fresh.id = engine_core::ids::MessageId::try_from("fresh").unwrap();
 
-    app.apply_live_mail_delta(&account, &[fresh], &[], 0);
+    app.apply_live_mail_delta(&account, &[fresh]);
 
     let list = app.mailbox_list();
     assert_eq!(list.rows.len(), MIN_LOAD_WINDOW.div_ceil(30) + 1);

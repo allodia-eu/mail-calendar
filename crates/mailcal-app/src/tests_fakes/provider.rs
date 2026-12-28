@@ -96,6 +96,8 @@ pub(crate) struct FakeProvider {
     /// pass already threaded the mailbox. Shared ([`late_delivery`](Self::late_delivery)) so a
     /// test can post a message between two refreshes.
     late: Arc<Mutex<Vec<Message>>>,
+    /// Messages a later sync reports as gone ([`late_deletions`](Self::late_deletions)).
+    deleted: Arc<Mutex<Vec<ProviderKey>>>,
     /// When set, every sync fails with an **authentication** class error: a server refusing the
     /// account's credential ([`refusing_signin`](Self::refusing_signin)), which the app classifies
     /// as an expired sign-in and not an outage.
@@ -262,7 +264,7 @@ impl Provider for FakeProvider {
             let total = late.len();
             vec![EmailChunk::additive(
                 late,
-                Vec::new(),
+                self.deleted.lock().unwrap().clone(),
                 Some(total),
                 SyncState::new("email-2"),
             )]

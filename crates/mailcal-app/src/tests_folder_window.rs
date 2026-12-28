@@ -171,7 +171,7 @@ async fn mail_arriving_in_another_folder_does_not_displace_the_open_folders_rows
         .map(|index| dated(&format!("new{index}"), "archive", 7, index))
         .collect();
     let account = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&account, &arrivals, &[], 0);
+    app.apply_live_mail_delta(&account, &arrivals);
 
     let (after, _) = cached_keys(&app);
     assert_eq!(after, before, "nothing of the open folder was pushed out");
@@ -224,7 +224,7 @@ async fn a_live_message_moving_out_of_the_open_folder_leaves_its_rows() {
     app.dispatch(Intent::RefreshMail).await;
     app.dispatch(open_folder("acct-1", "a")).await;
 
-    app.apply_live_mail_delta(&acct(), &[dated("m2", "archive", 2, 2)], &[], 0);
+    app.apply_live_mail_delta(&acct(), &[dated("m2", "archive", 2, 2)]);
 
     assert_eq!(cached_keys(&app), (vec!["m1".to_owned()], 0));
     assert_eq!(flat_subjects(&app.mailbox_list()), vec!["Subject m1"]);
@@ -243,7 +243,7 @@ async fn a_live_message_moving_into_the_open_folder_joins_its_rows() {
     app.dispatch(Intent::RefreshMail).await;
     app.dispatch(open_folder("acct-1", "a")).await;
 
-    app.apply_live_mail_delta(&acct(), &[dated("m2", "a", 2, 2)], &[], 0);
+    app.apply_live_mail_delta(&acct(), &[dated("m2", "a", 2, 2)]);
 
     assert_eq!(cached_keys(&app).0, ["m2", "m1"]);
     assert_eq!(
@@ -257,24 +257,30 @@ async fn a_conversation_whose_only_row_moves_out_keeps_no_members() {
     let app = conversation_app(&["r1"]).await;
     assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 1));
 
-    app.apply_live_mail_delta(
-        &acct(),
-        &[threaded("r1", "archive", "Subject r1", "t")],
-        &[],
-        0,
-    );
+    app.apply_live_mail_delta(&acct(), &[threaded("r1", "archive", "Subject r1", "t")]);
 
     assert_eq!(cached_keys(&app), (Vec::new(), 0));
 }
 
 #[tokio::test]
-async fn a_member_deleted_live_leaves_its_conversation() {
-    let app = conversation_app(&["r1"]).await;
+async fn a_member_the_server_deleted_leaves_its_conversation_with_the_pass() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = FakeProvider::with_sent_and_archive(vec![
+        threaded("r1", "a", "Subject r1", "t"),
+        threaded("s1", "sent", "Re: Question", "t"),
+    ]);
+    let deleted = provider.late_deletions();
+    let app = app(vec![account("acct-1", provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+    assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 1));
 
     let reply = engine_api::ProviderKey::new("s1").unwrap();
-    app.apply_live_mail_delta(&acct(), &[], &[reply], 0);
+    deleted.lock().unwrap().push(reply);
+    app.dispatch(Intent::RefreshMail).await;
 
     assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 0));
+    assert_eq!(flat_subjects(&app.mailbox_list()), ["Subject r1"]);
 }
 
 #[tokio::test]
@@ -282,12 +288,7 @@ async fn a_sent_reply_arriving_live_joins_the_conversation_on_screen() {
     let app = conversation_app(&["r1", "r2"]).await;
     assert_eq!(cached_keys(&app).1, 0, "no reply yet");
 
-    app.apply_live_mail_delta(
-        &acct(),
-        &[threaded("s9", "sent", "Re: Question", "t")],
-        &[],
-        0,
-    );
+    app.apply_live_mail_delta(&acct(), &[threaded("s9", "sent", "Re: Question", "t")]);
 
     assert_eq!(cached_keys(&app).1, 1, "kept as a member, not a row");
     assert!(
@@ -448,7 +449,7 @@ async fn a_conversation_read_once_is_kept_complete_for_the_next_page() {
 async fn a_live_splice_makes_the_conversations_be_read_again() {
     let app = conversation_app(&["r1"]).await;
 
-    app.apply_live_mail_delta(&acct(), &[threaded("r2", "a", "Other", "u")], &[], 0);
+    app.apply_live_mail_delta(&acct(), &[threaded("r2", "a", "Other", "u")]);
     assert!(
         !completed(&app),
         "a spliced row's conversation was never completed"

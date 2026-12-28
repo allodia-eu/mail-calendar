@@ -1,10 +1,11 @@
 //! How a [`FakeProvider`] answers a change it does not make: not now, never, or not at all.
 
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 
+use engine_core::ids::ProviderKey;
 use engine_provider::{MailEdit, ProviderError, ProviderResult};
 
 use super::FakeProvider;
@@ -29,6 +30,11 @@ impl FakeProvider {
     /// leaves before the server goes away.
     pub(crate) fn unanswered_switch(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.unanswered)
+    }
+
+    /// The messages every later sync reports as gone from the server, for a test to add to.
+    pub(crate) fn late_deletions(&self) -> Arc<Mutex<Vec<ProviderKey>>> {
+        Arc::clone(&self.deleted)
     }
 
     /// The answer to a change, as the switches have it.

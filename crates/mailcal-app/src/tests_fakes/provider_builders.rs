@@ -87,6 +87,7 @@ impl FakeProvider {
             source_override: None,
             stream_gate: None,
             late: Arc::new(Mutex::new(Vec::new())),
+            deleted: Arc::default(),
             refuses_signin: false,
             source_fetches: Arc::new(AtomicUsize::new(0)),
             source_failures: Vec::new(),
