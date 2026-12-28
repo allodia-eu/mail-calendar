@@ -86,3 +86,32 @@ async fn a_removal_stored_by_a_stopped_refresh_leaves_the_list_with_the_next_one
         assert!(!listed(&app, "m1"), "full pass: {full_pass}");
     }
 }
+
+/// A background refresh ends with its time budget, whichever accounts are still at it.
+#[tokio::test]
+async fn a_removal_of_a_fast_account_leaves_the_list_though_a_slow_one_used_up_the_time() {
+    let id = AccountId::try_from("acct-1").unwrap();
+    let mail = vec![at(message("m1", "a", "Goes"), 1)];
+    let fast = FakeProvider::with(mail).bound_to("a");
+    let deleted = fast.late_deletions();
+    let (slow, _, finish) = FakeProvider::blocking(vec![at(message("m2", "a", "Stays"), 2)]);
+    let connector = Deleting {
+        deleted: Arc::default(),
+    };
+    let accounts = vec![account("acct-1", fast), account("acct-2", slow)];
+    let app = app_with_connector(accounts, connector, &Arc::default());
+    finish.notify_one();
+    app.dispatch(Intent::RefreshMail).await;
+    assert!(listed(&app, "m1") && listed(&app, "m2"));
+
+    deleted.lock().unwrap().push(key("m1"));
+    let refresh = app.dispatch(Intent::RefreshMail);
+    let ended = tokio::time::timeout(Duration::from_millis(500), refresh).await;
+    assert!(ended.is_err(), "the slow account is still syncing");
+    assert!(!stored(&app, &id, "m1").await);
+    assert!(listed(&app, "m1"), "stopped before the list was drawn");
+
+    app.sync_watched_folder(&id, "a").await;
+    assert!(!listed(&app, "m1"));
+    assert!(listed(&app, "m2"));
+}

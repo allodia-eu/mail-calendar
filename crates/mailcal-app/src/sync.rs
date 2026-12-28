@@ -78,6 +78,7 @@ impl<P: Provider> App<P> {
             self.mailbox_list.resignal();
             return;
         }
+        let owed = OwedRedraw::unless_drawn(&self.redraw_owed);
         // Clone the account handles, then sync over them with the read guard released; the
         // per-folder syncs are network round-trips and must not hold the lock (a long
         // round-trip would stall a concurrent `add_account`).
@@ -123,6 +124,7 @@ impl<P: Provider> App<P> {
         let sync_ms = sync_start.elapsed().as_millis();
         let rebuild_start = Instant::now();
         self.rebuild_snapshot().await;
+        owed.drawn();
         log::info!(
             "refresh_mail: sync {sync_ms}ms + rebuild {}ms",
             rebuild_start.elapsed().as_millis(),
