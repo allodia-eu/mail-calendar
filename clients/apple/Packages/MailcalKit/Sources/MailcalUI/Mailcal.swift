@@ -142,7 +142,9 @@ public struct ContentView: View {
             // upgrading into this version, who has accounts already but has never been asked. The
             // showcase and the demo report it settled (they have no store to record an answer in),
             // so no screenshot run ever sees this.
-            if model.isOpening {
+            if ListCrossingTrace.on {
+                Color.clear
+            } else if model.isOpening {
                 LaunchView()
             } else if let failure = model.launchFailure {
                 LaunchFailureView(model: model, failure: failure)
@@ -163,6 +165,10 @@ public struct ContentView: View {
             if !hasLoggedSceneAppear {
                 hasLoggedSceneAppear = true
                 logAppleLifecycle("scene appeared (\(applePlatformSummary()))")
+            }
+            if ListCrossingTrace.on {
+                Task { await ListCrossingTrace.run() }
+                return
             }
             model.start()
             restoreSceneIfPossible()
