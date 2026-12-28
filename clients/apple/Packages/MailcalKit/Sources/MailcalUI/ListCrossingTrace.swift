@@ -64,7 +64,7 @@ enum ListCrossingTrace {
             ("Sync", .sync), ("OneFlag", .oneFlag), ("SyncOf500", .syncOf500),
             ("SyncWithoutLong", .syncWithoutLong),
         ]
-        let ready = cases.map { ($0.0, lists.prepare(case: $0.1)) }
+        let ready = cases.map { ($0.0, lists.prepare(which: $0.1)) }
         let fresh = ready.flatMap(probes)
         // Let the window settle, so the first call does not compete with the launch.
         try await Task.sleep(for: .seconds(3))
