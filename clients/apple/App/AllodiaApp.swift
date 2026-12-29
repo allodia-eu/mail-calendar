@@ -49,6 +49,9 @@ struct AllodiaApp: App {
     // is built, it is earlier than any AppKit callback, and iOS has no delegate to use instead.
     // CrashLog defers the one half that must not be armed this early, see its comment.
     init() {
+        #if DEBUG
+        KeychainKillCheck.runIfRequested()
+        #endif
         CrashLog.install()
         // The deaths CrashLog cannot narrate, because the process was taken away rather than
         // faulting: a memory-pressure kill, a watchdog kill, a hang. MetricKit reports those at the

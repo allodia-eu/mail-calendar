@@ -103,6 +103,10 @@ Three operations on one record, named by an id. The host's store does not interp
 before it or the whole record from after it. Never a mixture, an error, or a third, earlier record. A power failure
 is outside this promise.
 
+Apple's hosts rely on the Keychain for this. `KeychainKillTests` checks the Mac's file keychain, and
+[`keychain-kill.sh`](../scripts/dev/keychain-kill.sh) the data-protection keychain of iOS and the Mac App Store
+build, where another process does the writing: only the app is killed, never that process.
+
 Two locks, never confused:
 
 - **The store lock** is the host's. It covers one operation, `change` included, against every thread and process
