@@ -219,10 +219,10 @@ fn the_last_refusal_needed_asks_in_the_session_it_falls_in() {
         app.connectivity().signin_expired_accounts == [id.clone()]
     });
     assert!(app.connectivity().unreachable_accounts.is_empty());
-    assert!(
-        !app.disconnected.lock().unwrap().contains(&id),
-        "a Refresh presents the refused grant for nothing"
-    );
+    // Taken out just after the ask; left in, a Refresh presents the refused grant for nothing.
+    wait_for("the account to leave the retry queue", || {
+        !app.disconnected.lock().unwrap().contains(&id)
+    });
 }
 
 /// Any successful renewal forgets the refusals before it.
