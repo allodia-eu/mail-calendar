@@ -121,6 +121,7 @@ internal sealed partial class App : IDisposable
                 app.WaitReady(launchedAt, environment["MAILCAL_DEV_ACCOUNT"]!);
                 break;
         }
+        Desktop.BringIntoWorkArea(app.Mailbox.Hwnd);
         return app;
     }
 
