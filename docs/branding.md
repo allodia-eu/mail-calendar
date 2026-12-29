@@ -70,6 +70,10 @@ Three notes on the asymmetry, each deliberate:
   scripts**, which restore the committed bytes afterwards. Both are files a store or a desktop
   shell reads directly, and neither format can reference a variable.
 
+**The Mac download's update key** (`MAILCAL_MAC_UPDATE_KEY`) is the public half of the key its updates
+are signed with ([`macos-channels.md`](macos-channels.md)). It is empty unbranded, and `package.sh`
+then refuses to build the download.
+
 ## The publisher's addresses
 
 Where the app sends someone, it sends them to the publisher, so each address is a brand value
@@ -83,6 +87,7 @@ repository, the one thing an unbranded build can honestly send anyone to.
 | `MAILCAL_WEBSITE_URL` | An MCP client's server list, as the server's `websiteUrl`; the Linux software centre's home page link | `mailcal-mcp`'s build script; `flatpak_metadata.py` |
 | `MAILCAL_HELP_URL` · `MAILCAL_CONTACT_URL` | The Linux software centre's help and contact links | `flatpak_metadata.py` |
 | `MAILCAL_DOWNLOAD_URL` | A release announcement's download link | `announcement.py` |
+| `MAILCAL_MAC_FEED_URL` | The Mac download's update feed; permanent once shipped ([`macos-channels.md`](macos-channels.md)) | `project.direct.yml` |
 
 The Linux software centre also names the publisher, `MAILCAL_PUBLISHER_ID` and
 `MAILCAL_PUBLISHER_NAME` in the AppStream `<developer>` block, and tints the area behind the icon

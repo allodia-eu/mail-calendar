@@ -1486,6 +1486,12 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ios-simulator.yml
 
+  # The Intel half of the Mac app, by the same arrangement: every release ships it.
+  intel-mac:
+    name: Intel Mac
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/intel-mac.yml
+
   # The single check to mark as required in the branch ruleset. Every gated job above is skipped
   # when a change can't affect them, and a skipped job reports NO status — so requiring them
   # directly would hang a docs-only PR forever. This job always runs and collapses them into one
@@ -1498,7 +1504,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, checks, lint, unbranded, jmap-stalwart, apple, windows, android, android-native-fault, linux, linux-snap, linux-native, linux-native-arch, ios-simulator]
+    needs: [changes, checks, lint, unbranded, jmap-stalwart, apple, windows, android, android-native-fault, linux, linux-snap, linux-native, linux-native-arch, ios-simulator, intel-mac]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

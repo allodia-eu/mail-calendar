@@ -36,7 +36,14 @@ struct AllodiaApp: App {
     /// caches, and whichever wrote last winning (`docs/reading-window.md`). Hoisting it is what
     /// makes a reading window and a composer window *views* of the running app rather than
     /// instances of it.
+    ///
+    /// The Mac download hands it the updater the App Store's build is compiled without
+    /// (project.direct.yml).
+    #if MAILCAL_MAC_DOWNLOAD
+    @State private var session = AppSession(updater: SparkleUpdater())
+    #else
     @State private var session = AppSession()
+    #endif
 
     // Both platforms arm the crash log here rather than in a delegate: this runs before the scene
     // is built, it is earlier than any AppKit callback, and iOS has no delegate to use instead.

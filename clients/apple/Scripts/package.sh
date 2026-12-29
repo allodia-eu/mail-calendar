@@ -149,11 +149,15 @@ nested_library_items() {
 # app's own main executable (signing the app signs that, and re-signing it separately would be
 # undone a moment later anyway). `! -path "$app"` matters: the app we are signing is itself a *.app
 # and would otherwise match its own predicate.
+#
+# An .xpc service and Sparkle's Autoupdate live inside its framework (the Mac download alone), which
+# also links Updater.app from its top level: `! -type l` keeps that second name out.
 nested_executable_items() {
   local app="$1"
   local main_exe
   main_exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null || true)"
-  find "$app" -depth \( -name '*.app' -o -name '*.appex' \) ! -path "$app"
+  find "$app" -depth \( -name '*.app' -o -name '*.appex' -o -name '*.xpc' \) ! -type l ! -path "$app"
+  find "$app" -type f -path '*/Sparkle.framework/Versions/*/Autoupdate'
   for dir in "$app/Contents/MacOS" "$app/Contents/Helpers"; do
     [[ -d "$dir" ]] || continue
     find "$dir" -type f -perm -111 ! -name '*.dSYM' | while IFS= read -r exe; do
@@ -163,11 +167,12 @@ nested_executable_items() {
   done
 }
 
-# Everything that carries its own signature, libraries first so a nested .app is sealed after
-# anything inside it. What the cert-consistency (ITMS-90284) gate walks.
+# Everything that carries its own signature, deepest first: a bundle's signature seals what is
+# inside it, so each is signed after its contents, a framework that holds executables included.
+# What the cert-consistency (ITMS-90284) gate walks.
 nested_code_items() {
-  nested_library_items "$1"
-  nested_executable_items "$1"
+  { nested_library_items "$1"; nested_executable_items "$1"; } \
+    | awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2-
 }
 
 # An entitlements file about to be handed to codesign holds no build-setting token. codesign does
@@ -272,6 +277,74 @@ assert_symbols_kept() {
   echo "    symbols kept: $count (a crash stack can name functions)"
 }
 
+# A Mac app runs on the architectures every one of its executables carries, so one single-architecture
+# binary anywhere inside (the relay, the extension, a framework's helper) is a feature that fails on
+# half the Macs and nowhere near this machine.
+assert_universal() {
+  local app="$1" bad=0 count=0 item archs
+  while IFS= read -r item; do
+    archs="$(lipo -archs "$item" 2>/dev/null)" || continue
+    count=$((count + 1))
+    [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] && continue
+    echo "    NOT UNIVERSAL: ${item#"$app"/} ($archs)" >&2
+    bad=1
+  done < <(find "$app" -type f)
+  [[ "$count" -gt 0 ]] || fail "no executable code found inside $app to check for architectures."
+  [[ "$bad" -eq 0 ]] || fail "every executable in a Mac release carries arm64 and x86_64."
+  echo "    universal: $count Mach-O files carry arm64 and x86_64"
+}
+
+# The app's Info.plist, wherever its platform keeps it.
+info_plist() {
+  if [[ -f "$1/Contents/Info.plist" ]]; then echo "$1/Contents/Info.plist"; else echo "$1/Info.plist"; fi
+}
+
+# Apple refuses a store app that can install code of its own, so a store build holds no trace of the
+# updater: not the framework, not a link to it, not a setting it reads.
+#
+# Each tool's output is read whole before it is searched. In a pipe, `grep -q` stops at its match,
+# `pipefail` reports the cut-off tool, and the match reads as none.
+assert_no_updater() {
+  local app="$1" found
+  found="$(find "$app" \( -iname '*sparkle*' -o -name Autoupdate -o -name Updater.app \))"
+  [[ -z "$found" ]] || fail "this build carries the Mac download's updater, which Apple refuses:
+$found"
+  while IFS= read -r item; do
+    ! grep -qi sparkle <<<"$(otool -L "$item" 2>/dev/null)" || fail "${item#"$app"/} links the Mac download's updater, which Apple refuses."
+  done < <(find "$app" -type f -perm -u+x)
+  ! grep -qE '"SU[A-Z][A-Za-z]+" *:' <<<"$(plutil -convert json -o - "$(info_plist "$app")")" \
+    || fail "the app's Info.plist configures the Mac download's updater, which Apple refuses."
+  echo "    no updater in this build"
+}
+
+# The other direction, on the build that has nobody else to update it: a download shipped without
+# its updater, or with a setting missing, is a copy that stays on this version for good.
+assert_updater() {
+  local app="$1" arch setting key value
+  [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || fail "the Mac download carries no Sparkle.framework, so it would never update."
+  grep -q Sparkle.framework <<<"$(otool -L "$app/Contents/MacOS/$MAILCAL_APPLE_PRODUCT_NAME")" \
+    || fail "the Mac download does not link Sparkle, so it would never update."
+  for arch in arm64 x86_64; do
+    grep -qF 'path @executable_path/../Frameworks ' <<<"$(otool -arch "$arch" -l "$app/Contents/MacOS/$MAILCAL_APPLE_PRODUCT_NAME")" \
+      || fail "the $arch app does not look for frameworks in Contents/Frameworks, so it would end at launch."
+  done
+  # Split by hand: `IFS='=' read` would take the padding off the end of the key.
+  while IFS= read -r setting; do
+    key="${setting%%=*}" value="${setting#*=}"
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist" 2>/dev/null)" == "$value" ]] \
+      || fail "the Mac download's Info.plist does not say $key = $value (clients/apple/project.direct.yml)."
+  done <<EOF
+SUFeedURL=$MAILCAL_MAC_FEED_URL
+SUPublicEDKey=$MAILCAL_MAC_UPDATE_KEY
+SUVerifyUpdateBeforeExtraction=true
+SURequireSignedFeed=true
+SUAllowsPackageUpdates=false
+SUAllowsAutomaticUpdates=false
+SUEnableAutomaticChecks=true
+EOF
+  echo "    updater: Sparkle, asking $MAILCAL_MAC_FEED_URL"
+}
+
 # ---- Signing config (git-ignored; never committed) --------------------------------------------
 [[ -f "$CONFIG" ]] || fail "$CONFIG not found.
        Copy the template and fill it in:  (cd clients/apple && cp signing.local.sh.example signing.local.sh)"
@@ -341,8 +414,13 @@ developer-id)
          security find-identity -v -p codesigning
        (Full steps: clients/apple/README.md.)"
   fi
-  if [[ "$NOTARIZE" -eq 1 && -z "$NOTARY_KEYCHAIN_PROFILE" ]]; then
-    fail "NOTARY_KEYCHAIN_PROFILE is unset (or re-run with --no-notarize).
+  # An updater with nobody to ask is a copy that never updates, and says nothing about it.
+  [[ "$MAILCAL_MAC_FEED_URL" == http*://* && -n "$MAILCAL_MAC_UPDATE_KEY" ]] \
+    || fail "the brand names no update feed for the Mac download: set MAILCAL_MAC_FEED_URL and
+       MAILCAL_MAC_UPDATE_KEY (docs/branding.md, docs/updates.md)."
+  if [[ "$NOTARIZE" -eq 1 && -z "$NOTARY_KEYCHAIN_PROFILE" ]] && ! asc_ids_ready; then
+    fail "NOTARY_KEYCHAIN_PROFILE is unset, and so is the App Store Connect key that would do instead
+       (or re-run with --no-notarize).
        One-time:  xcrun notarytool store-credentials <name> \\
                     --apple-id <you@example.com> --team-id $DEVELOPMENT_TEAM \\
                     --password <app-specific-password>"
@@ -452,16 +530,20 @@ echo "==> Flow: $FLOW$([[ "$FLOW" == developer-id && "$NOTARIZE" -eq 0 ]] && ech
 
 # ---- Front half: release core + fresh project --------------------------------------------------
 if [[ "$BUILD_CORE" -eq 1 ]]; then
-  # The macOS flows never link the iOS device slice, so they skip it (--no-device). Flows C and D
-  # both archive for a real device (generic/platform=iOS), so they MUST build the aarch64-apple-ios
-  # slice.
+  # A Mac release is universal, so the macOS flows build both Mac slices and no iOS one. Flows C
+  # and D archive for a real device (generic/platform=iOS), so they MUST build the
+  # aarch64-apple-ios slice.
   CORE_ARGS=(--release)
-  [[ "$FLOW" == ios-app-store || "$FLOW" == ios-device ]] || CORE_ARGS+=(--no-device)
+  [[ "$FLOW" == ios-app-store || "$FLOW" == ios-device ]] || CORE_ARGS+=(--slices macos-intel,macos)
   echo "==> Building the release Rust XCFramework (build-core.sh ${CORE_ARGS[*]})"
   "$HERE/Scripts/build-core.sh" "${CORE_ARGS[@]}"
 else
   "$HERE/Scripts/composer-resource.sh"
 fi
+# The Mac download is the one build that carries Sparkle. Stated for the others too, so nothing left
+# in the environment can put it in a store build.
+export MAILCAL_MAC_DOWNLOAD=NO
+[[ "$FLOW" != developer-id ]] || MAILCAL_MAC_DOWNLOAD=YES
 echo "==> Regenerating the Xcode project (xcodegen)"
 (cd "$HERE" && xcodegen generate >/dev/null)
 # Before anything is built, let alone uploaded: a project generated without the brand loaded names
@@ -601,18 +683,20 @@ if [[ ${#EXPORT_EXTRA[@]} -gt 0 && ${#ASC_AUTH_ARGS[@]} -gt 0 ]]; then
   EXPORT_EXTRA+=("${ASC_AUTH_ARGS[@]}")
 fi
 
-echo "==> Archiving ($SCHEME, Release, arm64, $DESTINATION)"
-# ARCHS=arm64 is a command-line override, so it applies to EVERY target in the build, including the
-# MailcalKit SPM package targets, which don't inherit the app target's EXCLUDED_ARCHS and would
-# otherwise compile x86_64 too during a Release archive (ONLY_ACTIVE_ARCH is off for Release). Both
-# platforms are arm64 only (Apple-silicon Mac / arm64 iPhone+iPad), matching the XCFramework's slices.
+# ARCHS is a command-line override, so it applies to EVERY target in the build, including the
+# MailcalKit SPM package targets, which don't inherit the app target's EXCLUDED_ARCHS. The Mac is
+# universal and iPhone and iPad are arm64, matching the XCFramework's slices.
+ARCH_ARGS=("ARCHS=arm64")
+[[ "$FLOW" == ios-* ]] || ARCH_ARGS=("ARCHS=arm64 x86_64" "MACOS_EXCLUDED_ARCHS=")
+echo "==> Archiving ($SCHEME, Release, ${ARCH_ARGS[0]#ARCHS=}, $DESTINATION)"
 xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
   -configuration Release \
   -destination "$DESTINATION" \
   -archivePath "$ARCHIVE" \
-  ARCHS=arm64 \
+  -clonedSourcePackagesDirPath "$HERE/build/SourcePackages" \
+  "${ARCH_ARGS[@]}" \
   "${SIGN_ARGS[@]}" \
   "${VERSION_ARGS[@]}" \
   "${EXPORT_EXTRA[@]}" \
@@ -624,6 +708,12 @@ xcodebuild \
 echo "==> Checking the archived app carries a production core"
 "$ROOT/scripts/dev/check-core-build.sh" "$ARCHIVE/Products/Applications/$APP_NAME" \
   || fail "the archive carries no production core; rebuild it without --no-core."
+[[ "$FLOW" == ios-* ]] || assert_universal "$ARCHIVE/Products/Applications/$APP_NAME"
+if [[ "$FLOW" == developer-id ]]; then
+  assert_updater "$ARCHIVE/Products/Applications/$APP_NAME"
+else
+  assert_no_updater "$ARCHIVE/Products/Applications/$APP_NAME"
+fi
 
 # ---- Flow D: iOS/iPadOS device export (.ipa you can install) -----------------------------------
 # The SAME Release archive as Flow C, only the export signing differs. A development export embeds
@@ -1206,11 +1296,21 @@ fi
 
 codesign --verify --deep --strict --verbose=2 "$APP" || fail "codesign --verify failed on the exported app."
 
+# Through the keychain profile a developer stored, or the App Store Connect key a runner has.
+notarize() { # <zip or dmg>
+  local auth=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+  if [[ -z "$NOTARY_KEYCHAIN_PROFILE" ]]; then
+    [[ -n "${ASC_KEY_FILE:-}" ]] || fail "no AuthKey_$ASC_API_KEY_ID.p8 to notarize with."
+    auth=(--key "$ASC_KEY_FILE" --key-id "$ASC_API_KEY_ID" --issuer "$ASC_API_ISSUER_ID")
+  fi
+  xcrun notarytool submit "$1" "${auth[@]}" --wait
+}
+
 if [[ "$NOTARIZE" -eq 1 ]]; then
   ZIP="$BUILD/$MAILCAL_APPLE_PRODUCT_NAME.zip"
   echo "==> Submitting to the notary service (notarytool submit --wait; this can take a few minutes)"
   /usr/bin/ditto -c -k --keepParent "$APP" "$ZIP"
-  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" --wait
+  notarize "$ZIP"
   echo "==> Stapling the notarization ticket into the app (works fully offline afterwards)"
   xcrun stapler staple "$APP"
 else
@@ -1231,8 +1331,22 @@ hdiutil create -volname "$VOLNAME" -srcfolder "$STAGING" -ov -format UDZO "$DMG"
 # staging dir has no further use.
 rm -rf "$STAGING"
 
+# The image is what a browser downloads and Gatekeeper judges first, so it is signed and notarized
+# itself. The app inside keeps its own ticket: an update installs the app and never the image.
+codesign --force --timestamp --sign "$DEVELOPER_ID_IDENTITY" "$DMG"
+if [[ "$NOTARIZE" -eq 1 ]]; then
+  notarize "$DMG"
+  xcrun stapler staple "$DMG"
+  spctl -a -t open --context context:primary-signature -v "$DMG" || fail "Gatekeeper refuses the .dmg."
+  spctl -a -t exec -v "$APP" || fail "Gatekeeper refuses the app."
+fi
+mkdir -p "$KEEP"
+KEPT="$KEEP/$MAILCAL_APPLE_PRODUCT_NAME-$MARKETING_VERSION_VALUE.dmg"
+cp "$DMG" "$KEPT"
+
 echo ""
 echo "==> Done. Artifact: $DMG"
+echo "    Kept as: $KEPT"
 echo "    Install: open the .dmg, drag Allodia Mail & Calendar to Applications."
 if [[ "$NOTARIZE" -eq 1 ]]; then
   echo "    Verify:  spctl -a -vvv -t exec \"$APP\"        # expect: accepted, source=Notarized Developer ID"

@@ -59,7 +59,7 @@ struct SettingsCategoryDetail: View {
             AccountsSettingsView(model: model, close: close, removeAccount: removeAccount)
         case .diagnostics: DiagnosticsSettingsView(model: model)
         case .advanced: AdvancedSettingsView(model: model)
-        case .about: AboutSettingsView()
+        case .about: AboutSettingsView(updater: model.updater)
         }
     }
 

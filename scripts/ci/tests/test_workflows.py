@@ -24,6 +24,7 @@ from bashtools import bash_argv, bash_problem  # noqa: E402
 ROOT = Path(__file__).resolve().parents[3]
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 SIMULATOR = (ROOT / ".github/workflows/ios-simulator.yml").read_text(encoding="utf-8")
+INTEL = (ROOT / ".github/workflows/intel-mac.yml").read_text(encoding="utf-8")
 KACHE = (ROOT / ".github/actions/kache/action.yml").read_text(encoding="utf-8")
 KEY_NAMES = ("KACHE_S3_ACCESS_KEY", "KACHE_S3_SECRET_KEY")
 
@@ -60,16 +61,23 @@ class Workflows(unittest.TestCase):
         assert needs, "ci-ok has no needs list"
         self.assertEqual(jobs - {"ci-ok"}, set(re.split(r",\s*", needs[1])))
 
-    def test_the_simulator_builds_with_the_same_placeholders(self) -> None:
+    def test_the_apple_suites_build_with_the_same_placeholders(self) -> None:
         self.assertIn("MAILCAL_GOOGLE_IOS_CLIENT_ID", block(CI, "env"))
         self.assertEqual(block(CI, "env"), block(SIMULATOR, "env"))
+        self.assertEqual(block(CI, "env"), block(INTEL, "env"))
+
+    def test_the_intel_build_runs_for_what_the_simulator_suite_runs_for(self) -> None:
+        self.assertEqual(
+            block(SIMULATOR, "on").split("schedule:")[0].strip(),
+            block(INTEL, "on").split("workflow_dispatch:")[0].strip(),
+        )
 
     def test_kache_comes_after_the_cache_of_the_dependencies(self) -> None:
         """Without that cache every dependency comes from the bucket, which limits requests. After
         kache, `RUSTC_WRAPPER` would be in its key, and every restore would miss."""
         shared = {
             name: job
-            for name, job in (jobs(CI) | jobs(SIMULATOR)).items()
+            for name, job in (jobs(CI) | jobs(SIMULATOR) | jobs(INTEL)).items()
             if "actions/kache" in job
         }
         self.assertGreater(len(shared), 5)

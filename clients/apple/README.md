@@ -61,9 +61,10 @@ Every flow builds the **release** core (`build-core.sh --release`), regenerates 
 archives the **Release** configuration. The two macOS flows (A, B) turn on Hardened Runtime and the
 macOS entitlements (`project.yml`); Flow C archives for the device (`generic/platform=iOS`), which
 ignores both and uses the iOS keychain entitlements instead, and it additionally builds the
-`aarch64-apple-ios` device slice (the macOS flows pass `--no-device`). The build is **Apple-silicon /
-arm64 only** (Apple-silicon Mac, arm64 iPhone + iPad); a universal Mac binary would need adding the
-`x86_64-apple-darwin` slice to `build-core.sh` and dropping the macOS `EXCLUDED_ARCHS`.
+`aarch64-apple-ios` device slice (the macOS flows pass `--no-device`). Both macOS
+flows build for **Apple silicon and Intel** in one app and fail if any executable lacks one; a dev
+build is Apple silicon alone (`MACOS_EXCLUDED_ARCHS` in `project.yml`). Which of the two carries the
+updater, and why, is [`docs/macos-channels.md`](../../docs/macos-channels.md).
 
 ### One-time setup
 
@@ -174,7 +175,13 @@ the `.app` and everything `package.sh` names after it take the brand's `MAILCAL_
    with no Gatekeeper prompt even offline. `--no-notarize` stops before this for a quick pipeline
    check (the resulting app runs on the build machine but is blocked elsewhere).
 4. Wraps the app in a compressed `.dmg` (with an `/Applications` drop target) at
-   `build/AllodiaMail.dmg`.
+   `build/AllodiaMail.dmg`, and signs, notarizes and staples that too: it is what a browser downloads.
+   A copy named after the version stays in `build/release-<version>/`.
+
+It needs the brand's `MAILCAL_MAC_FEED_URL` and `MAILCAL_MAC_UPDATE_KEY`. `Scripts/appcast.sh` then
+makes the signed feed and the deltas from earlier `.dmg`s; its header says how. **Test an update
+before relying on it**: package two versions with a throwaway key and a feed on `localhost`, install
+the first and let it find the second.
 
 Verify the result:
 
@@ -494,7 +501,7 @@ on the executable and the function above the `symbol stub for: _<name>` line nam
   share is handed over in, + the generated `MailcalBindings`).
 - `Scripts/`
   - `build-and-run.sh`, the debug dev loop.
-  - `build-core.sh [--release] [--no-device] [--slices device,sim,macos]`, cross-compiles the Rust
+  - `build-core.sh [--release] [--no-device] [--slices device,sim,macos,macos-intel]`, cross-compiles the Rust
     core and assembles `Mailcal.xcframework` + the generated Swift bindings. `--slices` narrows it
     to the platforms a build actually links; CI has a job per platform and passes one name.
   - `package.sh`, the three production flows above (Developer-ID `.dmg`, macOS Store `.pkg`, iOS

@@ -39,9 +39,10 @@ extension MailboxModel {
     ///
     /// A build carrying no Allodia registration has no account to attach a purchase to and no
     /// screen that offers one, so it opens no connection to StoreKit either: absent, rather than
-    /// present and unreachable, which is the posture the whole category already takes.
+    /// present and unreachable, which is the posture the whole category already takes. Nor does the
+    /// Mac download, which StoreKit sells nothing to.
     func startAllodiaPurchases(_ app: MailcalApp) {
-        guard allodiaSignInAvailable() else { return }
+        guard allodiaSignInAvailable(), !sellsThroughAllodiaCheckout else { return }
         let purchases = AllodiaPurchases(app: app)
         allodiaPurchases = purchases
         purchases.startListening()
@@ -69,9 +70,9 @@ extension MailboxModel {
 
     /// Starts a cancelled subscription of Allodia's own again.
     ///
-    /// ⚠️ **A payment page the core hands back is never opened here**: that would be the external
-    /// purchase link this platform may not draw. The read that follows says where the
-    /// subscription stands.
+    /// ⚠️ **An App Store build never opens a payment page the core hands back**
+    /// (`allodiaCheckoutPageToOpen`): that would be the external purchase link it may not draw. The
+    /// read that follows says where the subscription stands.
     func resubscribeToAllodia() {
         app?.dispatch(intent: .allodia(intent: .resubscribe))
     }

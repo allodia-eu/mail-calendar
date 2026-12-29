@@ -1,0 +1,42 @@
+# What the Mac download adds to the app target, and no other build has: Sparkle, the sources that
+# drive it and the settings it reads. project.yml includes this file only when MAILCAL_MAC_DOWNLOAD
+# is YES, which Scripts/package.sh sets for that flow alone, so every other generated project,
+# the App Store's included, does not mention Sparkle at all (docs/updates.md).
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
+
+targets:
+  AllodiaMail:
+    sources:
+      - Direct
+    dependencies:
+      - package: Sparkle
+        destinationFilters: [macOS]
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) MAILCAL_MAC_DOWNLOAD
+        # Where a Mac app keeps its frameworks. A target for both platforms gets the iPhone's place
+        # alone, and the app then ends at launch: signed, notarized and unable to find Sparkle.
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": $(inherited) @executable_path/../Frameworks
+    info:
+      properties:
+        # The publisher's feed, and the public half of the key every update and the feed itself are
+        # signed with (docs/branding.md).
+        SUFeedURL: ${MAILCAL_MAC_FEED_URL}
+        SUPublicEDKey: ${MAILCAL_MAC_UPDATE_KEY}
+        # The signature is checked before an archive is opened, and the feed's own before it is
+        # read: whoever can write to the download server still cannot ship an update.
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
+        # An update is this app replaced, never an installer run with the person's rights.
+        SUAllowsPackageUpdates: false
+        # Installing is always asked about, as Settings → About says, so Sparkle offers no way to stop
+        # asking.
+        SUAllowsAutomaticUpdates: false
+        # On from the first launch, and a switch in Settings → About turns it off. Left out, Sparkle
+        # would ask at the second launch.
+        SUEnableAutomaticChecks: true
+        # Sparkle's windows take the app's language only from the languages the bundle says it has.
+        CFBundleLocalizations: [en, nl, de, fr, es, it, pt-PT]

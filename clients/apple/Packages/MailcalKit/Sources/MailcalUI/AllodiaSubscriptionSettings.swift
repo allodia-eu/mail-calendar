@@ -6,7 +6,7 @@
 // who is billing, which store pages to offer, which writes exist, whether one runs and what it
 // came to. A store's subscription is changed only at that store, so its button opens that store's
 // page. Buying is the App Store's, so the offers, the purchase sheet and the redemption pass stay
-// this client's.
+// this client's; the Mac download buys through Allodia's own checkout (AllodiaCheckout.swift).
 //
 // ⚠️ **A price is drawn, never parsed and never assembled.** Apple requires the store's own
 // formatted price be shown, the store's commission is already inside it, and the core carries no
@@ -136,11 +136,16 @@ struct AllodiaSubscriptionSettings: View {
                 active(view)
             } else {
                 callout(L10n.settings_subscription_free())
-                // ⚠️ **A device that cannot name its account does not buy here.** The id a purchase
+                // ⚠️ **A device that cannot name its account buys nothing from the store.** The id a purchase
                 // is tagged with is the only way to attribute one whose report never arrives, and
                 // it cannot be added afterwards, so a grant stored before it existed is asked to
                 // sign in again rather than allowed to make a purchase that can never be repaired.
-                if AllodiaCardRules.account(model.allodia.card?.state)?.id == nil {
+                // Allodia's own checkout needs none: it creates the subscription on the account.
+                if model.sellsThroughAllodiaCheckout {
+                    if let checkout = view.checkout {
+                        AllodiaCheckoutButtons(checkout: checkout, model: model)
+                    }
+                } else if AllodiaCardRules.account(model.allodia.card?.state)?.id == nil {
                     callout(L10n.settings_subscription_reauth())
                     signInAgain
                 } else {

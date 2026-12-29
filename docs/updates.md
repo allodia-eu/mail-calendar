@@ -1,7 +1,7 @@
 # Telling a person whether they are running the old one
 
-Every client updates itself, and on no platform do we write the updater: a store or a package
-manager owns that. What this contract covers is the part that is ours, which is **answering the
+Every client updates itself, and on no platform do we write the updater: a store, a package manager
+or, in the Mac download, Sparkle owns that. What this contract covers is the part that is ours, which is **answering the
 question the user actually has**. Not "please update me", which nobody should have to ask, but "am I
 on the old one, and if so, when does that stop?"
 
@@ -41,7 +41,8 @@ question only that OS can. The core supplies the running version through `AboutI
 |---|---|---|:---:|
 | **Windows**, Microsoft Store | the Store | Settings → About → Updates, in place | ✅ |
 | **Windows**, our own download | App Installer, from the `.appinstaller` ([`windows-channels.md`](windows-channels.md)) | Settings → About → Updates, in place | ✅ |
-| **macOS**, Mac App Store | the App Store | ⬜ | ⬜ |
+| **macOS**, Mac App Store | the App Store | Settings → About → Updates, which opens the App Store's updates page | ✅ |
+| **macOS**, our own download | Sparkle, from our feed ([`macos-channels.md`](macos-channels.md)) | Settings → About → Updates and the app menu, in place | ✅ |
 | **iOS / iPadOS** | the App Store | ⬜ | ⬜ |
 | **Android**, Google Play | Play | ⬜ | ⬜ |
 | **Linux**, Flatpak | the user's Flatpak remote, through their software centre | ⬜ | ⬜ |
@@ -49,10 +50,9 @@ question only that OS can. The core supplies the running version through `AboutI
 | **Linux**, `.deb` | apt, from the publisher's repository, which the package adds when it is installed, through the system's software updates | ⬜ | ⬜ |
 | **Linux**, AUR (`-bin`) | the user's AUR helper, when the package moves to a new release; pacman alone never does | ⬜ | ⬜ |
 
-Windows is first because it is the platform where the question is real today: it is the only one
-that ships through two mechanisms, and its hosted channel is the only one where nobody else is
-watching. The rest are a store the user already knows how to open, which is why they are a gap
-rather than a defect.
+Windows and macOS come first because they ship through two mechanisms each, and in their hosted
+channels nobody else is watching. The rest are a store the user already knows how to open, which is
+why they are a gap rather than a defect.
 
 ### Windows
 
@@ -84,9 +84,21 @@ hand-sideloaded build, which is exactly the build a support question comes from.
 (`AppIdentity.CheckForUpdateAsync`), and `UpdatesTests` pins the channel resolution, which
 `Package.Current` makes untestable at its call site.
 
+### macOS
+
+Which channel a copy came from is read from the copy (`MacUpdateChannel`): one that carries an
+updater is the download, one with an App Store receipt is the Store's, and one with neither was
+built here and draws no group.
+
+- **Store**: Apple gives an app no way to ask whether an update waits, so the group names the App
+  Store and opens its updates page, where the answer is.
+- **Download**: a button, and a switch for checking automatically. Sparkle's own windows give the
+  answer, in the app's language: this is the latest version, an update with **Install**, or that
+  the check failed. Each check's outcome is in the diagnostic log.
+
 ## Known gaps
 
-- **Only Windows ships it.** The four rows above are the work, not a decision that those platforms
+- **Only Windows and macOS ship it.** The remaining rows above are the work, not a decision that those platforms
   do not need it.
 - **No notification.** A waiting update is visible in Settings and nowhere else. A mail client that
   interrupts to talk about itself is a trade worth refusing until asked for.

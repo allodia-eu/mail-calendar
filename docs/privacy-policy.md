@@ -1,12 +1,12 @@
 # Privacy Policy: Allodia Mail & Calendar
 
-**Version 2.14 · Effective: 2026-12-15**
+**Version 2.15 · Effective: 2026-12-29**
 
 Allodia Mail & Calendar is a mail and calendar app that runs on your device and connects to the
 mail provider **you** choose. This policy explains, in plain language, what that means for your
 data: what stays on your device (almost everything), what the app sends and to whom (by default,
-nothing to us), and the two things you can choose to share with us (an Allodia account, and usage
-statistics, both off unless you switch them on).
+nothing about you to us), and the two things you can choose to share with us (an Allodia account,
+and usage statistics, both off unless you switch them on).
 
 It has two halves for that reason. **Without an Allodia account**, which is the state the app
 installs in, we hold nothing about you at all (§2). **With one**, which the app recommends when you
@@ -19,7 +19,9 @@ mail accounts you asked us to keep in step across your devices, and still never 
   mail provider. We are not in that path, we have no servers in that path, and we cannot read
   your mail, your events, or your credentials.
 - **By default, the app sends us nothing.** No telemetry, no crash reports, no identifiers, not
-  even the fact that you installed it.
+  even the fact that you installed it. The one exception is the Mac app you download from us rather
+  than from the App Store: once a day it asks our server whether there is a new version, and says
+  nothing about you. You can switch that off (§9).
 - **An Allodia account is optional, and the app recommends one.** When you add your first mail
   account the app offers it as the easier route, because it is what keeps your accounts in step
   across your devices. Connecting your mail directly is on the same screen, and costs you nothing.
@@ -59,11 +61,12 @@ Allodia. There is no cloud copy and no backend of ours holding it, and unless yo
 to an Allodia account (§3), we hold nothing about you whatsoever. Signing in adds exactly one thing
 to that picture, your list of mail accounts, and §3 says precisely what is in it.
 
-The only network connections the app makes by default are between your device and **the mail,
-calendar and address-book providers you connect**, over open standards (IMAP, SMTP, JMAP, CalDAV,
-CardDAV) or a provider's own API (e.g. Microsoft 365, or Google for Gmail + Google Calendar). Your provider processes your
-mail under **its** terms and privacy policy, exactly as it would with any other mail app;
-connecting it here changes nothing about that relationship, and does not add us to it.
+Apart from the update check of the Mac app you download from us (§9), the only network connections
+the app makes by default are between your device and **the mail, calendar and address-book providers
+you connect**, over open standards (IMAP, SMTP, JMAP, CalDAV, CardDAV) or a provider's own API (e.g.
+Microsoft 365, or Google for Gmail + Google Calendar). Your provider processes your mail under
+**its** terms and privacy policy, exactly as it would with any other mail app; connecting it here
+changes nothing about that relationship, and does not add us to it.
 
 Signing in to a provider that uses OAuth (e.g. Microsoft 365, Google, or a JMAP server such as
 Fastmail) happens in your system browser, directly between you and the provider. Allodia operates
@@ -362,13 +365,21 @@ steps prior to a contract where you're asking about purchasing (Art. 6(1)(b)).
 
 ## 9. App stores and updates
 
-You install and update the app through Apple's App Store, Google Play, or the Microsoft Store.
+You install and update the app through Apple's App Store, Google Play, or the Microsoft Store, or
+you download it from us.
 The stores process your purchase and device data as **independent controllers** under their own
 privacy policies, not on our behalf. What we receive from them are aggregated dashboards
 (installs, active devices, OS versions, device models, crash statistics) that don't identify you
 to us; whether your device contributes to those is governed by your OS-level sharing settings.
-The app itself contains no crash reporter and performs no update checks of its own. What we do
-receive when you buy a subscription inside the app, and what we keep of it, is §10.
+The app itself contains no crash reporter. What we do receive when you buy a subscription inside
+the app, and what we keep of it, is §10.
+
+**The Mac app you download from us checks for updates itself**, because no store does it there. It
+does so once a day; you can switch that off in Settings → About, and check by hand. A check asks our
+own server in the EU for the list of versions. It sends the app's name and version, no identifier
+and nothing about you or your mail. Your IP address is technically visible to that server, as with
+any download, and we do not record it. Legal basis: our legitimate interest in keeping the app you
+installed secure (Art. 6(1)(f)). No other version of the app performs update checks of its own.
 
 ## 10. Paying for Allodia Mail & Calendar
 

@@ -3,6 +3,10 @@
 # for macOS, iPhone, and iPad from a single set of sources over the shared MailcalKit package.
 name: AllodiaMail
 
+include:
+  - path: project.direct.yml
+    enable: ${MAILCAL_MAC_DOWNLOAD}
+
 options:
   # Only a fallback for a target that names no PRODUCT_BUNDLE_IDENTIFIER; every target
   # here names one, from the brand (docs/branding.md).
@@ -323,8 +327,10 @@ targets:
         MCP_RELAY_OUTPUT[sdk=macosx*]: $(BUILT_PRODUCTS_DIR)/$(CONTENTS_FOLDER_PATH)/Library/Helpers/$(MCP_RELAY_NAME).app/Contents/MacOS/$(MCP_RELAY_NAME)
         SWIFT_VERSION: "6.0"
         ENABLE_DEBUG_DYLIB: NO
-        # Apple-silicon only (matches the XCFramework, which has no x86_64 slices).
-        EXCLUDED_ARCHS[sdk=macosx*]: x86_64
+        # Apple silicon only, as the XCFramework of a dev build is. A Mac release is universal:
+        # Scripts/package.sh builds both slices and empties this on the xcodebuild line.
+        MACOS_EXCLUDED_ARCHS: x86_64
+        EXCLUDED_ARCHS[sdk=macosx*]: $(MACOS_EXCLUDED_ARCHS)
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
         # The app icon. One AppIcon.appiconset carries BOTH the per-size `mac` idiom images and the
         # single-size 1024 `universal`/`ios` image, so every platform uses the same set, scoped per
@@ -486,9 +492,10 @@ targets:
         # target's own debug dylib and __preview.dylib), which is three signatures where one
         # belongs and three more things a release pass would have to get right.
         ENABLE_DEBUG_DYLIB: NO
-        # Apple-silicon only, matching the app: the two are signed as one tree, and a slice the app
-        # does not have is a slice the extension cannot be loaded into.
-        EXCLUDED_ARCHS[sdk=macosx*]: x86_64
+        # The app's architectures: the two are signed as one tree, and a slice the app does not have
+        # is a slice the extension cannot be loaded into.
+        MACOS_EXCLUDED_ARCHS: x86_64
+        EXCLUDED_ARCHS[sdk=macosx*]: $(MACOS_EXCLUDED_ARCHS)
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
         # The app's arrangement exactly (see its own block): ad-hoc for macOS and the simulator, a
         # real profile for a physical iPhone, which refuses an ad-hoc signed bundle.

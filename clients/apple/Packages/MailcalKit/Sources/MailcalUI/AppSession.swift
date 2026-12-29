@@ -30,7 +30,9 @@ public final class AppSession {
     let settingsWindow = SettingsWindowRequests()
     #endif
 
-    public init() {
+    /// `updater` is the Mac download's, and `nil` in every other build.
+    public init(updater: (any MacDownloadUpdater)? = nil) {
+        model.updater = updater
         #if os(macOS)
         events = EventSurfaces(model: model)
         #endif

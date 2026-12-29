@@ -65,6 +65,9 @@ pub enum AboutPlatform {
     /// macOS, iOS and iPadOS: the frameworks are the operating system's own, so there is nothing
     /// of anybody else's to attribute.
     Apple,
+    /// The Mac app downloaded from the publisher's own server, which updates itself with Sparkle.
+    /// The App Store's build does not carry it.
+    MacDownload,
     /// Windows: the app links the Windows App SDK and WinUI.
     Windows,
     /// Android: the app links AndroidX and Jetpack Compose.
@@ -77,6 +80,7 @@ impl AboutPlatform {
     fn attributions(self) -> Vec<Attribution> {
         match self {
             Self::Apple => Vec::new(),
+            Self::MacDownload => vec![attribution("Sparkle", "MIT")],
             Self::Windows => vec![attribution("Windows App SDK and WinUI", "MIT")],
             Self::Android => vec![attribution("AndroidX and Jetpack Compose", "Apache-2.0")],
             Self::Linux => vec![
@@ -124,6 +128,7 @@ mod tests {
     fn every_client_attributes_the_toolkit_it_actually_links() {
         for platform in [
             AboutPlatform::Apple,
+            AboutPlatform::MacDownload,
             AboutPlatform::Windows,
             AboutPlatform::Android,
             AboutPlatform::Linux,
@@ -142,6 +147,11 @@ mod tests {
                 toolkit,
                 platform == AboutPlatform::Linux,
                 "only the client that links GTK may say so: {platform:?}"
+            );
+            assert_eq!(
+                names.contains(&"Sparkle"),
+                platform == AboutPlatform::MacDownload,
+                "only the Mac download carries an updater: {platform:?}"
             );
         }
     }

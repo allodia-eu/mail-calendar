@@ -228,6 +228,11 @@ it from source without the Allodia registration, so it carries no Allodia accoun
 platform instead of the channel gets the un-Googled build wrong in the expensive direction: it
 would offer a person no way to pay at all.
 
+**The Mac app is two builds the same way** ([`../docs/macos-channels.md`](../docs/macos-channels.md)):
+the App Store's sells through StoreKit and never opens Allodia's checkout, and the download sells
+through that checkout and never asks StoreKit. The app reads which from the updater it was given, so
+no build can hold both shops.
+
 **Android ships two flavours, `play` and `foss`**, and they are different APKs rather than one
 behaving differently. Play Billing is a stub that binds to the Play Store app over IPC, so on a
 device without one it can only answer `BILLING_UNAVAILABLE`; degrading gracefully is enough to
@@ -410,7 +415,7 @@ The core decides; the client talks to the store it is running on, because no Rus
 | That half tested against a **simulated** store | n/a | ✅ | n/a | n/a | n/a | n/a |
 | Draw the account screen: state, prices, buy | n/a | 🚧 | 🚧 | ✅ | ✅ | ✅ |
 | Draw its four writes: checkout, cancel, switch period, resubscribe | n/a | 🚧 | 🚧 | ✅ | ✅ | ✅ |
-| Open Allodia's own checkout in a browser | n/a | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Open Allodia's own checkout in a browser | n/a | 🚧 (the download) | ⬜ | ✅ | ✅ | ✅ |
 | Link out to that checkout from inside the app | n/a | ⬜ | ⬜ | n/a | ⬜ | n/a |
 | Reach the store's own manage-or-cancel page | n/a | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Build with no Google library in it at all | n/a | n/a | n/a | n/a | ✅ | n/a |
@@ -531,7 +536,8 @@ it is why the four writes are no longer the least proven half of this page.
   all four: checkout is what the `foss` buy buttons already call, and cancel, switch period and
   resubscribe sit under the paid state, each drawn only where `actions` permits. Windows and Linux
   draw the same four, for the same reason and off the same `actions`; on both, checkout is the buy
-  buttons themselves, there being no store on either to sell through. macOS and iOS draw the three
+  buttons themselves, there being no store on either to sell through. The Mac
+  download draws all four as well. The App Store's macOS and iOS builds draw the three
   that change a subscription and **never the checkout**, because starting one sends somebody to a
   payment page outside the app, which is the external purchase link this build carries no
   entitlement for; buying on Apple is the App Store's. ⚠️ **None of the three has been run from an
@@ -539,9 +545,9 @@ it is why the four writes are no longer the least proven half of this page.
 - ⚠️ **A restart can answer with a payment page, and on Apple that answer has nowhere to go.**
   `resubscribe` comes back either reactivated on the authorisation already held or with a URL, and
   the button is drawn only on a cancellation still inside its period, which is the reactivating
-  shape. The other answer is not refused by anything, so if the service ever sends it there, the
-  Apple screen says nothing and re-reads rather than opening a link it may not draw. Windows and
-  Linux open it, correctly for platforms no store distributes.
+  shape. The other answer is not refused by anything, so if the service ever sends it there, an
+  App Store build says nothing and re-reads rather than opening a link it may not draw. Windows,
+  Linux and the Mac download open it, correctly for platforms no store distributes.
 - **The Linux drawing has been run against both shapes** (2026-09-20, production). Against an
   account billed by **Google Play**, the half with no writes on it: the store's page offered, and
   cancel, switch and restart correctly absent. Against a subscription of **Allodia's own**:

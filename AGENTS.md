@@ -79,15 +79,16 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   [`crates/mailcal-jurisdiction`](crates/mailcal-jurisdiction), and an AI request leaves only through
   `mailcal-ai`'s `GatedBackend`. ⚠️ **Only the writing assistant calls them** ([`docs/ai.md`](docs/ai.md)),
   and no client draws it yet; for every other dispatch the rule binds design: nothing new may ship a
-  dispatch that would have to route around it. Five carve-outs, each under "Sovereignty scope" in
+  dispatch that would have to route around it. Six carve-outs, each under "Sovereignty scope" in
   the doc that owns it with the condition that ends it: connecting a mail account, its
   provider's video meetings and a meeting service signed in to for meetings alone
   ([`docs/provider-oauth.md`](docs/provider-oauth.md)), consented
   analytics ([`docs/analytics.md`](docs/analytics.md)), Allodia sign-in
   ([`allodia_license/entitlement.md`](allodia_license/entitlement.md)), the local MCP server
-  ([`docs/mcp.md`](docs/mcp.md)) and buying from the distributing store
-  ([`allodia_license/purchasing.md`](allodia_license/purchasing.md)). Adding a sixth is a decision,
-  not a refactor.
+  ([`docs/mcp.md`](docs/mcp.md)), buying from the distributing store
+  ([`allodia_license/purchasing.md`](allodia_license/purchasing.md)) and the Mac download's update
+  check ([`docs/macos-channels.md`](docs/macos-channels.md)). Adding a seventh is a decision, not a
+  refactor.
 - **Voice.** User-facing copy is clear, plain and anti-hype; the product is "Allodia Mail &
   Calendar", never "Allodia" alone.
 - **Security.** Encryption at rest, data classification, MFA for privileged access, secrets in the
@@ -199,6 +200,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`os-integration.md`](docs/os-integration.md) | `mailto:`, sharing into a message, default mail app |
 | [`updates.md`](docs/updates.md) | Settings → About: update mechanism and checks |
 | [`windows-channels.md`](docs/windows-channels.md) | Windows Store and direct-download packages |
+| [`macos-channels.md`](docs/macos-channels.md) | Mac App Store and direct-download builds; Sparkle only in the download |
 | [`branding.md`](docs/branding.md) | Injected app name and id, `branding/*.env` |
 | [`entitlement.md`](allodia_license/entitlement.md) | Paid capabilities (`allodia_license/` only) |
 | [`purchasing.md`](allodia_license/purchasing.md) | Buying a subscription |
