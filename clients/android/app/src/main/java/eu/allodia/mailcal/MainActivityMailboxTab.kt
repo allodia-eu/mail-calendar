@@ -424,9 +424,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             timeZone = timeZone,
                             // Background-download progress bar.
                             syncProgress = syncProgress,
-                            // The snapshot's word on the list it knows, which a fed one with rows
-                            // may be ahead of.
-                            emptyReason = emptyReason.takeIf { rows.isEmpty() },
+                            emptyReason = emptyReason,
                             moreOnServer = moreOnServer,
                             totalRows = totalRows,
                             onFetchOlder = { more ->

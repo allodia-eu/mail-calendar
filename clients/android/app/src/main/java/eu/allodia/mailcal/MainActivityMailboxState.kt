@@ -10,6 +10,7 @@ package eu.allodia.mailcal
 import android.os.SystemClock
 import android.util.Log
 import uniffi.mailcal_bindings.Intent
+import uniffi.mailcal_bindings.ListName
 import uniffi.mailcal_bindings.SendStatus
 import uniffi.mailcal_bindings.SnapshotRow
 
@@ -45,9 +46,16 @@ internal fun MainActivity.showMore() {
 internal fun MainActivity.reload() {
     val instance = app ?: return
     val snapshot = instance.mailboxList()
+    mailbox.fed.onScreen = ListName(
+        selectedAccount = snapshot.selectedAccount,
+        selected = snapshot.selected,
+        showingOutbox = snapshot.showingOutbox,
+        mode = snapshot.mode,
+    )
     if (!drawFedRows()) {
         rows = snapshot.rows
         totalRows = snapshot.total
+        emptyReason = snapshot.emptyReason
     }
     loadMorePending = false
     mode = snapshot.mode
@@ -71,7 +79,6 @@ internal fun MainActivity.reload() {
     mailbox.search.followCore(instance.searchInForce())
     // An open label picker reads what its rows carry again.
     labels.signals += 1
-    emptyReason = snapshot.emptyReason
     moreOnServer = snapshot.moreOnServer
     listView = snapshot.listView
     listMenu = snapshot.listMenu

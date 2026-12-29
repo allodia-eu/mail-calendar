@@ -3,15 +3,24 @@
 // a screen. Used on the main thread, but for [seen], which the feed's loop reads between updates.
 package eu.allodia.mailcal
 
+import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.ListFeedSeen
 import uniffi.mailcal_bindings.ListFeedUpdate
+import uniffi.mailcal_bindings.ListName
 import uniffi.mailcal_bindings.ListOp
 import uniffi.mailcal_bindings.ListUpdate
 import uniffi.mailcal_bindings.SnapshotRow
 
 internal class FedMailList {
-    /** The rows to draw, or null while the list on screen is not fed and the snapshot has it. */
-    var rows: List<SnapshotRow>? = null
+    /** The list on screen, as the snapshot last drawn names it. */
+    var onScreen: ListName? = null
+
+    /** The rows to draw, or null while the list on screen is not the one held: the snapshot has it. */
+    val rows: List<SnapshotRow>? get() = held.takeIf { name == onScreen }
+
+    /** Why [rows] has none, or null while it has some. */
+    var emptyReason: EmptyReason? = null
         private set
 
     /** What the next call tells the core this client holds. */
@@ -19,40 +28,61 @@ internal class FedMailList {
     var seen = ListFeedSeen(list = null, pane = null)
         private set
 
+    private var held: List<SnapshotRow>? = null
+    private var name: ListName? = null
     private var more = false
     private var pageAsked = false
-    private var opening = false
+
+    // The list the person opened, until it is shown, and whether the window held is its answer.
+    private var opening: ListName? = null
+    private var answered = false
 
     /** The rows held, and one past them while more follow: the feed counts no further. */
     val total: ULong get() = (rows.orEmpty().size + if (more) 1 else 0).toULong()
 
-    /** Takes [update] in. True when it brought the list the person opened, to show from its top. */
-    fun take(update: ListFeedUpdate): Boolean {
+    /** Takes [update] in, whichever list it names: the feed can be ahead of the screen. */
+    fun take(update: ListFeedUpdate) {
         more = update.more
+        emptyReason = update.emptyReason
         update.pane?.let { seen = seen.copy(pane = it.revision) }
-        val list = update.list ?: return false
+        val list = update.list ?: return
         pageAsked = false
-        return when (list) {
+        when (list) {
             is ListUpdate.Window -> {
                 hold(list.rows, list.revision)
-                opening.also { opening = false }
+                name = update.name
+                answered = name == opening
             }
-            is ListUpdate.Changes -> {
-                change(list)
-                false
-            }
+            is ListUpdate.Changes -> change(list)
             is ListUpdate.Elsewhere -> {
                 hold(null, list.revision)
-                opening = false
-                false
+                answered = false
+                if (update.name == opening) opening = null
             }
         }
     }
 
-    /** The person opens another list: whatever was asked of this one is no longer waited for. */
-    fun opening() {
-        opening = true
+    /** The person opens a list with [intent]: whatever was asked of this one is not waited for. */
+    fun opening(intent: Intent) {
         pageAsked = false
+        answered = false
+        val from = opening ?: onScreen ?: return
+        opening = when (intent) {
+            is Intent.SelectAccount ->
+                from.copy(selectedAccount = intent.account, selected = null, showingOutbox = false)
+            is Intent.SelectFolder ->
+                from.copy(selectedAccount = intent.account, selected = intent.key, showingOutbox = false)
+            is Intent.SetViewMode -> from.copy(mode = intent.mode)
+            else -> null
+        }
+    }
+
+    /** Whether [rows] is the list the person opened, shown for the first time. Says so once. */
+    fun startsAtTop(): Boolean {
+        if (!answered || rows == null) return false
+        opening = null
+        answered = false
+        return true
     }
 
     /** Whether to ask for the next page now, which counts as asked for once this says so. */
@@ -62,19 +92,19 @@ internal class FedMailList {
         return true
     }
 
-    private fun hold(held: List<SnapshotRow>?, revision: ULong?) {
-        rows = held
+    private fun hold(rows: List<SnapshotRow>?, revision: ULong) {
+        held = rows
         seen = seen.copy(list = revision)
     }
 
     private fun change(changes: ListUpdate.Changes) {
-        val held = rows
-        if (held == null || seen.list != changes.base) {
+        val before = held
+        if (before == null || seen.list != changes.base) {
             // Never built upon: with no revision named, the core sends the whole list.
             seen = seen.copy(list = null)
             return
         }
-        val next = held.toMutableList()
+        val next = before.toMutableList()
         for (op in changes.ops) {
             when (op) {
                 is ListOp.Remove -> next.removeAt(op.at.toInt())
