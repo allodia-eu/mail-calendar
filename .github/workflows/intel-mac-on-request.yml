@@ -1,0 +1,18 @@
+# The Intel Mac build on a pull request, for whoever asks: put the `intel-mac` label on it. Apart
+# from `intel-mac.yml` for the reason `ios-simulator-on-request.yml` gives, and used as it says.
+name: Intel Mac on request
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  intel-mac:
+    name: Intel Mac on request
+    if: github.event.label.name == 'intel-mac'
+    uses: ./.github/workflows/intel-mac.yml
+    # The bucket's key, for the build's own kache step.
+    secrets: inherit

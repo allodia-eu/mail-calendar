@@ -3,9 +3,9 @@
 // **inline** rather than as an alert: Settings is already a sheet on iOS, and a confirmation that
 // costs money reads better where the subscription it is about is still visible.
 //
-// ⚠️ **Apple draws three of the four writes, and never the checkout.** Starting one means sending
-// somebody to a payment page outside the app, which needs Apple's external-purchase-link
-// entitlement; on this platform buying is StoreKit's (`purchasing.md`).
+// The fourth write, the checkout, is the Mac download's alone (AllodiaCheckout.swift). In an App
+// Store build it would need Apple's external-purchase-link entitlement, so buying there is
+// StoreKit's (`purchasing.md`).
 
 import MailcalBindings
 import SwiftUI

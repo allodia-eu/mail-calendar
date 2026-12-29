@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the shared Rust core for every Apple slice and packages it for MailcalKit:
-#   1. cargo-build mailcal-ffi (the core, linked) for iOS device, iOS simulator, and Apple-silicon macOS
+#   1. cargo-build mailcal-ffi (the core, linked) for iOS device, iOS simulator, and macOS
 #   2. regenerate the UniFFI Swift bindings + localised L10n into Sources/MailcalBindings
 #   3. assemble Mailcal.xcframework (static slices + the C-module headers) into artifacts/
 #   4. build the `mailcal-mcp` stdio relay for macOS into artifacts/ (docs/mcp.md)
@@ -9,7 +9,10 @@
 #
 # Usage: build-core.sh [--slices <list>] [--no-device] [--release]
 #   --slices      Which slices to build and package, comma-separated from `device` (a physical
-#                 iPhone/iPad), `sim` (the iOS simulator) and `macos`. Default: all three. A slice
+#                 iPhone/iPad), `sim` (the iOS simulator), `macos` (Apple silicon) and `macos-intel`.
+#                 Default: the first three. Naming both Mac slices merges them into one universal
+#                 library and relay, which is what a release ships; a dev build needs its own
+#                 machine's alone. A slice
 #                 the xcframework does not carry is one the matching destination cannot link, so
 #                 narrow this only for a build that links one platform: CI's iOS job passes `sim`
 #                 alone, which is a whole cargo target triple's compile saved.
@@ -19,7 +22,8 @@
 #                 (`time`, `zerofrom`). It happens only when the sole slice is the host's own
 #                 triple; a cross-compiled slice builds every host proc macro before any target
 #                 crate wants one, which is why CI's macOS job asks for `sim,macos` and gets the
-#                 Mac slice for the cost of one extra cross-compile.
+#                 Mac slice for the cost of one extra cross-compile, and why packaging names
+#                 `macos-intel` before `macos`.
 #   --no-device   Short for `--slices sim,macos`. Never pass it when building something that will
 #                 run on a real iPhone/iPad (see .agents/skills/ios-device-bgsync).
 #   --release     Build the optimised `release` profile instead of `debug`. The packaging path
@@ -36,13 +40,13 @@ ARTIFACTS="$PKG/artifacts"
 IOS_DEPLOYMENT_TARGET=18.0
 MACOS_DEPLOYMENT_TARGET=15.0
 
-# Apple silicon only; add x86_64-apple-darwin if the Mac support policy ever widens.
-slice_triple() { # <device|sim|macos>
+slice_triple() { # <device|sim|macos|macos-intel>
   case "$1" in
     device) printf 'aarch64-apple-ios\n' ;;
     sim) printf 'aarch64-apple-ios-sim\n' ;;
     macos) printf 'aarch64-apple-darwin\n' ;;
-    *) echo "build-core: unknown slice '$1' (want: device, sim, macos)" >&2; exit 2 ;;
+    macos-intel) printf 'x86_64-apple-darwin\n' ;;
+    *) echo "build-core: unknown slice '$1' (want: device, sim, macos, macos-intel)" >&2; exit 2 ;;
   esac
 }
 TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
@@ -55,7 +59,7 @@ CARGO_PROFILE_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --slices)
-      IFS=',' read -r -a wanted <<<"${2:?--slices needs a comma-separated list of device, sim, macos}"
+      IFS=',' read -r -a wanted <<<"${2:?--slices needs a comma-separated list of device, sim, macos, macos-intel}"
       TARGETS=()
       for slice in "${wanted[@]}"; do TARGETS+=("$(slice_triple "$slice")"); done
       shift
@@ -109,7 +113,7 @@ for t in "${TARGETS[@]}"; do
         cargo rustc --manifest-path "$ROOT/Cargo.toml" -p mailcal-ffi "${BINDINGS_CRATE_TYPES[@]}" --target "$t" "${CARGO_PROFILE_ARGS[@]}" "${CORE_FEATURES[@]}"
       )
       ;;
-    aarch64-apple-darwin)
+    *-apple-darwin)
       (
         unset IPHONEOS_DEPLOYMENT_TARGET
         export MACOSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
@@ -199,9 +203,34 @@ echo "==> [3/3] Assembling Mailcal.xcframework (${TARGETS[*]})"
 XCF="$ARTIFACTS/Mailcal.xcframework"
 SLICE_ARGS=()
 SLICE_LIBS=()
+MAC_TARGETS=()
 for t in "${TARGETS[@]}"; do
-  SLICE_LIBS+=("$ROOT/target/$t/$PROFILE/libmailcal_bindings.a")
-  SLICE_ARGS+=(-library "$ROOT/target/$t/$PROFILE/libmailcal_bindings.a" -headers "$HDR")
+  [[ "$t" != *-apple-darwin ]] || MAC_TARGETS+=("$t")
+done
+
+# One file for every Mac architecture this build made: a framework takes one library per platform,
+# and the relay is one executable. Prints the path, which is cargo's own for a single architecture.
+mac_artifact() { # <file name in target/<triple>/<profile>>
+  local inputs=("${MAC_TARGETS[@]/#/$ROOT/target/}")
+  inputs=("${inputs[@]/%//$PROFILE/$1}")
+  if [[ "${#inputs[@]}" -gt 1 ]]; then
+    local merged="$ROOT/target/universal-apple-darwin/$PROFILE/$1"
+    mkdir -p "$(dirname "$merged")"
+    lipo -create "${inputs[@]}" -output "$merged"
+    inputs=("$merged")
+  fi
+  printf '%s\n' "${inputs[0]}"
+}
+
+for t in "${TARGETS[@]}"; do
+  [[ "$t" == *-apple-darwin ]] || SLICE_LIBS+=("$ROOT/target/$t/$PROFILE/libmailcal_bindings.a")
+done
+if [[ "${#MAC_TARGETS[@]}" -gt 0 ]]; then
+  MAC_LIB="$(mac_artifact libmailcal_bindings.a)"
+  SLICE_LIBS+=("$MAC_LIB")
+fi
+for lib in "${SLICE_LIBS[@]}"; do
+  SLICE_ARGS+=(-library "$lib" -headers "$HDR")
 done
 
 # What this framework is made of: the slice list, and the content of every archive and header going
@@ -275,13 +304,16 @@ echo "==> Done. Slices: $(ls "$XCF" | grep -v Info.plist | grep -v _CodeSignatur
 # slice has no Mac to put it on either. The Xcode copy phase warns in Debug and fails in Release
 # when it is missing, so an iOS-only build skipping it costs nothing and a packaging run, which
 # always carries every slice, still gets it.
-if [[ " ${TARGETS[*]} " == *" aarch64-apple-darwin "* ]]; then
+if [[ "${#MAC_TARGETS[@]}" -gt 0 ]]; then
   echo "==> [4/4] Building the MCP relay (macOS)"
   (
     unset IPHONEOS_DEPLOYMENT_TARGET
     export MACOSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
-    cargo build --manifest-path "$ROOT/Cargo.toml" -p mailcal-mcp-shim --bin mailcal-mcp \
-      --target aarch64-apple-darwin "${CARGO_PROFILE_ARGS[@]}"
+    for t in "${MAC_TARGETS[@]}"; do
+      cargo build --manifest-path "$ROOT/Cargo.toml" -p mailcal-mcp-shim --bin mailcal-mcp \
+        --target "$t" "${CARGO_PROFILE_ARGS[@]}"
+    done
   )
-  cp "$ROOT/target/aarch64-apple-darwin/$PROFILE/mailcal-mcp" "$ARTIFACTS/mailcal-mcp"
+  MAC_RELAY="$(mac_artifact mailcal-mcp)"
+  cp "$MAC_RELAY" "$ARTIFACTS/mailcal-mcp"
 fi

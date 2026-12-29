@@ -11,15 +11,20 @@ import SwiftUI
 
 /// The About detail, shared by the macOS sidebar, the iPad split and the iPhone hub.
 struct AboutSettingsView: View {
+    var updater: (any MacDownloadUpdater)?
+
     // The Apple frameworks this app draws with are the operating system's own, so `.apple`
-    // attributes the shared core and nothing else.
-    private let about = aboutInfo(platform: .apple)
+    // attributes the shared core and nothing else. The Mac download carries its updater besides.
+    private var about: AboutInfo { aboutInfo(platform: updater == nil ? .apple : .macDownload) }
 
     var body: some View {
         SettingsForm {
             Section {
                 LabeledContent(L10n.app_title(), value: L10n.about_version(version: about.version))
             }
+            #if os(macOS)
+            AboutUpdatesGroup(updater: updater)
+            #endif
             SettingsGroup(heading: L10n.about_support_heading(), description: L10n.about_support_description()) {
                 Text(about.supportUrl).textSelection(.enabled)
                 if let url = URL(string: about.supportUrl) {

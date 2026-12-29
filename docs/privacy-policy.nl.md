@@ -1,11 +1,11 @@
 # Privacybeleid: Allodia Mail & Calendar
 
-**Versie 2.14 · Van kracht: 2026-12-15**
+**Versie 2.15 · Van kracht: 2026-12-29**
 
 Allodia Mail & Calendar is een e-mail- en agenda-app die op je eigen apparaat draait en verbinding
 maakt met de e-mailprovider die **jij** kiest. Dit beleid legt in gewone taal uit wat dat betekent
 voor je gegevens: wat op je apparaat blijft (vrijwel alles), wat de app verstuurt en naar wie
-(standaard niets naar ons), en de twee dingen die je met ons kunt kiezen te delen (een
+(standaard niets over jou naar ons), en de twee dingen die je met ons kunt kiezen te delen (een
 Allodia-account, en gebruiksstatistieken, allebei uit tenzij je ze aanzet).
 
 Daarom heeft dit beleid twee helften. **Zonder Allodia-account**, zoals de app zich installeert,
@@ -20,7 +20,10 @@ e-mail (§3).
   je eigen e-mailprovider. Wij zitten niet in dat pad, we hebben geen servers in dat pad, en we
   kunnen je e-mail, je afspraken en je inloggegevens niet lezen.
 - **Standaard stuurt de app ons niets.** Geen telemetrie, geen crashrapporten, geen identifiers,
-  zelfs niet het feit dát je de app hebt geïnstalleerd.
+  zelfs niet het feit dát je de app hebt geïnstalleerd. De enige
+  uitzondering is de Mac-app die je bij ons downloadt in plaats van in de App Store: die vraagt één
+  keer per dag aan onze server of er een nieuwe versie is, en vertelt daarbij niets over jou. Je
+  kunt dat uitzetten (§9).
 - **Een Allodia-account is optioneel, en de app raadt het je aan.** Zodra je je eerste
   e-mailaccount toevoegt, biedt de app het aan als de makkelijkste weg, want het is wat je accounts
   gelijk houdt op al je apparaten. Je e-mail rechtstreeks koppelen staat op hetzelfde scherm en
@@ -64,9 +67,10 @@ bewaart, en zolang je niet zelf inlogt op een Allodia-account (§3), hebben wij 
 je. Inloggen voegt daar precies één ding aan toe, je lijst met e-mailaccounts, en §3 zegt exact wat
 daarin staat.
 
-De enige netwerkverbindingen die de app standaard maakt, lopen tussen je apparaat en **de e-mail-,
-agenda- en adresboekproviders die je koppelt**, via open standaarden (IMAP, SMTP, JMAP, CalDAV,
-CardDAV) of de eigen API van een provider (bijvoorbeeld Microsoft 365, of Google voor Gmail + Google Agenda). Je
+Afgezien van de updatecontrole van de Mac-app die je bij ons downloadt (§9), lopen de enige
+netwerkverbindingen die de app standaard maakt, tussen je apparaat en **de e-mail-, agenda- en
+adresboekproviders die je koppelt**, via open standaarden (IMAP, SMTP, JMAP, CalDAV, CardDAV) of de
+eigen API van een provider (bijvoorbeeld Microsoft 365, of Google voor Gmail + Google Agenda). Je
 provider verwerkt je e-mail onder **zijn** voorwaarden en privacybeleid, precies zoals bij elke
 andere e-mailapp; die relatie verandert niet doordat je de provider hier koppelt, en wij komen er
 niet bij in.
@@ -389,14 +393,22 @@ of stappen voorafgaand aan een overeenkomst wanneer je naar een aankoop informee
 
 ## 9. Appstores en updates
 
-Je installeert en werkt de app bij via Apple's App Store, Google Play of de Microsoft Store. De
-stores verwerken je aankoop- en apparaatgegevens als **zelfstandige verwerkingsverantwoordelijken**
-onder hun eigen privacybeleid, niet namens ons. Wat wij van hen ontvangen zijn geaggregeerde
-dashboards (installaties, actieve apparaten, versies van besturingssystemen, apparaatmodellen,
-crashstatistieken) die jou voor ons niet identificeren; of jouw apparaat daaraan bijdraagt, wordt
-bepaald door de deelinstellingen van je besturingssysteem. De app zelf bevat geen crashrapportage
-en doet zelf geen updatecontroles. Wat wij wél ontvangen als je in de app een abonnement koopt, en
+Je installeert en werkt de app bij via Apple's App Store, Google Play of de Microsoft Store, of je
+downloadt hem bij ons. De stores verwerken je aankoop- en apparaatgegevens als **zelfstandige
+verwerkingsverantwoordelijken** onder hun eigen privacybeleid, niet namens ons. Wat wij van hen
+ontvangen zijn geaggregeerde dashboards (installaties, actieve apparaten, versies van
+besturingssystemen, apparaatmodellen, crashstatistieken) die jou voor ons niet identificeren; of
+jouw apparaat daaraan bijdraagt, wordt bepaald door de deelinstellingen van je besturingssysteem. De
+app zelf bevat geen crashrapportage. Wat wij wél ontvangen als je in de app een abonnement koopt, en
 wat we daarvan bewaren, staat in §10.
+
+**De Mac-app die je bij ons downloadt, controleert zelf op updates**, omdat geen store dat daar
+doet. Dat gebeurt één keer per dag; je kunt het uitzetten in Instellingen → Over, en zelf
+controleren. Een controle vraagt onze eigen server in de EU om de lijst met versies. Daarbij gaan de
+naam en de versie van de app mee, geen identifier en niets over jou of je e-mail. Je IP-adres is
+technisch zichtbaar voor die server, zoals bij elke download, en wij leggen het niet vast.
+Grondslag: ons gerechtvaardigd belang om de app die je hebt geïnstalleerd veilig te houden (art. 6
+lid 1 onder f). Geen enkele andere versie van de app doet zelf updatecontroles.
 
 ## 10. Betalen voor Allodia Mail & Calendar
 

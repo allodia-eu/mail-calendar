@@ -51,6 +51,13 @@ public struct MailcalCommands: Commands {
                 .keyboardShortcut(",")
                 .disabled(!model.hasLaunched)
         }
+        // Where Mac apps that update themselves have it: under About, in the app menu.
+        CommandGroup(after: .appInfo) {
+            if let updater = model.updater {
+                Button(L10n.menu_check_for_updates()) { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            }
+        }
         #endif
         // In place of File ▸ New Window, which would open a second main window and with it a
         // second core (`AllodiaApp`).

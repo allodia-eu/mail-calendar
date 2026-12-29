@@ -1,0 +1,191 @@
+# The Mac app on an Intel Mac: compiled for one here, and started on one there.
+#
+# Two machines, because no single one can do both. GitHub's Intel image stops at an Xcode older
+# than the one this tree needs, and the image that has it is Apple silicon. So the second job
+# installs nothing and compiles nothing: it runs what the first one built.
+#
+# It asks two questions, which are the two that can differ by architecture: does the core answer
+# across the Swift binding, and does the app open its window with mail in it. Every rule and screen
+# is tested on Apple silicon (ci.yml, ios-simulator.yml).
+#
+# Where it runs is `ios-simulator.yml`'s arrangement: on `main`, beside `CI OK` rather than in it;
+# at a `v*` tag as a job of `ci.yml`, inside it; and on a pull request that carries the `intel-mac`
+# label, or by hand on a branch.
+name: Intel Mac
+
+on:
+  push:
+    branches: [main]
+    # As in ios-simulator.yml, and held to the same rule by `test_workflows.py`.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      - '!.agents/**'
+      - '!.claude/**'
+      - '!clients/android/**'
+      - '!clients/linux/**'
+      - '!clients/windows/**'
+      - '!docker/**'
+      - '!xtask/**'
+      - '!global.json'
+      - '!renovate.json'
+      - '!rust-nightly.toml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-mac-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The placeholders `ci.yml` builds with, and explains; `test_workflows.py` holds the copies equal.
+env:
+  MAILCAL_GOOGLE_DESKTOP_CLIENT_ID: "1234567890-ci.apps.googleusercontent.com"
+  MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET: "not-a-real-secret"
+  MAILCAL_GOOGLE_IOS_CLIENT_ID: "1234567890-ci-ios.apps.googleusercontent.com"
+  MAILCAL_GOOGLE_ANDROID_CLIENT_ID: "1234567890-ci-android.apps.googleusercontent.com"
+  MAILCAL_MS_CLIENT_ID: "00000000-0000-4000-8000-000000000000"
+  MAILCAL_ZOOM_CLIENT_ID: "ci-placeholder"
+  MAILCAL_ALLODIA_CLIENT_ID: "ci-placeholder"
+  MAILCAL_ALLODIA_HOST: "https://accounts.invalid"
+  ALLODIA_TELEMETRY_URL: "https://telemetry.invalid"
+  # The bucket the compiled crates are shared through (.github/actions/kache). Empty in a fork.
+  KACHE_S3_ENDPOINT: ${{ vars.KACHE_S3_ENDPOINT }}
+  KACHE_S3_REGION: ${{ vars.KACHE_S3_REGION }}
+  KACHE_S3_BUCKET: ${{ vars.KACHE_S3_BUCKET }}
+  KACHE_PULL_REQUEST_BUCKET: ${{ vars.KACHE_S3_PULL_REQUEST_BUCKET }}
+
+jobs:
+  build-intel:
+    name: Build for Intel
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      # The steps down to the core build are `ci.yml`'s Apple job's. The reasons are beside them there.
+      - name: Check out the product core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          [ -n "$channel" ] || { echo "no [toolchain] channel in rust-toolchain.toml" >&2; exit 1; }
+          echo "channel=$channel" >>"$GITHUB_OUTPUT"
+
+      - name: Install bash 5
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          brew install bash
+          bash --version | head -1
+          [ "$(bash -c 'printf %s "${BASH_VERSION%%.*}"')" -ge 5 ] ||
+            { echo "::error::bash on PATH is still $(bash --version | head -1)"; exit 1; }
+
+      - name: Set up Rust (x86_64-apple-darwin)
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: x86_64-apple-darwin
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: apple-intel
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Share compiled crates
+        uses: ./.github/actions/kache
+        with:
+          access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
+          secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build the Rust core -> XCFramework + bindings
+        run: ./clients/apple/Scripts/build-core.sh --slices macos-intel
+
+      # Through lib.sh for the brand, as in ci.yml. MACOS_EXCLUDED_ARCHS is what keeps every other
+      # build to Apple silicon (clients/apple/project.yml).
+      - name: Build the app and the headless verifier
+        run: |
+          . scripts/dev/lib.sh
+          cd clients/apple
+          xcodegen generate
+          brand_assert_expanded AllodiaMail.xcodeproj/project.pbxproj
+          for scheme in AllodiaMail MailcalVerify; do
+            xcodebuild -project AllodiaMail.xcodeproj -scheme "$scheme" \
+              -destination 'generic/platform=macOS' -configuration Debug \
+              -derivedDataPath build/DerivedData -quiet COMPILER_INDEX_STORE_ENABLE=NO \
+              ARCHS=x86_64 MACOS_EXCLUDED_ARCHS= build
+          done
+          mkdir -p "$RUNNER_TEMP/intel"
+          products=build/DerivedData/Build/Products/Debug
+          cp -R "$products/$APPLE_PRODUCT_NAME.app" "$products/MailcalVerify" "$RUNNER_TEMP/intel/"
+          [ "$(lipo -archs "$RUNNER_TEMP/intel/MailcalVerify")" = x86_64 ]
+          # A tar, because an artifact keeps neither the executable bit nor a framework's links.
+          tar -C "$RUNNER_TEMP/intel" -czf "$RUNNER_TEMP/intel-mac.tar.gz" .
+
+      - name: Hand the build to the Intel machine
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-mac
+          path: ${{ runner.temp }}/intel-mac.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  run-intel:
+    name: Start on Intel
+    needs: build-intel
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      # For the test agent's client alone, which is Python and needs nothing installed.
+      - name: Check out the product core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Take the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intel-mac
+          path: ${{ runner.temp }}
+
+      - name: Unpack it on an Intel processor
+        run: |
+          [ "$(uname -m)" = x86_64 ] || { echo "::error::this runner is $(uname -m), so nothing here would be Intel's"; exit 1; }
+          mkdir "$RUNNER_TEMP/intel"
+          tar -C "$RUNNER_TEMP/intel" -xzf "$RUNNER_TEMP/intel-mac.tar.gz"
+
+      - name: Run the headless FFI verifier (demo mode)
+        run: MAILCAL_DEMO=1 "$RUNNER_TEMP/intel/MailcalVerify"
+
+      # The showcase is in memory: no account, no network, nothing kept. A subject on screen is the
+      # whole way through: the core opened, projected a mailbox and SwiftUI drew it.
+      - name: Start the app and wait for its mail
+        run: |
+          app=$(find "$RUNNER_TEMP/intel" -maxdepth 1 -name '*.app')
+          name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          export MAILCAL_TEST_AGENT="$RUNNER_TEMP/agent/app.sock"
+          mkdir -m 700 "$RUNNER_TEMP/agent"
+          MAILCAL_SHOWCASE=en "$app/Contents/MacOS/$name" >"$RUNNER_TEMP/app.log" 2>&1 &
+          answers=$(printf '%s\n' \
+            '{"verb": "wait", "textLike": "Your June usage report", "timeoutMs": 60000}' \
+            "{\"verb\": \"screenshot\", \"path\": \"$RUNNER_TEMP/window.png\"}" |
+            python3 scripts/dev/agent.py --lines)
+          echo "$answers"
+          [ "$(grep -c '"ok": *true' <<<"$answers")" -eq 2 ] || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+
+      - name: Keep the window's picture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-mac-window
+          path: |
+            ${{ runner.temp }}/window.png
+            ${{ runner.temp }}/app.log
+          retention-days: 7
+          if-no-files-found: ignore

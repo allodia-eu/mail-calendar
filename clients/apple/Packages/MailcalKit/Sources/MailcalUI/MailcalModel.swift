@@ -342,6 +342,9 @@ final class MailboxModel {
     /// out-of-band transactions arrive on. Nil until `connect()` has an app to attach them to, and
     /// in a build carrying no Allodia registration it stays nil.
     @ObservationIgnored var allodiaPurchases: AllodiaPurchases?
+    /// Set in the Mac download alone (MacDownload.swift), which therefore also sells through
+    /// Allodia's own checkout: Apple's rules bind what the App Store distributes.
+    @ObservationIgnored var updater: (any MacDownloadUpdater)?
     @ObservationIgnored private var pump: Task<Void, Never>?
     /// The pending search dispatch, cancelled by the next keystroke; see
     /// `MailboxModel.search(_:)` for why typing does not mean searching.

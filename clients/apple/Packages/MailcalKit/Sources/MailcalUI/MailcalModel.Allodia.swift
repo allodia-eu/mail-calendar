@@ -12,6 +12,8 @@ struct AllodiaCardHeld: Equatable {
     var card: AllodiaCard?
     /// The last end-of-session page opened, so each opens once.
     var endSessionOpened: UInt64 = 0
+    /// The last payment page opened, so each opens once.
+    var checkoutOpened: UInt64 = 0
     /// The subscription section as the core last drew it, read on the same signal.
     var subscription: AllodiaSubscriptionCard?
 }
@@ -58,6 +60,7 @@ extension MailboxModel {
         if fresh != allodia.card { allodia.card = fresh }
         let subscription = app.allodiaSubscriptionCard()
         if subscription != allodia.subscription { allodia.subscription = subscription }
+        openAllodiaCheckoutPage()
     }
 
     /// Opens the service's own account page. A page, not a flow: nothing is pending and nothing
