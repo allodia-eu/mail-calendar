@@ -366,6 +366,7 @@ pub(crate) fn build_accounts(
         app,
         account_connect_errors: Mutex::new(account_errors),
         notice_book: Mutex::default(),
+        waiting_update: Mutex::default(),
         registry,
         _in_use: in_use,
         background,

@@ -39,9 +39,12 @@ bind only the build Apple distributes: what updates the app, and who sells the s
    replaced together.
 6. **Files are published before the feed that names them**, and a published version is never
    replaced.
-7. **It checks once a day from the start, and always asks before it installs.** A switch in
-   Settings → About turns the check off. The request carries the app's name and version and no
-   identifier; Sparkle's system profile stays off.
+7. **It checks once a day from the start, and installs what it finds when the app quits.** The
+   version is downloaded in the background, and a notice says it is ready and offers to restart
+   ([`updates.md`](updates.md)). A switch in Settings → About turns the check off, and another the
+   downloading and installing; a version found then waits for the person. So does one Sparkle
+   cannot install by itself, because the app's folder needs an administrator. The request carries
+   the app's name and version and no identifier; Sparkle's system profile stays off.
 8. **It updates only once it has been moved out of the download.** Until Finder moves it, macOS runs
    a downloaded app from a read-only place, where Sparkle cannot replace it: the daily check fails
    in the log alone, and a check by hand says why. So the `.dmg` shows the Applications folder

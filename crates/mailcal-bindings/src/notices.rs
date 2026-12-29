@@ -33,6 +33,9 @@ mod replies;
 mod unsaved;
 pub(crate) use unsaved::{SETTINGS_NOT_SAVED, UnsavedSignIn};
 
+#[path = "notices_update.rs"]
+mod update;
+
 #[path = "notices_zoom.rs"]
 mod zoom;
 
@@ -66,6 +69,8 @@ pub(crate) struct NoticeFacts<'a> {
     pub(crate) zoom_sign_ins_ended: &'a [(String, String)],
     /// A Zoom sign-in is out.
     pub(crate) zoom_signing_in: bool,
+    /// The newer version of the app the host reported.
+    pub(crate) update: Option<&'a crate::WaitingUpdate>,
 }
 
 /// A notice's identity: its kind and the account it is about. Never parsed; only compared.
@@ -348,6 +353,7 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
     questions::raise(facts, &mut raised);
     replies::raise(facts, &mut raised);
     zoom::raise(facts, &mut raised);
+    update::raise(facts, &mut raised);
     zoom::mark_running(facts, &mut raised);
     raised
 }

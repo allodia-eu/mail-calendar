@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::{
     Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens, NoticesSnapshot,
+    WaitingUpdate,
     notices::{Dismissal, NoticeFacts, raise},
 };
 
@@ -38,6 +39,11 @@ impl MailcalApp {
             .zoom()
             .is_some_and(|out| out.working);
         let sign_ins_not_saved = self.unsaved_sign_ins(&connectivity, &addresses);
+        let update = self
+            .waiting_update
+            .lock()
+            .expect("waiting-update mutex poisoned")
+            .clone();
         let facts = NoticeFacts {
             connectivity: &connectivity,
             skipped_at_launch,
@@ -50,6 +56,7 @@ impl MailcalApp {
             signing_in: signing_in.as_deref(),
             zoom_sign_ins_ended: &zoom_sign_ins_ended,
             zoom_signing_in,
+            update: update.as_ref(),
             settings_not_saved: self.app.preferences_not_saved(),
             sign_ins_not_saved: &sign_ins_not_saved,
         };
@@ -125,6 +132,10 @@ impl MailcalApp {
                 }
                 None => {}
             },
+            NoticeIntent::ReportUpdate { waiting } => {
+                drop(book);
+                self.report_update(waiting);
+            }
             NoticeIntent::RemedyFailed { id } => {
                 if book.note_remedy_failed(&id) {
                     drop(book);
@@ -165,6 +176,19 @@ impl MailcalApp {
                 }
             }
         }
+    }
+
+    fn report_update(&self, waiting: Option<WaitingUpdate>) {
+        let mut held = self
+            .waiting_update
+            .lock()
+            .expect("waiting-update mutex poisoned");
+        if *held == waiting {
+            return;
+        }
+        *held = waiting;
+        drop(held);
+        self.app.signal_notices();
     }
 
     /// A re-dial has ended: every retried notice still in force did not get through, and says so.

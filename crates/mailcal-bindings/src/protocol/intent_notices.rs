@@ -3,10 +3,13 @@
 
 use uniffi::Enum;
 
-/// What the person did to a notice, named by its `Notice::id` (`docs/notices.md`).
+use crate::WaitingUpdate;
+
+/// What the person did to a notice, named by its `Notice::id` (`docs/notices.md`), and the one fact
+/// only a host can report.
 ///
-/// Both are ignored for a notice no longer in force, so a host answering a snapshot that has
-/// since moved does no harm.
+/// One naming a notice is ignored for a notice no longer in force, so a host answering a
+/// snapshot that has since moved does no harm.
 #[derive(Debug, Clone, PartialEq, Eq, Enum)]
 pub enum NoticeIntent {
     /// Close a notice whose `dismissible` is set. Ignored for any other.
@@ -28,5 +31,12 @@ pub enum NoticeIntent {
     RemedyFailed {
         /// The notice's `id`.
         id: String,
+    },
+    /// What the host knows of a newer version of the app, `None` once none waits
+    /// (`docs/updates.md`). Reported again whenever that changes; the same report twice does
+    /// nothing.
+    ReportUpdate {
+        /// The version that waits.
+        waiting: Option<WaitingUpdate>,
     },
 }

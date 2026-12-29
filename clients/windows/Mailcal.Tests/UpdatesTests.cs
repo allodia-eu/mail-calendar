@@ -11,6 +11,7 @@
 
 using System;
 using Allodia.Mailcal.Services;
+using uniffi.mailcal_bindings;
 using Xunit;
 
 namespace Mailcal.Tests;
@@ -49,6 +50,16 @@ public class UpdatesTests
         Assert.Equal(
             UpdateChannel.Hosted,
             Updates.ChannelFor(packaged: true, updateSource: new Uri("https://d/x.appinstaller")));
+    }
+
+    [Fact]
+    public void OnlyAStagedVersionIsReportedAndOnlyFromAppInstaller()
+    {
+        Assert.IsType<WaitingUpdate.InstallsOnNextStart>(Updates.Waiting(UpdateChannel.Hosted, () => true));
+        Assert.Null(Updates.Waiting(UpdateChannel.Hosted, () => false));
+        // The Store's own updates page answers for these; Windows is not even asked.
+        Assert.Null(Updates.Waiting(UpdateChannel.Store, () => throw new InvalidOperationException()));
+        Assert.Null(Updates.Waiting(UpdateChannel.None, () => throw new InvalidOperationException()));
     }
 
     [Fact]

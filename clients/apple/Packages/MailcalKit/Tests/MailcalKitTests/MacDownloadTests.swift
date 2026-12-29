@@ -3,15 +3,22 @@
 
 import Foundation
 import MailcalBindings
+import Observation
 import Testing
 
 @testable import MailcalUI
 
 @MainActor
+@Observable
 private final class StubUpdater: MacDownloadUpdater {
     var canCheckForUpdates = true
     var checksAutomatically = false
-    func checkForUpdates() {}
+    var installsAutomatically = false
+    var waiting: MacWaitingUpdate?
+    var checks = 0
+    var restarts = 0
+    func checkForUpdates() { checks += 1 }
+    func restartToUpdate() { restarts += 1 }
 }
 
 @MainActor
@@ -34,6 +41,44 @@ struct MacDownloadTests {
     @Test func onlyTheDownloadSellsThroughAllodiasCheckout() {
         #expect(!AppSession().model.sellsThroughAllodiaCheckout)
         #expect(AppSession(updater: StubUpdater()).model.sellsThroughAllodiaCheckout)
+    }
+
+    /// Only a version already on this Mac is said to install on quit, and a restart is offered only
+    /// while it would close nothing being written.
+    @Test func aWaitingUpdateIsReportedAsFarAsItHasCome() {
+        let ready = MacWaitingUpdate.installsOnQuit(version: "1.2")
+        #expect(ready.reported(writing: false) == .installsOnQuit(version: "1.2", canRestart: true))
+        #expect(ready.reported(writing: true) == .installsOnQuit(version: "1.2", canRestart: false))
+        #expect(
+            MacWaitingUpdate.available(version: "1.2").reported(writing: false)
+                == .available(version: "1.2"))
+    }
+
+    #if os(macOS)
+    /// A restart would close the message, whichever window it is written in.
+    @Test func aMessageOpenInTheMainWindowIsBeingWritten() {
+        let session = AppSession()
+        session.drafts.inMainWindow = true
+        #expect(session.writing)
+        session.drafts.inMainWindow = false
+        #expect(!session.writing)
+    }
+    #endif
+
+    /// A notice's buttons reach the updater, and a build without one ignores them.
+    @Test func theNoticesButtonsReachTheUpdater() async {
+        let updater = StubUpdater()
+        let notice = Notice(
+            id: "update", kind: .updateWaiting(update: .installsOnQuit(version: "1.2", canRestart: true)),
+            title: NoticeText(key: "notice_update_ready_version", args: ["version": "1.2"]),
+            detail: nil, severity: .informational, screens: .everywhere, account: nil, mark: nil,
+            action: .restartToUpdate, actionLabel: nil, dismissible: true, remedyFailed: false)
+        await AppSession(updater: updater).model.runNoticeAction(notice, .viewUpdate) { _ in }
+        #expect(updater.checks == 1)
+        await AppSession(updater: updater).model.runNoticeAction(notice, .restartToUpdate) { _ in }
+        #expect(updater.restarts == 1)
+        await AppSession().model.runNoticeAction(notice, .restartToUpdate) { _ in }
+        #expect(updater.restarts == 1)
     }
 
     /// A payment page opens once for each time the core names one, and never in a build the App

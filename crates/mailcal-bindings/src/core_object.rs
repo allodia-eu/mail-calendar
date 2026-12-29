@@ -29,6 +29,8 @@ pub struct MailcalApp {
     /// When each notice was first raised, and which were dismissed or reported as failed; see
     /// [`notices`].
     pub(crate) notice_book: Mutex<notices::NoticeBook>,
+    /// The newer version of the app the host reported (`NoticeIntent::ReportUpdate`).
+    pub(crate) waiting_update: Mutex<Option<crate::WaitingUpdate>>,
     /// Each connected account's config, keyed by account id; shared with the on-demand
     /// [`HostConnector`] and re-read when a sync-depth change reconnects an account's providers.
     pub(crate) registry: SharedRegistry,

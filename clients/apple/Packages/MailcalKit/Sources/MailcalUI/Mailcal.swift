@@ -296,6 +296,7 @@ public struct ContentView: View {
             // Attached here rather than to the `WindowGroup`, for the reason the mail-link
             // routing below is: both need this view's model.
             .toolbar { windowToolbar }
+            .onChange(of: compose != nil) { _, open in desktopDrafts.inMainWindow = open }
             // Under the toolbar's field, in the window rather than in a popover: a popover takes
             // the key window, and the field would lose the focus that keeps the list up.
             .overlay(alignment: .top) { recentSearchesPanel }

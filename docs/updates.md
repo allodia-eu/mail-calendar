@@ -31,9 +31,48 @@ Three rules bind every platform:
   its own schedule and applies at the next launch, the copy says that, because "updating now" that
   visibly does nothing is worse than an honest wait.
 
-Nothing here belongs in the core. It is not a product decision dressed as a platform detail: there
-is no shared state, no snapshot and no intent, only a different OS API per platform answering a
-question only that OS can. The core supplies the running version through `AboutInfo` and stops there.
+The check does not belong in the core: it is a different OS API per platform answering a question
+only that OS can. The core supplies the running version through `AboutInfo`, and decides the notice
+below.
+
+## The notice
+
+**A newer version that waits is said once, quietly**, as an ordinary notice
+([`notices.md`](notices.md)). The client finds out how far the version has come and reports it
+(`NoticeIntent::ReportUpdate`); the core decides what is said and offered.
+
+| What the client knows (`WaitingUpdate`) | What is said | Offered |
+|---|---|---|
+| `Available`: found, not on the device | "Version 1.2 is available." | View update |
+| `InstallsOnQuit`: on the device | "Version 1.2 is ready. It will be installed when you quit." | Restart now |
+| `InstallsOnNextStart`: on the device, the system installs it as the app is opened again | "An update is ready. It will be installed the next time you start." | |
+| `Installed`: on disk, this process is the older one | "A new version is installed. Close the app and open it again to use it." | |
+
+- **It never interrupts**: no window, no focus taken, no system notification, no badge. It is
+  Informational, so any fault is drawn first, and it can be closed. Closing it holds for that
+  version at that stage, until the app closes; where the client reports no version (Windows, Linux)
+  it holds for any, since the words would be the same.
+- **It says no more than is known.** A client that cannot tell a version on the device from one that
+  is merely published reports `Available` or nothing. One that cannot tell at all reports nothing,
+  and its silence is never shown as "up to date".
+- **Restart now is offered only while nothing is being written.** An open message or event would be
+  closed with the app, and what was typed since the last save lost ([`drafts.md`](drafts.md)).
+- **Only the platform's own updater installs.** A client whose updates belong to a package manager
+  starts nothing, and offers no button.
+
+| | Notice | From |
+|---|:---:|---|
+| **macOS**, our own download | ✅ | Sparkle |
+| **Windows**, our own download | ✅ | a version App Installer has staged and not registered (`PackageDeploymentManager.IsPackageRegistrationPending`) |
+| **Windows** and **macOS**, the stores | — | the store updates the app and says so itself |
+| **iOS / iPadOS**, **Android** | — | the store updates the app and says so itself |
+| **Linux**, Flatpak | ✅ | `/app/.updated`, which Flatpak writes into a version once it is replaced |
+| **Linux**, `.deb` and AUR | ✅ | the installed metainfo naming a newer version than the one running |
+| **Linux**, snap | — | snapd replaces the app only once it is closed, and its desktop integration says so |
+
+On Linux a version that is not installed yet is not announced. Flatpak's portal would ask the remote
+every half hour on the app's behalf, apt's lists are as old as their last refresh, and pacman does
+not know what the AUR holds.
 
 ## Per platform
 
@@ -92,15 +131,19 @@ built here and draws no group.
 
 - **Store**: Apple gives an app no way to ask whether an update waits, so the group names the App
   Store and opens its updates page, where the answer is.
-- **Download**: a button, and a switch for checking automatically. Sparkle's own windows give the
-  answer, in the app's language: this is the latest version, an update with **Install**, or that
-  the check failed. Each check's outcome is in the diagnostic log.
+- **Download**: a button, a switch for checking automatically and one for downloading and
+  installing automatically, held while the first is off. Both are on from the start. Sparkle's own
+  windows answer the button, in the app's language: this is the latest version, an update with
+  **Install**, or that the check failed. Each check's outcome is in the diagnostic log.
+
+  What a daily check finds is downloaded in the background and installed when the app quits. Sparkle
+  would open its window after a week, or at once where it needs an administrator's permission or
+  automatic installing is off; the app takes each of these over and draws the notice instead
+  (`SparkleUpdater`). While a version is ready the button is held, and the group says why.
 
 ## Known gaps
 
 - **Only Windows and macOS ship it.** The remaining rows above are the work, not a decision that those platforms
   do not need it.
-- **No notification.** A waiting update is visible in Settings and nowhere else. A mail client that
-  interrupts to talk about itself is a trade worth refusing until asked for.
 - **Nothing reports a channel that has gone quiet.** An installation whose `.appinstaller` URL stops
   resolving reports "could not check" when someone looks, and nothing when nobody does.

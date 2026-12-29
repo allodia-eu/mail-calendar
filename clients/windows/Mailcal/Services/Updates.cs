@@ -9,6 +9,7 @@
 // `Package.Current` read it depends on stays in AppIdentity, as every other one does.
 
 using System;
+using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Services;
 
@@ -46,6 +47,13 @@ internal static class Updates
         !packaged ? UpdateChannel.None
         : updateSource is null ? UpdateChannel.Store
         : UpdateChannel.Hosted;
+
+    /// <summary>The waiting update to tell the core about, or null for none (docs/updates.md).</summary>
+    /// <remarks>
+    /// Only App Installer's channel is asked: the Store says for itself what it does.
+    /// </remarks>
+    internal static WaitingUpdate? Waiting(UpdateChannel channel, Func<bool> staged) =>
+        channel == UpdateChannel.Hosted && staged() ? new WaitingUpdate.InstallsOnNextStart() : null;
 
     /// <summary>The log line written as a check starts.</summary>
     internal static string CheckStartedLine(UpdateChannel channel) =>

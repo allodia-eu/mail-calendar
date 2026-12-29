@@ -48,6 +48,10 @@ public struct ComposerWindowID: Codable, Hashable {
 final class DesktopDrafts {
     /// What each open composer window is writing, keyed by the window's id.
     private(set) var contexts: [UUID: ComposeContext] = [:]
+    /// Whether the main window's own composer is open, which keeps its draft in that view.
+    var inMainWindow = false
+    /// Whether any message is being written, in whichever window.
+    var writing: Bool { inMainWindow || !contexts.isEmpty }
 
     /// Registers a draft and answers the id its window opens under.
     func open(_ context: ComposeContext) -> ComposerWindowID {
@@ -105,6 +109,7 @@ private struct ClosesItsWindows: ViewModifier {
             for window in drafts.openWindows {
                 dismissWindow(id: DesktopWindow.composer, value: window)
             }
+            drafts.inMainWindow = false
             dismissWindow(id: DesktopWindow.event)
             dismissWindow(id: DesktopWindow.settings)
         }

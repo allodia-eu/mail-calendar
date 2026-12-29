@@ -35,6 +35,7 @@ public final class AppSession {
         model.updater = updater
         #if os(macOS)
         events = EventSurfaces(model: model)
+        if let updater { reportUpdates(from: updater) }
         #endif
         #if DEBUG
         TestAgent.start()

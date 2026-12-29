@@ -339,7 +339,8 @@ SUPublicEDKey=$MAILCAL_MAC_UPDATE_KEY
 SUVerifyUpdateBeforeExtraction=true
 SURequireSignedFeed=true
 SUAllowsPackageUpdates=false
-SUAllowsAutomaticUpdates=false
+SUAllowsAutomaticUpdates=true
+SUAutomaticallyUpdate=true
 SUEnableAutomaticChecks=true
 EOF
   echo "    updater: Sparkle, asking $MAILCAL_MAC_FEED_URL"

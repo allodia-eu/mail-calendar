@@ -191,6 +191,33 @@ pub enum NoticeKind {
     /// The account's automatic reply is on and inside its window, so everyone it answers who
     /// writes gets it (`docs/automatic-replies.md`). The person's own choice: it can be closed.
     AutomaticRepliesOn,
+    /// A newer version of the app waits, as the host reported it (`docs/updates.md`).
+    UpdateWaiting {
+        /// How far it has come, which is what the words promise.
+        update: WaitingUpdate,
+    },
+}
+
+/// How far a newer version of the app has come on this device. Only the host can tell, from what
+/// updates it, and reports it as `NoticeIntent::ReportUpdate` (`docs/updates.md`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum WaitingUpdate {
+    /// Found and not on the device: the person starts it.
+    Available {
+        /// The version, as a person reads it.
+        version: String,
+    },
+    /// On the device, and installed when the app quits.
+    InstallsOnQuit {
+        /// The version, as a person reads it.
+        version: String,
+        /// Whether the host can restart now without losing anything being written.
+        can_restart: bool,
+    },
+    /// On the device, and installed by the system as the app is opened again.
+    InstallsOnNextStart,
+    /// Already installed: this process is the version before it.
+    Installed,
 }
 
 /// How much of what the person relies on a notice touches (`docs/notices.md` rule 4).
@@ -257,4 +284,8 @@ pub enum NoticeAction {
     /// with `AutomaticRepliesIntent::TurnOff` naming the notice's `account`. While it is written
     /// the notice is `running`.
     TurnOffAutomaticReplies,
+    /// Show the waiting update, and how to install it, in the updater's own window.
+    ViewUpdate,
+    /// Install the update that is on the device, and open the app again.
+    RestartToUpdate,
 }
