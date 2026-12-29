@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use gtk::glib;
-use mailcal_bindings::{ListFeed, ListFeedSeen, ListFeedUpdate, ListUpdate, MailcalApp};
+use mailcal_bindings::{ListFeed, ListFeedSeen, ListFeedUpdate, MailcalApp};
 
 use super::{AppInput, AppModel, mailbox_snapshot::HeldSnapshot};
 
@@ -56,23 +56,12 @@ impl FeedWait {
 impl AppModel {
     /// Takes in what the feed answered, and asks for what comes after it.
     pub(super) fn list_fed(&mut self, update: ListFeedUpdate, input: &relm4::Sender<AppInput>) {
-        let opened = match &update.list {
-            Some(ListUpdate::Window { .. }) => Some(true),
-            Some(ListUpdate::Elsewhere { .. }) => Some(false),
-            _ => None,
-        };
         self.snapshot.take_in(update);
         self.selection.retain_listed(&self.snapshot.rows);
         #[cfg(any(debug_assertions, feature = "dev-harness"))]
         {
             self.apply_debug_open_hook();
             crate::agent::surface_changed();
-        }
-        match opened {
-            Some(true) => self.retry_notified_message(),
-            // The snapshot of the list it names may still be on its way, and has its own retry.
-            Some(false) => self.look_for_notified_message(),
-            None => {}
         }
         if let Some(wait) = &mut self.list_feed {
             wait.ask(self.snapshot.seen(), input);

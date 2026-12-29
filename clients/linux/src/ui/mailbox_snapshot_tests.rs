@@ -1,8 +1,8 @@
 //! The rows and the pane the list feed brings, over the snapshot the core publishes.
 
 use mailcal_bindings::{
-    AccountRow, Intent, ListFeedPane, ListFeedUpdate, ListOp, ListUpdate, MailboxListSnapshot,
-    SnapshotRow,
+    AccountRow, EmptyReason, Intent, ListFeedPane, ListFeedUpdate, ListName, ListOp, ListUpdate,
+    MailboxListSnapshot, SnapshotRow, ViewMode,
 };
 
 use super::HeldSnapshot;
@@ -32,28 +32,61 @@ fn names(held: &HeldSnapshot) -> String {
     names.join(" ")
 }
 
-fn update(list: ListUpdate, more: bool) -> ListFeedUpdate {
+/// The unified inbox, or the folder `folder` of the account "fixture".
+fn list_name(folder: Option<&str>) -> ListName {
+    ListName {
+        selected_account: folder.map(|_| "fixture".to_owned()),
+        selected: folder.map(str::to_owned),
+        showing_outbox: false,
+        mode: ViewMode::Threaded,
+    }
+}
+
+fn update(list: Option<ListUpdate>, more: bool) -> ListFeedUpdate {
     ListFeedUpdate {
-        list: Some(list),
+        list,
+        name: list_name(None),
         more,
+        empty_reason: None,
         pane: None,
     }
 }
 
 fn window(revision: u64, names: &str) -> ListFeedUpdate {
     let rows = rows(names);
-    update(ListUpdate::Window { revision, rows }, false)
+    update(Some(ListUpdate::Window { revision, rows }), false)
+}
+
+fn window_of(folder: &str, revision: u64, names: &str) -> ListFeedUpdate {
+    ListFeedUpdate {
+        name: list_name(Some(folder)),
+        ..window(revision, names)
+    }
+}
+
+/// What the core publishes of a folder.
+fn published(folder: &str, names: &str) -> MailboxListSnapshot {
+    MailboxListSnapshot {
+        selected_account: Some("fixture".to_owned()),
+        selected: Some(folder.to_owned()),
+        ..snapshot(rows(names))
+    }
+}
+
+fn open(folder: &str) -> Intent {
+    Intent::SelectFolder {
+        account: "fixture".to_owned(),
+        key: folder.to_owned(),
+    }
 }
 
 fn changes(base: u64, revision: u64, ops: Vec<ListOp>) -> ListFeedUpdate {
-    update(
-        ListUpdate::Changes {
-            base,
-            revision,
-            ops,
-        },
-        false,
-    )
+    let changes = ListUpdate::Changes {
+        base,
+        revision,
+        ops,
+    };
+    update(Some(changes), false)
 }
 
 /// A list the core published, then the feed's window over it.
@@ -130,11 +163,7 @@ fn an_answer_without_changes_is_still_an_answer() {
 fn whether_more_rows_follow_is_in_every_answer() {
     let mut held = fed("a b");
     assert_eq!((held.total, held.total_is_exact), (2, true));
-    held.take_in(ListFeedUpdate {
-        list: None,
-        more: true,
-        pane: None,
-    });
+    held.take_in(update(None, true));
     assert!(held.total > 2 && !held.total_is_exact);
     // The snapshot's own count says nothing about the fed rows.
     held.replace(snapshot(rows("p")));
@@ -144,7 +173,6 @@ fn whether_more_rows_follow_is_in_every_answer() {
 #[test]
 fn a_list_that_is_not_fed_is_the_cores_own_until_the_next_window() {
     let mut held = fed("a b");
-    let first = held.fed_list();
     held.replace(MailboxListSnapshot {
         showing_drafts: true,
         ..snapshot(rows("found also"))
@@ -152,46 +180,97 @@ fn a_list_that_is_not_fed_is_the_cores_own_until_the_next_window() {
     assert_eq!(names(&held), "a b", "the snapshot's rows are not drawn");
     assert!(held.showing_drafts, "the rest of it is");
 
-    held.take_in(update(ListUpdate::Elsewhere { revision: 2 }, false));
+    held.take_in(update(Some(ListUpdate::Elsewhere { revision: 2 }), false));
     assert_eq!((names(&held).as_str(), held.total), ("found also", 2));
-    assert_eq!((held.seen().list, held.fed_list()), (Some(2), None));
+    assert_eq!((held.seen().list, held.is_fed()), (Some(2), false));
     held.replace(snapshot(rows("found")));
     assert_eq!(names(&held), "found");
 
     held.take_in(window(3, "a b c"));
-    assert_eq!(names(&held), "a b c");
-    assert_ne!(held.fed_list(), first, "back at the top");
+    assert_eq!((names(&held).as_str(), held.is_fed()), ("a b c", true));
+}
+
+/// The feed can be ahead of the snapshot and behind it.
+#[test]
+fn a_window_of_another_list_is_kept_until_that_list_is_on_screen() {
+    let mut held = fed("a b");
+    held.take_in(window_of("sent", 2, "s t"));
+    assert_eq!((names(&held).as_str(), held.is_fed()), ("published", false));
+    assert_eq!(held.seen().list, Some(2), "taken in all the same");
+
+    held.take_in(ListFeedUpdate {
+        name: list_name(Some("sent")),
+        ..changes(2, 3, vec![ListOp::Remove { at: 0 }])
+    });
+    held.replace(published("sent", "s t"));
+    assert_eq!((names(&held).as_str(), held.is_fed()), ("t", true));
+
+    held.replace(published("archive", "z"));
+    assert_eq!((names(&held).as_str(), held.is_fed()), ("z", false));
+    held.take_in(window_of("archive", 4, "z y"));
+    assert_eq!(names(&held), "z y");
+}
+
+#[test]
+fn a_fed_list_says_itself_why_it_is_empty() {
+    let mut held = fed("a");
+    held.take_in(ListFeedUpdate {
+        empty_reason: Some(EmptyReason::NoMail),
+        ..changes(1, 2, vec![ListOp::Remove { at: 0 }])
+    });
+    assert!(held.rows.is_empty());
+    assert_eq!(held.empty_reason, Some(EmptyReason::NoMail));
+
+    held.replace(MailboxListSnapshot {
+        empty_reason: None,
+        ..snapshot(rows("a"))
+    });
+    assert_eq!(held.empty_reason, Some(EmptyReason::NoMail));
+    held.take_in(window(3, "b"));
+    held.replace(MailboxListSnapshot {
+        empty_reason: Some(EmptyReason::NoMail),
+        ..snapshot(Vec::new())
+    });
+    assert_eq!((names(&held).as_str(), &held.empty_reason), ("b", &None));
 }
 
 /// A window nobody asked for is the same list: the reader stays where they are, with the same
 /// rows picked, wherever those are now.
 #[test]
-fn only_a_list_the_person_opened_starts_at_its_top() {
-    let mut held = fed("a b c");
-    let first = held.fed_list();
+fn only_a_list_the_person_opened_again_starts_at_its_top() {
+    let mut held = HeldSnapshot::new(published("inbox", "a"));
+    held.take_in(window_of("inbox", 1, "a b c"));
+    let first = held.reopened();
     let mut selection = Selection::default();
     selection.click(&held.rows, 1, SelectMode::Replace);
 
-    held.take_in(window(2, "x c b"));
+    held.take_in(window_of("inbox", 2, "x c b"));
     selection.retain_listed(&held.rows);
-    assert_eq!(held.fed_list(), first);
     assert!(selection.contains(&held.rows[2]) && selection.summary().count == 1);
-
     held.dispatched(&Intent::ShowMore);
-    held.take_in(window(3, "x c b"));
-    assert_eq!(held.fed_list(), first);
+    held.take_in(window_of("inbox", 3, "x c b"));
+    assert_eq!(held.reopened(), first);
 
-    held.dispatched(&Intent::SelectFolder {
-        account: "fixture".to_owned(),
-        key: "sent".to_owned(),
+    held.dispatched(&open("inbox"));
+    held.take_in(ListFeedUpdate {
+        name: list_name(Some("inbox")),
+        ..changes(3, 4, Vec::new())
     });
-    held.take_in(changes(3, 4, Vec::new()));
-    assert_eq!(held.fed_list(), first, "the old list, still on its way out");
-    held.take_in(window(5, "s"));
-    let sent = held.fed_list();
-    assert_ne!(sent, first);
-    held.take_in(window(6, "s"));
-    assert_eq!(held.fed_list(), sent, "once for each time it is opened");
+    held.take_in(window_of("sent", 5, "s"));
+    assert_eq!(held.reopened(), first, "another list is no answer");
+    held.take_in(window_of("inbox", 6, "x c b"));
+    let again = held.reopened();
+    assert_ne!(again, first);
+    held.take_in(window_of("inbox", 7, "x c b"));
+    assert_eq!(held.reopened(), again, "once for each time it is opened");
+
+    // The name on screen is what moves the list to the top of another folder.
+    held.dispatched(&open("inbox"));
+    held.dispatched(&open("sent"));
+    held.take_in(window_of("inbox", 8, "x c b"));
+    held.replace(published("sent", "s"));
+    held.take_in(window_of("sent", 9, "s"));
+    assert_eq!(held.reopened(), again);
 }
 
 fn account(id: &str, expanded: bool) -> AccountRow {
@@ -203,32 +282,41 @@ fn account(id: &str, expanded: bool) -> AccountRow {
     }
 }
 
+/// An account just added is in the snapshot first, and a mail link that waited for it opens on
+/// what the snapshot says (`AppModel::account_added`).
 #[test]
-fn the_pane_is_the_feeds_until_the_accounts_are_others() {
+fn the_pane_is_the_feeds_while_it_has_the_accounts_there_are() {
     let published = |ids: &[&str]| MailboxListSnapshot {
         accounts: ids.iter().map(|id| account(id, false)).collect(),
         unified_unread: 9,
         ..empty_mailbox()
     };
-    let mut held = HeldSnapshot::new(published(&["one"]));
-    held.take_in(ListFeedUpdate {
-        list: None,
-        more: false,
+    let pane = |revision, ids: &[&str]| ListFeedUpdate {
         pane: Some(ListFeedPane {
-            revision: 4,
-            accounts: vec![account("one", true)],
+            revision,
+            accounts: ids.iter().map(|id| account(id, true)).collect(),
             account_folders: Vec::new(),
             unified_expanded: true,
             unified_unread: 3,
         }),
-    });
-    assert_eq!(held.seen().pane, Some(4));
+        ..update(None, false)
+    };
+    let mut held = HeldSnapshot::new(published(&[]));
+    held.take_in(pane(4, &[]));
+    assert_eq!((held.seen().pane, held.unified_unread), (Some(4), 3));
+    held.replace(published(&["one"]));
+    assert_eq!((held.accounts.len(), held.unified_unread), (1, 9));
+
+    held.take_in(pane(5, &["one"]));
     held.replace(published(&["one"]));
     assert!(held.accounts[0].expanded && held.unified_expanded);
     assert_eq!(held.unified_unread, 3);
 
+    // The pane can be the first to know as well.
+    held.take_in(pane(6, &["one", "two"]));
+    assert_eq!((held.accounts.len(), held.unified_unread), (1, 9));
     held.replace(published(&["one", "two"]));
-    assert_eq!((held.accounts.len(), held.unified_unread), (2, 9));
+    assert_eq!((held.accounts.len(), held.unified_unread), (2, 3));
 }
 
 #[test]
@@ -242,5 +330,6 @@ fn without_a_feed_the_snapshot_is_what_the_core_published() {
     });
     assert_eq!((names(&held).as_str(), held.total), ("b c", 40));
     assert!(!held.total_is_exact);
-    assert_eq!((held.fed_list(), held.fed_revision()), (None, None));
+    assert_eq!((held.is_fed(), held.fed_revision()), (false, None));
+    assert_eq!(held.reopened(), 0);
 }

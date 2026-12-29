@@ -41,28 +41,30 @@ type Rows = Rc<RefCell<HashMap<gtk::ListItem, Rc<Row>>>>;
 /// Which list the rows belong to. A list that is the same one grows and changes under the reader
 /// without moving them; a different one starts at its top.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum ListIdentity {
-    Published {
-        account: Option<String>,
-        folder: Option<String>,
-        threaded: bool,
-        drafts: bool,
-        search: String,
-    },
-    /// One the list feed opened, by its number: the snapshot names its folder sooner or later
-    /// than its rows come.
-    Fed(u64),
+pub(super) struct ListIdentity {
+    account: Option<String>,
+    folder: Option<String>,
+    threaded: bool,
+    drafts: bool,
+    search: String,
+    /// How often the list feed brought a list that was opened again.
+    reopened: u64,
 }
 
 impl ListIdentity {
     pub(super) fn of(snapshot: &MailboxListSnapshot, search: &str) -> Self {
-        Self::Published {
+        Self {
             account: snapshot.selected_account.clone(),
             folder: snapshot.selected.clone(),
             threaded: matches!(snapshot.mode, mailcal_bindings::ViewMode::Threaded),
             drafts: snapshot.showing_drafts,
             search: search.trim().to_owned(),
+            reopened: 0,
         }
+    }
+
+    pub(super) fn reopened(self, reopened: u64) -> Self {
+        Self { reopened, ..self }
     }
 }
 
@@ -270,18 +272,25 @@ impl MessageList {
         expanded: &HashSet<ThreadKey>,
         clock: &MailClock,
     ) {
-        self.render_list(snapshot, expanded, clock, ListIdentity::of(snapshot, ""));
+        self.render_list(
+            snapshot,
+            expanded,
+            clock,
+            ListIdentity::of(snapshot, ""),
+            false,
+        );
     }
 
     /// As `render`, for the list `identity` names. Another folder, account, grouping or search is
     /// another list, which starts at its top; the same one, grown by a page or changed by a sync,
-    /// keeps where the reader is.
+    /// keeps where the reader is. `fed` says that the rows are the list feed's.
     pub(super) fn render_list(
         &self,
         snapshot: &MailboxListSnapshot,
         expanded: &HashSet<ThreadKey>,
         clock: &MailClock,
         identity: ListIdentity,
+        fed: bool,
     ) {
         let next = flatten(snapshot, expanded, clock, footer_data(snapshot));
         let moved = self
@@ -298,11 +307,7 @@ impl MessageList {
         // their objects, which take the new entries, so GTK keeps the widgets built for them and
         // each is only rebound. Emptying the model first, or splicing new objects over the old,
         // would tear every widget down for the next list to build again.
-        self.apply(
-            next.entries,
-            moved,
-            matches!(identity, ListIdentity::Fed(_)),
-        );
+        self.apply(next.entries, moved, fed);
         self.owners.replace(next.owners);
         self.loaded.set(snapshot.rows.len());
         if moved {

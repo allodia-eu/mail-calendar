@@ -98,16 +98,19 @@ fn in_a_core_that_offers_the_feed() {
                 match turn(&context, &received, limit) {
                     (Some(AppInput::ListFed(update)), _) => {
                         held.take_in(*update);
+                        // As a signal of the mail list does.
+                        held.replace(app.mailbox_list());
                         wait.ask(held.seen(), &input);
                     }
                     (Some(other), _) => panic!("{other:?} is not the feed's"),
                     (None, turns) => {
                         assert!(turns > 20, "the loop stood still: {turns} turns");
+                        held.replace(app.mailbox_list());
                         break;
                     }
                 }
             }
-            assert!(!held.rows.is_empty() && held.fed_list().is_some());
+            assert!(!held.rows.is_empty() && held.is_fed());
             assert_eq!(held.rows.len(), app.mailbox_list().rows.len());
 
             wait.stop();

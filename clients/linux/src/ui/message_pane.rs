@@ -102,10 +102,9 @@ impl MessagePane {
                 &model.snapshot,
                 &model.expanded_threads,
                 clock,
-                model.snapshot.fed_list().map_or_else(
-                    || ListIdentity::of(&model.snapshot, model.search.query()),
-                    ListIdentity::Fed,
-                ),
+                ListIdentity::of(&model.snapshot, model.search.query())
+                    .reopened(model.snapshot.reopened()),
+                model.snapshot.is_fed(),
             );
             if shows_placeholder(&model.snapshot) {
                 "empty"

@@ -320,12 +320,11 @@ pub(super) fn another_folder_starts_at_the_top_and_the_same_one_keeps_its_place(
     std::mem::forget(window);
 }
 
-/// The snapshot beside a fed list names its folder before or after the rows come, and neither
-/// moves the reader; a window with other rows around theirs does not either.
-pub(super) fn a_fed_list_moves_only_when_the_feed_opens_another() {
-    let page = |folder: &str, range: std::ops::Range<usize>| MailboxListSnapshot {
-        selected: Some(folder.to_owned()),
-        ..snapshot(
+/// A window with other rows around the reader's does not move them; the same folder opened again
+/// starts at its top.
+pub(super) fn a_fed_list_moves_only_when_it_is_opened_again() {
+    let page = |range: std::ops::Range<usize>| {
+        snapshot(
             range
                 .map(|index| flat(&format!("row {index}"), "a@example.test", false))
                 .collect(),
@@ -335,10 +334,11 @@ pub(super) fn a_fed_list_moves_only_when_the_feed_opens_another() {
     let list = MessageList::new(&sender);
     let clock = MailClock::new("UTC", true);
     let none = std::collections::HashSet::new();
-    let draw = |page: &MailboxListSnapshot, opened| {
-        list.render_list(page, &none, &clock, ListIdentity::Fed(opened));
+    let draw = |page: &MailboxListSnapshot, reopened| {
+        let identity = ListIdentity::of(page, "").reopened(reopened);
+        list.render_list(page, &none, &clock, identity, true);
     };
-    draw(&page("inbox", 0..2000), 1);
+    draw(&page(0..2000), 1);
     let (window, scroll) = present(&list, 600);
     pump_until(|| !list.realised().is_empty());
     let adjustment = scroll.vadjustment();
@@ -347,13 +347,11 @@ pub(super) fn a_fed_list_moves_only_when_the_feed_opens_another() {
     adjustment.set_value(deep);
     pump_until(|| (adjustment.value() - deep).abs() < 1.0);
 
-    draw(&page("sent", 0..2000), 1);
-    settle(&list, &adjustment);
     let row = adjustment.upper() / 2000.0;
     let before = adjustment.value();
     let objects = items(&list);
     // One row off the top and one on at the end: the reader's rows stand one row higher.
-    draw(&page("sent", 1..2001), 1);
+    draw(&page(1..2001), 1);
     settle(&list, &adjustment);
     assert_eq!(items(&list)[..1999], objects[1..], "the rows between stay");
     assert!(
@@ -362,7 +360,7 @@ pub(super) fn a_fed_list_moves_only_when_the_feed_opens_another() {
         adjustment.value()
     );
 
-    draw(&page("sent", 1..2001), 2);
+    draw(&page(1..2001), 2);
     pump_until(|| adjustment.value() < 1.0);
     assert!(adjustment.value() < 1.0, "at {}", adjustment.value());
     std::mem::forget(window);

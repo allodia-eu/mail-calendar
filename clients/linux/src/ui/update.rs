@@ -57,8 +57,8 @@ impl AppModel {
                 if collect_new_mail {
                     sender.input_sender().emit(AppInput::CollectNewMail);
                     // After the pull, so the rows this snapshot brought are the ones searched.
-                    // Fed rows are not the snapshot's: the feed's answer brings the retry.
-                    if self.snapshot.fed_list().is_none() {
+                    // Not while the rows are still those of the list the click left.
+                    if !self.snapshot.is_fed() {
                         self.retry_notified_message();
                     }
                 }
@@ -168,7 +168,6 @@ impl AppModel {
             }
             AppInput::ShowMore => self.dispatch(Intent::ShowMore),
             AppInput::SetListView(change) => self.dispatch(change.intent()),
-            AppInput::SetViewMode(mode) => self.dispatch(Intent::SetViewMode { mode }),
             AppInput::OpenListedMessage { message, draft } => {
                 self.open_or_resume(*message, draft, sender.input_sender());
             }
