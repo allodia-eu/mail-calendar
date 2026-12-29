@@ -347,17 +347,30 @@ pub(super) fn a_fed_list_moves_only_when_it_is_opened_again() {
     adjustment.set_value(deep);
     pump_until(|| (adjustment.value() - deep).abs() < 1.0);
 
-    let row = adjustment.upper() / 2000.0;
-    let before = adjustment.value();
+    // As above, the jump ends in a correction of its own.
+    settle(&list, &adjustment);
+    // Where on screen the row that says `text` stands.
+    let stands = |text: &str| {
+        let bounds = row_showing(&list, text).widget().compute_bounds(&scroll);
+        bounds.expect("the row is in the scroller").y()
+    };
+    let reading = (0..2000)
+        .map(|index| format!("row {index}"))
+        .find(|text| {
+            let mut drawn = list.realised().into_iter();
+            drawn.any(|row| shown(&row).contains(text)) && (100.0..500.0).contains(&stands(text))
+        })
+        .expect("a row in view");
+    let before = stands(&reading);
     let objects = items(&list);
-    // One row off the top and one on at the end: the reader's rows stand one row higher.
+    // One row off the top and one on at the end.
     draw(&page(1..2001), 1);
     settle(&list, &adjustment);
     assert_eq!(items(&list)[..1999], objects[1..], "the rows between stay");
+    let after = stands(&reading);
     assert!(
-        (adjustment.value() - (before - row)).abs() < 2.0,
-        "the reader was moved from {before} to {}, with rows of {row}",
-        adjustment.value()
+        (after - before).abs() < 1.0,
+        "{reading:?} moved on screen from {before} to {after}"
     );
 
     draw(&page(1..2001), 2);
