@@ -233,7 +233,7 @@ extension ContentView {
         }
 
         if !sceneOpenedAccount.isEmpty, !sceneOpenedKey.isEmpty, openedMessage == nil {
-            guard !model.rows.isEmpty else { return }
+            guard !model.rows.isEmpty, !model.awaitsFedList else { return }
             restoreOpenedMessageIfVisible()
         }
 

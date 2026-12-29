@@ -176,7 +176,7 @@ extension ContentView {
                 // Over the rows rather than in place of the list, so the pull-to-sync gesture
                 // survives: an empty folder is one a pull is a reasonable answer to.
                 .overlay { EmptyMailboxView(
-                    reason: model.emptyReason, more: model.moreOnServer,
+                    reason: model.shownEmptyReason, more: model.moreOnServer,
                     onFetch: model.fetchOlderMessages,
                     onClearFilter: { model.setListFilter(nil) }
                 ) { settingsCategory = .accounts } }

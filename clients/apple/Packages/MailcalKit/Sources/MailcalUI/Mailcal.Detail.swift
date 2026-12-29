@@ -69,7 +69,7 @@ extension ContentView {
                 // header, the selection bar, the footer) do not move as a folder fills.
                 .overlay {
                     EmptyMailboxView(
-                        reason: model.emptyReason, more: model.moreOnServer,
+                        reason: model.shownEmptyReason, more: model.moreOnServer,
                         onFetch: model.fetchOlderMessages,
                         onClearFilter: { model.setListFilter(nil) }
                     ) { settingsCategory = .accounts }

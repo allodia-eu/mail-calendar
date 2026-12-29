@@ -150,11 +150,12 @@ struct NotificationOpenRouting: ViewModifier {
             // arrive one snapshot at a time. Retrying on each is what turns "not loaded yet" into
             // "opened when it loaded".
             .onChange(of: model.rows.count) { _, _ in drain() }
+            .onChange(of: model.fedWindows) { _, _ in drain() }
             .onChange(of: model.app == nil) { _, _ in drain() }
     }
 
     private func drain() {
-        guard let waiting = NotificationOpenInbox.take() else { return }
+        guard !model.awaitsFedList, let waiting = NotificationOpenInbox.take() else { return }
         open(waiting)
     }
 }
