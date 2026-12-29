@@ -52,7 +52,7 @@ extension MailboxModel {
     /// Switch the list between flat and threaded, a dispatched intent, so the Rust app
     /// re-projects and re-notifies (state stays in Rust).
     func setMode(_ mode: ViewMode) {
-        if mode != self.mode { opensAnotherList() }
+        if mode != self.mode { opensList(grouped: mode) }
         app?.dispatch(intent: .setViewMode(mode: mode))
     }
 
@@ -73,7 +73,7 @@ extension MailboxModel {
     /// core resets the selected folder when the account changes.
     func selectAccount(_ id: String?) {
         destination = .mail
-        opensAnotherList()
+        opensList(account: id)
         app?.dispatch(intent: .selectAccount(account: id))
     }
 
@@ -136,17 +136,13 @@ extension MailboxModel {
     /// `selectAccount`.
     func selectFolder(account: String, folder: String) {
         destination = .mail
-        opensAnotherList()
+        opensList(account: account, folder: folder)
         app?.dispatch(intent: .selectFolder(account: account, key: folder))
     }
 
     /// Whether more rows can be shown than are currently loaded, the list checks this as its
     /// last row appears, before asking for the next page.
     var hasMore: Bool { UInt64(rows.count) < total }
-
-    /// Why the list has no rows. Never beside rows: the feed can bring some before the snapshot
-    /// that gives the reason is drawn again.
-    var shownEmptyReason: EmptyReason? { rows.isEmpty ? emptyReason : nil }
 
     /// How many rows the view has in all, for the footer, or `nil` where nobody has counted them:
     /// `rows` holds only the visible window, and `total` may only say that there are more.

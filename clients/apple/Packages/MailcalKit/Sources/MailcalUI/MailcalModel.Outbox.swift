@@ -89,6 +89,7 @@ extension MailboxModel {
     /// Shows the Outbox: every account's unsent messages, in one list.
     func showOutbox() {
         destination = .mail
+        opensList(outbox: true)
         app?.dispatch(intent: .outbox(intent: .show))
     }
 

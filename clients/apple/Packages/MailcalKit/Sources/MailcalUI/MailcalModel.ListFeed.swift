@@ -9,6 +9,9 @@ extension MailboxModel {
     func startListFeed() {
         stopListFeed()
         fedList = FedList()
+        openedList = nil
+        fedWindowToShow = false
+        fedListIsDrawn = false
         listFeed = app?.listFeed().map { feed in
             ListFeedLoop(feed) { [weak self] in self?.takeFeed($0) }
         }
@@ -19,37 +22,55 @@ extension MailboxModel {
         listFeed = nil
     }
 
-    /// The person opens another list, or this one grouped another way. The feed answers with a
-    /// window, which starts at its top, or by saying that the list is not fed.
-    func opensAnotherList() {
+    /// The list on screen, as the snapshot names it.
+    private var shownList: ListName {
+        ListName(
+            selectedAccount: selectedAccount, selected: selected, showingOutbox: showingOutbox, mode: mode)
+    }
+
+    /// Whether the rows on screen are the feed's.
+    var drawsFedList: Bool { fedList.rows != nil && fedList.name == shownList }
+
+    /// Whether the person opened a list the feed has not answered yet.
+    var awaitsFedList: Bool { openedList != nil }
+
+    /// The person opens a list. The feed answers with a window of that name, which starts at its
+    /// top, or by saying that the list is not fed.
+    func opensList(account: String? = nil, folder: String? = nil, outbox: Bool = false) {
+        opens(ListName(
+            selectedAccount: account, selected: folder, showingOutbox: outbox,
+            mode: (openedList ?? shownList).mode))
+    }
+
+    /// The person groups the list another way, which makes it another list.
+    func opensList(grouped mode: ViewMode) {
+        var name = openedList ?? shownList
+        name.mode = mode
+        opens(name)
+    }
+
+    private func opens(_ name: ListName) {
         guard listFeed != nil else { return }
         loadMorePending = false
-        awaitsFedList = true
-        fedListOpensAtTop = true
+        openedList = name
+        fedWindowToShow = false
     }
 
     func takeFeed(_ update: ListFeedUpdate) -> ListFeedSeen {
         if update.list != nil { loadMorePending = false }
-        switch fedList.take(update.list) {
+        switch fedList.take(update) {
         case .kept, .refused:
             break
         case .changed:
-            rows = fedList.rows ?? []
+            showFedList()
         case .window:
-            rows = fedList.rows ?? []
-            awaitsFedList = false
-            fedWindows += 1
-            if fedListOpensAtTop { fedTops += 1 }
-            fedListOpensAtTop = false
+            fedWindowToShow = true
+            showFedList()
         case .elsewhere:
-            fedListOpensAtTop = false
+            fedWindowToShow = false
+            if openedList == update.name { openedList = nil }
             // Its signal may have come and gone while the rows were the feed's.
             reloadMailbox()
-        }
-        if let held = fedList.rows {
-            // The feed says whether rows follow, not how many: one more stands for them all.
-            total = UInt64(held.count) + (update.more ? 1 : 0)
-            totalIsExact = !update.more
         }
         if let pane = update.pane {
             fedList.take(pane: pane)
@@ -58,6 +79,47 @@ extension MailboxModel {
                 unifiedExpanded: pane.unifiedExpanded, unifiedUnread: pane.unifiedUnread)
         }
         return fedList.seen
+    }
+
+    /// Draws the rows held, if they are of the list on screen. Until they are, they wait for the
+    /// snapshot that names it.
+    private func showFedList() {
+        guard let held = fedList.rows, drawsFedList else {
+            fedListIsDrawn = false
+            return
+        }
+        fedListIsDrawn = true
+        rows = held
+        // The feed says whether rows follow, not how many: one more stands for them all.
+        total = UInt64(held.count) + (fedList.more ? 1 : 0)
+        totalIsExact = !fedList.more
+        emptyReason = fedList.emptyReason
+        guard fedWindowToShow else { return }
+        fedWindowToShow = false
+        fedWindows += 1
+        guard openedList == fedList.name else { return }
+        openedList = nil
+        fedTops += 1
+    }
+
+    /// Draws the rows of the list on screen, once the snapshot has named it: the feed's where it
+    /// has them, the snapshot's own otherwise.
+    func drawList(from snapshot: MailboxListSnapshot?) {
+        guard !drawsFedList else {
+            if !fedListIsDrawn { showFedList() }
+            return
+        }
+        // The snapshot can have the list the person opened before the feed does. It is shown from its
+        // top then too, or its rows would stand where the list before it was scrolled to.
+        if fedListIsDrawn, openedList == shownList { fedTops += 1 }
+        fedListIsDrawn = false
+        rows = snapshot?.rows ?? []
+        // Record what there is in all and release the "show more" guard: this snapshot answers
+        // any in-flight request, so the list may ask for the next page as it scrolls again.
+        total = snapshot?.total ?? 0
+        totalIsExact = snapshot?.totalIsExact ?? false
+        emptyReason = snapshot?.emptyReason
+        loadMorePending = false
     }
 
     func showPane(

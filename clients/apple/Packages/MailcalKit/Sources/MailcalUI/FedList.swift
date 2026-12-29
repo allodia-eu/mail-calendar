@@ -20,10 +20,27 @@ struct FedList {
 
     /// The fed rows, or `nil` while the list on screen is not fed.
     private(set) var rows: [SnapshotRow]?
+    /// The list the rows are of, whichever is on screen.
+    private(set) var name: ListName?
+    /// Whether rows follow the last one.
+    private(set) var more = false
+    /// Why there are no rows.
+    private(set) var emptyReason: EmptyReason?
     /// The revisions held, for the next call.
     private(set) var seen = ListFeedSeen(list: nil, pane: nil)
 
-    mutating func take(_ update: ListUpdate?) -> Taken {
+    mutating func take(_ update: ListFeedUpdate) -> Taken {
+        let taken = take(update.list)
+        // Rows that were not changed are still those of the list they came with.
+        if taken != .refused {
+            name = update.name
+            more = update.more
+            emptyReason = update.emptyReason
+        }
+        return taken
+    }
+
+    private mutating func take(_ update: ListUpdate?) -> Taken {
         switch update {
         case nil:
             return .kept

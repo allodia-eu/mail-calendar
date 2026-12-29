@@ -191,15 +191,6 @@ extension MailboxModel {
     /// gives them (MailcalModel.ListFeed.swift).
     func reloadMailbox() {
         let snapshot = app?.mailboxList()
-        if fedList.rows == nil {
-            rows = snapshot?.rows ?? []
-            // Record what there is in all and release the "show more" guard: this snapshot answers
-            // any in-flight request, so the list may ask for the next page as it scrolls again.
-            total = snapshot?.total ?? 0
-            totalIsExact = snapshot?.totalIsExact ?? false
-            loadMorePending = false
-            awaitsFedList = false
-        }
         mode = snapshot?.mode ?? .flat
         selectedAccount = snapshot?.selectedAccount
         folders = snapshot?.folders ?? []
@@ -217,7 +208,7 @@ extension MailboxModel {
         searchHorizon = snapshot?.searchHorizon
         searchScopes = snapshot?.searchScopes
         recentSearches = app?.recentSearches() ?? []
-        emptyReason = snapshot?.emptyReason
+        drawList(from: snapshot)
         moreOnServer = snapshot?.moreOnServer
         listView = snapshot?.listView
         listMenu = snapshot?.listMenu

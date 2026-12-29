@@ -165,7 +165,7 @@ extension ContentView {
             .environment(\.editMode, $editMode)
             .background(ListHoldFinder(hold: listHold))
             .onChange(of: listEntries.map(\.id)) { old, new in
-                guard model.fedList.rows != nil else { return }
+                guard model.drawsFedList else { return }
                 let tops = model.fedTops
                 listHold.keep(from: old, to: new) { model.fedTops == tops }
             }

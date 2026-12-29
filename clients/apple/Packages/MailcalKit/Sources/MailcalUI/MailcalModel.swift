@@ -382,10 +382,13 @@ final class MailboxModel {
     /// The rows as the core's list feed gave them, where it offers one (MailcalModel.ListFeed.swift).
     @ObservationIgnored var fedList = FedList()
     @ObservationIgnored var listFeed: ListFeedLoop?
-    /// The person opened another list, and the rows may still be the one before it.
-    @ObservationIgnored var awaitsFedList = false
-    @ObservationIgnored var fedListOpensAtTop = false
-    /// Counts the windows the feed gave, and those of them the list shows from its top.
+    /// The list the person opened, until the feed answered for it.
+    @ObservationIgnored var openedList: ListName?
+    /// The feed gave a window that was not drawn yet.
+    @ObservationIgnored var fedWindowToShow = false
+    /// The rows on screen are the feed's, as they are now.
+    @ObservationIgnored var fedListIsDrawn = false
+    /// Counts the feed's windows that were drawn, and the times the list goes to its top.
     var fedWindows = 0
     var fedTops = 0
     /// Active display zone, defaulting to the device zone before the first pull.
