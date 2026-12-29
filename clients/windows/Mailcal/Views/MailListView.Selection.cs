@@ -33,8 +33,50 @@ public sealed partial class MailListView : UserControl
             .GetKeyStateForCurrentThread(key)
             .HasFlag(CoreVirtualKeyStates.Down);
 
-    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    // Whether the list feed's changes are being applied (DrawFedRows).
+    private bool _drawingFedRows;
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_drawingFedRows)
+        {
+            Model?.SetSelection(RowsList.SelectedItems.OfType<MailRow>());
+        }
+    }
+
+    // A row that moves is taken away and put back (docs/list-feed.md), and the ListView lets go of
+    // it when it leaves. So the selection is read before the changes, put back after them, and
+    // reported once: in between it would fold the conversation that is only moving.
+    private FedStep DrawFedRows(Func<FedStep> change)
+    {
+        var selected = RowsList.SelectedItems.OfType<MailRow>().ToList();
+        FedStep step;
+        _drawingFedRows = true;
+        try
+        {
+            step = change();
+            if (Model is { } model && RowsList.SelectedItems.Count < selected.Count)
+            {
+                var standing = model.Rows.ToHashSet();
+                standing.ExceptWith(RowsList.SelectedItems.OfType<MailRow>());
+                foreach (var row in selected.Where(standing.Contains))
+                {
+                    RowsList.SelectedItems.Add(row);
+                }
+            }
+        }
+        finally
+        {
+            _drawingFedRows = false;
+        }
+        SyncSelectionAfterReconcile();
         Model?.SetSelection(RowsList.SelectedItems.OfType<MailRow>());
+        if (step == FedStep.Opened && Model?.Rows.FirstOrDefault() is { } first)
+        {
+            RowsList.ScrollIntoView(first, ScrollIntoViewAlignment.Leading);
+        }
+        return step;
+    }
 
     // Delete (and Backspace) on the list is the bar's Delete over the selection: a move to Trash,
     // which asks nothing, and in Trash a delete for good, which asks first (docs/command-bar.md,

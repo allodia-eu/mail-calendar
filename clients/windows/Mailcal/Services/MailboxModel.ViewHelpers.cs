@@ -184,9 +184,9 @@ public sealed partial class MailboxModel
 
     /// <summary>The mailbox footer count ("N messages" / "N conversations"): all of the view, not
     /// the visible window (<see cref="Rows"/> holds only the loaded page). Empty where nobody has
-    /// counted it (docs/folder-pane.md, rule 39).</summary>
+    /// counted it (docs/folder-pane.md, rule 39), which the list feed does not.</summary>
     public string MailCountText =>
-        ShowingOutbox || !_totalIsExact
+        ShowingOutbox || ListIsFed || !_totalIsExact
             // The Outbox holds no stored mail, so the snapshot's total is zero and "0 messages"
             // would be a count of the wrong thing. The row count is already on the pane's badge.
             ? string.Empty

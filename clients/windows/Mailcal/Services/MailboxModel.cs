@@ -109,7 +109,7 @@ public sealed partial class MailboxModel : INotifyPropertyChanged
 
     /// <summary>Whether more rows can be shown than are currently in <see cref="Rows"/>, the
     /// view checks this as it scrolls toward the end before asking for the next page.</summary>
-    public bool HasMore => (ulong)Rows.Count < _total;
+    public bool HasMore => _fed is { Draws: true } fed ? fed.More : (ulong)Rows.Count < _total;
 
     /// <summary>The calendar agenda rows, soonest first.</summary>
     public ObservableCollection<EventItem> Events { get; } = new();

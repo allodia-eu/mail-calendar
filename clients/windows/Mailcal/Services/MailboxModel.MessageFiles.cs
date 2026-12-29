@@ -25,7 +25,11 @@ public sealed partial class MailboxModel
     /// </remarks>
     internal event Action? CoreOpened;
 
-    private void RaiseCoreOpened() => CoreOpened?.Invoke();
+    private void RaiseCoreOpened()
+    {
+        StartListFeed();
+        CoreOpened?.Invoke();
+    }
 
     /// <summary>Whether a window is open on the reading slot <paramref name="id"/>.</summary>
     internal bool HasReadingWindow(string id) => _readingWindows.ContainsKey(id);

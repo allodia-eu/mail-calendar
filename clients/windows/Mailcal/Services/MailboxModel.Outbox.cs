@@ -190,7 +190,7 @@ public sealed partial class MailboxModel
     private void SyncOutbox(IReadOnlyList<QueuedRow> queued)
     {
         var had = Outbox.Count > 0;
-        Reconcile(Outbox, OutboxRows.Build(queued, Labels, AccountEmail), row => row.Id, SameQueued);
+        InPlace.Reconcile(Outbox, OutboxRows.Build(queued, Labels, AccountEmail), row => row.Id, SameQueued);
         if (had != (Outbox.Count > 0))
         {
             Raise(nameof(HasOutbox));

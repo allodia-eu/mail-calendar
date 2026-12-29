@@ -48,6 +48,7 @@ public sealed partial class MailListView : UserControl
             }
         };
         model.Rows.CollectionChanged += (_, _) => SyncSelectionAfterReconcile();
+        model.HoldingSelection = DrawFedRows;
         SyncSelectionToOpenedMessage();
     }
 
@@ -62,6 +63,10 @@ public sealed partial class MailListView : UserControl
     // moment new mail arrives (docs/row-actions.md, rule 8).
     private void SyncSelectionAfterReconcile()
     {
+        if (_drawingFedRows)
+        {
+            return;
+        }
         if (RowsList.SelectedItem is MailRow selected && Model?.Rows.Contains(selected) == true)
         {
             return;

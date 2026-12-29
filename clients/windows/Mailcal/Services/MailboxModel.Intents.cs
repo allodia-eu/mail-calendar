@@ -35,8 +35,11 @@ public sealed partial class MailboxModel
         Log.Warn);
 
     /// <summary>Switch the list between flat and threaded.</summary>
-    public void SetMode(ViewModeKind mode) =>
+    public void SetMode(ViewModeKind mode)
+    {
+        _fed?.Opened();
         _app?.Dispatch(new Intent.SetViewMode(mode == ViewModeKind.Threaded ? ViewMode.Threaded : ViewMode.Flat));
+    }
 
     /// <summary>
     /// Focus one account's folders (by id), or the unified "all inboxes" view (<c>null</c>).
@@ -46,6 +49,7 @@ public sealed partial class MailboxModel
     {
         CloseReading();
         Destination = AppDestination.Mail;
+        _fed?.Opened();
         _app?.Dispatch(new Intent.SelectAccount(id));
     }
 
@@ -218,6 +222,7 @@ public sealed partial class MailboxModel
     {
         CloseReading();
         Destination = AppDestination.Mail;
+        _fed?.Opened();
         _app?.Dispatch(new Intent.SelectFolder(account, folder));
     }
 
@@ -226,11 +231,11 @@ public sealed partial class MailboxModel
     /// while a previous request is still in flight or every row is already shown.</summary>
     public void ShowMore()
     {
-        if (_loadMorePending || !HasMore)
+        if (ListIsFed ? _fed?.AskForMore() != true : _loadMorePending || !HasMore)
         {
             return;
         }
-        _loadMorePending = true;
+        _loadMorePending = !ListIsFed;
         _app?.Dispatch(new Intent.ShowMore());
     }
 

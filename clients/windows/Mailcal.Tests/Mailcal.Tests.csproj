@@ -243,6 +243,12 @@
          auto-advance. Pure BCL for the same reason: the view re-runs this rule on every open and
          every snapshot reconcile, and a hand test cannot see the reconcile case at all. -->
     <Compile Include="..\Mailcal\Services\ReadingSelection.cs" Link="Services\ReadingSelection.cs" />
+    <!-- The mail list from the core's list feed (docs/list-feed.md): the rows held, the changes
+         applied to them, and the loop that waits for the next. WinUI-free on purpose: a change
+         applied out of order leaves a list that looks right and is not. -->
+    <Compile Include="..\Mailcal\Services\InPlace.cs" Link="Services\InPlace.cs" />
+    <Compile Include="..\Mailcal\Services\FedList.cs" Link="Services\FedList.cs" />
+    <Compile Include="..\Mailcal\Services\ListFeedLoop.cs" Link="Services\ListFeedLoop.cs" />
     <!-- What the reading pane shows between two messages: whether the rendered one stands in while
          the next one's body is fetched, or the pane drops to its spinner. Pure BCL for the third
          time in this group, and the reason is sharper here, because the bug it fixes is a ~200 ms
