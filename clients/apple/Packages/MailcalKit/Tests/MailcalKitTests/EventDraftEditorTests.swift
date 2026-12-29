@@ -37,6 +37,7 @@ import Testing
         )
     }
 
+    #if os(macOS)
     /// Being written until its window closes, so an update offers no restart meanwhile
     /// (docs/updates.md).
     @MainActor
@@ -48,6 +49,7 @@ import Testing
         session.events.windowClosed()
         #expect(!session.writing)
     }
+    #endif
 
     @Test func anAddressSettledInTheFieldIsOnTheDraftSaveReads() throws {
         var editor = EventDraftEditor(draft(title: "Planning"))

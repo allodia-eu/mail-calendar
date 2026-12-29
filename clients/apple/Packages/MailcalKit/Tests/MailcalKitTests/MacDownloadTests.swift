@@ -54,6 +54,7 @@ struct MacDownloadTests {
                 == .available(version: "1.2"))
     }
 
+    #if os(macOS)
     /// A restart would close the message, whichever window it is written in.
     @Test func aMessageOpenInTheMainWindowIsBeingWritten() {
         let session = AppSession()
@@ -62,6 +63,7 @@ struct MacDownloadTests {
         session.drafts.inMainWindow = false
         #expect(!session.writing)
     }
+    #endif
 
     /// A notice's buttons reach the updater, and a build without one ignores them.
     @Test func theNoticesButtonsReachTheUpdater() async {

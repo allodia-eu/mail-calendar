@@ -7,10 +7,11 @@ use super::{Evidence, evidence};
 const APP_ID: &str = "org.example.client";
 
 fn metainfo(versions: &[&str]) -> tempfile::NamedTempFile {
-    let releases: String = versions
+    let releases = versions
         .iter()
         .map(|version| format!("<release version=\"{version}\" date=\"2026-12-29\"/>"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     let file = tempfile::NamedTempFile::new().expect("a temporary file");
     std::fs::write(
         file.path(),
