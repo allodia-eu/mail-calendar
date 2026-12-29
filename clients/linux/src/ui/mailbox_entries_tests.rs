@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use mailcal_bindings::{MailboxListSnapshot, SnapshotRow};
 
-use super::{Edit, Entry, FooterData, Kind, diff, flatten};
+use super::{Edit, Entry, FooterData, Kind, diff, edits, flatten};
 use crate::ui::{
     mailbox::{
         ThreadKey,
@@ -201,6 +201,40 @@ fn a_row_that_moved_is_spliced_with_what_lies_between() {
     let edit = diff(&before, &after);
     assert_eq!((edit.position, edit.removed, edit.added), (1, 2, 2));
     assert!(edit.redraw.is_empty(), "the ends are untouched");
+}
+
+/// New mail on a full page takes the last row off as well: two edits, and the rows between keep
+/// their place. One that changed on the way is redrawn.
+#[test]
+fn a_fed_list_is_edited_in_each_place_it_changed() {
+    let before = entries(&flats(&["a", "b", "c", "d"]), &HashSet::new(), None);
+    let mut after = entries(&flats(&["new", "a", "c", "e"]), &HashSet::new(), None);
+    let Kind::Message { row, .. } = &mut after[2].kind else {
+        unreachable!()
+    };
+    row.flagged = true;
+    let edit = |position, removed, added, redraw| Edit {
+        position,
+        removed,
+        added,
+        redraw,
+    };
+    assert_eq!(
+        edits(&before, &after),
+        [
+            edit(0, 0, 1, vec![]),
+            edit(2, 1, 0, vec![2]),
+            edit(3, 1, 1, vec![]),
+        ]
+    );
+    assert!(
+        edits(&after, &after)
+            .iter()
+            .all(|edit| edit.removed + edit.added + edit.redraw.len() == 0)
+    );
+    let moved = entries(&flats(&["b", "a", "c", "d"]), &HashSet::new(), None);
+    assert_eq!(edits(&before, &moved), [diff(&before, &moved)]);
+    assert_eq!(edits(&[], &before), [edit(0, 0, 4, vec![])]);
 }
 
 #[test]

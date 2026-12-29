@@ -60,6 +60,15 @@ impl AppModel {
         }
     }
 
+    /// Opens the message a notification named if the list holds it now, and keeps the retry.
+    pub(super) fn look_for_notified_message(&mut self) {
+        if let Some(target) = self.notification_wait.take()
+            && !self.open_notified_from_list(&target)
+        {
+            self.notification_wait = Some(target);
+        }
+    }
+
     fn open_notified_from_list(&mut self, target: &NotificationTarget) -> bool {
         let Some(found) = find_in_list(&self.snapshot, &target.account, &target.key) else {
             return false;

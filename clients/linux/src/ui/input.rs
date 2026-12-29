@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use mailcal_bindings::{
     AccountCapability, AgentDraft, BulkAction, CommandItem, ContactDetail, ContactEdit,
-    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, MailtoPrefill, ReadingSnapshot,
-    SelectedRow, SharePrefill, Surface, save::MessageFileError,
+    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, ListFeedUpdate, MailtoPrefill,
+    ReadingSnapshot, SelectedRow, SharePrefill, Surface, ViewMode, save::MessageFileError,
 };
 
 use super::{
@@ -50,6 +50,8 @@ pub(crate) enum AppInput {
     RefreshCalendar,
     PeriodicCalendarRefresh,
     SurfaceChanged(Surface),
+    /// What the core's list feed answered (`docs/list-feed.md`).
+    ListFed(Box<ListFeedUpdate>),
     NetworkReachabilityChanged(bool),
     CheckDeviceTimeZone,
     /// Whether a newer version of the app is installed than the one running.
@@ -131,6 +133,8 @@ pub(crate) enum AppInput {
     ShowMore,
     /// A pick in the list header's filter and sort menu, or its filter chip.
     SetListView(super::list_view_menu::ListViewChange),
+    /// Whether the list groups messages into conversations, picked in Settings.
+    SetViewMode(ViewMode),
     /// Open a message from its list row: a draft resumes in a composer, told by the row's own
     /// `draft` wherever it is listed (`docs/drafts.md`).
     OpenListedMessage {

@@ -5,7 +5,7 @@
 
 use adw::prelude::*;
 use mailcal_bindings::{
-    Intent, PreferenceIntent, QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode, WeekStart,
+    PreferenceIntent, QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode, WeekStart,
 };
 
 use super::{PageContext, choice, dialog_box, group, page_box};
@@ -17,7 +17,10 @@ mod default_calendar;
 mod reset;
 #[path = "send_account.rs"]
 mod send_account;
-use crate::{l10n, ui::preference};
+use crate::{
+    l10n,
+    ui::{AppInput, preference},
+};
 
 pub(super) fn calendar(ctx: &PageContext) -> gtk::Box {
     let content = page_box(l10n::settings_category_calendar());
@@ -98,15 +101,13 @@ pub(super) fn reading(ctx: &PageContext) -> gtk::Box {
         ],
         selected,
     );
-    let app = ctx.app.clone();
+    let sender = ctx.sender.clone();
     picker.connect_selected_notify(move |picker| {
-        app.dispatch(Intent::SetViewMode {
-            mode: if picker.selected() == 0 {
-                ViewMode::Threaded
-            } else {
-                ViewMode::Flat
-            },
-        });
+        sender.emit(AppInput::SetViewMode(if picker.selected() == 0 {
+            ViewMode::Threaded
+        } else {
+            ViewMode::Flat
+        }));
     });
     grouping.add(&row);
     content.append(&grouping);

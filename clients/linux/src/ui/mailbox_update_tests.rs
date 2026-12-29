@@ -12,7 +12,12 @@ use mailcal_bindings::MailboxListSnapshot;
 use super::thread_tests::{
     flat, present, pump_until, rendered, row_at, row_showing, shown, snapshot, spin,
 };
-use crate::ui::{AppInput, mailbox_list::MessageList, mailbox_row::Row, timestamps::MailClock};
+use crate::ui::{
+    AppInput,
+    mailbox_list::{ListIdentity, MessageList},
+    mailbox_row::Row,
+    timestamps::MailClock,
+};
 
 /// Every position in the model's store, as the object it holds.
 fn items(list: &MessageList) -> Vec<gtk::glib::Object> {
@@ -312,6 +317,54 @@ pub(super) fn another_folder_starts_at_the_top_and_the_same_one_keeps_its_place(
         "another folder starts at its top, not at {}",
         adjustment.value()
     );
+    std::mem::forget(window);
+}
+
+/// The snapshot beside a fed list names its folder before or after the rows come, and neither
+/// moves the reader; a window with other rows around theirs does not either.
+pub(super) fn a_fed_list_moves_only_when_the_feed_opens_another() {
+    let page = |folder: &str, range: std::ops::Range<usize>| MailboxListSnapshot {
+        selected: Some(folder.to_owned()),
+        ..snapshot(
+            range
+                .map(|index| flat(&format!("row {index}"), "a@example.test", false))
+                .collect(),
+        )
+    };
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let list = MessageList::new(&sender);
+    let clock = MailClock::new("UTC", true);
+    let none = std::collections::HashSet::new();
+    let draw = |page: &MailboxListSnapshot, opened| {
+        list.render_list(page, &none, &clock, ListIdentity::Fed(opened));
+    };
+    draw(&page("inbox", 0..2000), 1);
+    let (window, scroll) = present(&list, 600);
+    pump_until(|| !list.realised().is_empty());
+    let adjustment = scroll.vadjustment();
+    pump_until(|| adjustment.upper() > adjustment.page_size() * 2.0);
+    let deep = adjustment.upper() / 2.0;
+    adjustment.set_value(deep);
+    pump_until(|| (adjustment.value() - deep).abs() < 1.0);
+
+    draw(&page("sent", 0..2000), 1);
+    settle(&list, &adjustment);
+    let row = adjustment.upper() / 2000.0;
+    let before = adjustment.value();
+    let objects = items(&list);
+    // One row off the top and one on at the end: the reader's rows stand one row higher.
+    draw(&page("sent", 1..2001), 1);
+    settle(&list, &adjustment);
+    assert_eq!(items(&list)[..1999], objects[1..], "the rows between stay");
+    assert!(
+        (adjustment.value() - (before - row)).abs() < 2.0,
+        "the reader was moved from {before} to {}, with rows of {row}",
+        adjustment.value()
+    );
+
+    draw(&page("sent", 1..2001), 2);
+    pump_until(|| adjustment.value() < 1.0);
+    assert!(adjustment.value() < 1.0, "at {}", adjustment.value());
     std::mem::forget(window);
 }
 

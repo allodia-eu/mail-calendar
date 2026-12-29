@@ -34,6 +34,9 @@ struct State {
     /// it: the answer arrived, or the list is a different one (another folder, a search left, a
     /// regrouping), whose window the core has reset to one page.
     asked: bool,
+    /// The revision of the list feed the rows are. Every one answers an outstanding step, whether
+    /// or not it brought a row; the snapshot beside a fed list does not.
+    fed: Option<u64>,
     /// Counts snapshots, so a wait for the rows to be laid out can tell it was superseded.
     generation: u64,
 }
@@ -45,6 +48,14 @@ impl State {
             self.generation += 1;
         }
         self.held = Some(now);
+    }
+
+    fn fed(&mut self, revision: Option<u64>) {
+        if self.fed != revision {
+            self.asked = false;
+            self.generation += 1;
+        }
+        self.fed = revision;
     }
 }
 
@@ -125,6 +136,11 @@ impl MoreRows {
             scroll: scroll.clone(),
             check,
         }
+    }
+
+    /// Takes which revision of the list feed the rows are, if they are the feed's.
+    pub(super) fn fed(&self, revision: Option<u64>) {
+        self.state.borrow_mut().fed(revision);
     }
 
     /// Takes the snapshot's counts and clears the step it answers. It decides nothing: the rows
@@ -230,6 +246,22 @@ mod tests {
         state.observe(held(200, "sent"));
         state.observe(held(100, "a"));
         assert!(!state.asked, "back on the folder, reset to one page");
+    }
+
+    #[test]
+    fn each_revision_of_a_fed_list_answers_the_ask_even_without_a_row() {
+        let mut state = State::default();
+        state.fed(Some(1));
+        state.observe(held(100, "a"));
+        state.asked = true;
+        state.fed(Some(1));
+        assert!(state.asked, "drawn again, not answered");
+        state.fed(Some(2));
+        state.observe(held(100, "a"));
+        assert!(!state.asked);
+        state.asked = true;
+        state.fed(None);
+        assert!(!state.asked, "another list is on screen");
     }
 
     #[test]
