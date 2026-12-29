@@ -60,6 +60,9 @@ impl<P: Provider> App<P> {
                     })
                     .await;
                 }
+                BulkAction::Archive if self.draws_from_feed() => {
+                    self.archive_from_feed(&account, &rows).await;
+                }
                 BulkAction::Archive => {
                     self.bulk_move(&account, &rows, Destination::Role(MailboxRole::Archive))
                         .await;

@@ -39,6 +39,7 @@ mod chunks;
 mod feed;
 #[path = "provider_gates.rs"]
 mod gates;
+pub(crate) use answers::EditAnswer;
 pub(crate) use builders::SourceFailure;
 use chunks::{pages, reconcile_chunks};
 
@@ -84,6 +85,8 @@ pub(crate) struct FakeProvider {
     refuse_edits: Arc<AtomicBool>,
     /// When on, no change is answered ([`unanswered_switch`](Self::unanswered_switch)).
     unanswered: Arc<AtomicBool>,
+    /// The changes answered otherwise, by message ([`answers_to`](Self::answers_to)).
+    answers: Arc<Mutex<answers::Answers>>,
     /// Set by [`that_cannot_purge`](Self::that_cannot_purge).
     cannot_purge: bool,
     /// How many times the app has asked this provider to stream email; i.e. how many syncs it
@@ -307,8 +310,8 @@ impl Provider for FakeProvider {
         _account: &AccountId,
         edit: &MailEdit,
     ) -> ProviderResult<MailEditReceipt> {
+        self.answers_edit(edit)?;
         self.answers_change()?;
-        self.answers_purge(edit)?;
         if let Some(gate) = &self.edit_gate {
             gate.entered.notify_one();
             gate.release.notified().await;

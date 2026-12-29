@@ -203,14 +203,8 @@ pub(crate) fn build_threaded(
 ) -> MailboxListSnapshot {
     let mut groups: HashMap<(String, String), Vec<&AccountMessage>> = HashMap::new();
     for item in messages {
-        let thread = item
-            .row
-            .mail
-            .thread_id
-            .as_ref()
-            .map_or_else(|| item.key().to_owned(), |t| t.as_str().to_owned());
         groups
-            .entry((item.account().to_owned(), thread))
+            .entry((item.account().to_owned(), thread_of(item)))
             .or_default()
             .push(item);
     }
@@ -240,20 +234,48 @@ pub(crate) fn build_threaded(
         rows: ordered
             .into_iter()
             .take(limit)
-            .map(|(_, (account, thread_id), members)| {
-                // A conversation that collapses to a single message is not a thread: project it
-                // as a flat row (no expand affordance, opens directly), so only real
-                // multi-message conversations render as threads. This mirrors every mail client
-                // and keeps every host free of the "is this really a thread?" check.
-                let deduped = dedup_conversation(&members);
-                if deduped.len() == 1 {
-                    SnapshotRow::Flat(flat_row(deduped[0]))
-                } else {
-                    SnapshotRow::Thread(thread_row(account, thread_id, &deduped))
-                }
-            })
+            .map(|(_, (account, thread_id), members)| grouped_row(account, thread_id, &members))
             .collect(),
         ..Default::default()
+    }
+}
+
+/// The conversation `item` is in; a message the server never threaded is its own, under its key.
+fn thread_of(item: &AccountMessage) -> String {
+    let thread = item.row.mail.thread_id.as_ref();
+    thread.map_or_else(|| item.key().to_owned(), |t| t.as_str().to_owned())
+}
+
+/// The row of the one conversation `members` are, as a list of conversations draws it: `None`
+/// when none of them is in scope.
+#[must_use]
+pub fn conversation_row(members: &[AccountMessage]) -> Option<SnapshotRow> {
+    let members: Vec<&AccountMessage> = members.iter().collect();
+    let placed = view_order::placing(&members)?;
+    Some(grouped_row(
+        placed.account().to_owned(),
+        thread_of(placed),
+        &members,
+    ))
+}
+
+/// The row of `message` in a list of messages.
+#[must_use]
+pub fn message_row(message: &AccountMessage) -> SnapshotRow {
+    SnapshotRow::Flat(flat_row(message))
+}
+
+/// The row of one group of `members`.
+///
+/// A conversation that collapses to a single message is not a thread: it is a flat row (no expand
+/// affordance, opens directly), so only real multi-message conversations render as threads and no
+/// host has to ask which one it is.
+fn grouped_row(account: String, thread_id: String, members: &[&AccountMessage]) -> SnapshotRow {
+    let deduped = dedup_conversation(members);
+    if deduped.len() == 1 {
+        SnapshotRow::Flat(flat_row(deduped[0]))
+    } else {
+        SnapshotRow::Thread(thread_row(account, thread_id, &deduped))
     }
 }
 

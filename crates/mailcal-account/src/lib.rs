@@ -76,6 +76,10 @@ mod tls;
 mod writing_styles;
 mod zoom;
 
+/// Whether this core is one for development: a debug build, or a release build with the
+/// `dev-harness` feature. What a developer can switch on is off in every other.
+pub const DEVELOPMENT_CORE: bool = cfg!(any(debug_assertions, feature = "dev-harness"));
+
 pub use account_meetings::{TalkAtConnect, meet_meetings, talk_at_connect, teams_meetings};
 pub use account_shape::{AccountLinks, AccountShape, Capabilities, Capability};
 pub use autodetect::{MissReason, OauthRoutes, ServerSummary, SetupRecommendation, recommend};

@@ -227,14 +227,14 @@ impl<P: Provider> App<P> {
         // search field, and a row without its labels drops them, until the rebuild lands.
         snapshot.search_scopes =
             search_scope_menu(self.search_state().scope, scope.account().is_some());
-        attach_labels(&mut snapshot, &items, &books);
+        attach_labels(&mut snapshot.rows, &items, &books);
         // Read rather than carried over: it is a lock away, and the authoritative rebuild
         // stamps it the same way (`restamp_expansion`).
         snapshot.unified_expanded = self.unified_expanded();
         // The faces the authoritative rebuild would draw, from the same in-memory map: without
         // them a live commit puts every row back to its monogram until that rebuild lands.
         // Anything the map cannot answer is left to the rebuild, which queues it.
-        let _ = self.attach_photos(&mut snapshot);
+        let _ = self.attach_photos(&mut snapshot.rows);
         if snapshot == current {
             return false;
         }

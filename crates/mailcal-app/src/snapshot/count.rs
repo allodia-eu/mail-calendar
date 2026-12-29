@@ -92,10 +92,11 @@ impl CountQueue {
     }
 
     /// Leaves the latest list's count, or that it needs none, in place of any earlier list's.
-    fn leave(&self, owed: Option<(Asked, Uncounted)>) -> Taker {
+    /// `beside` is whether whoever counts has something to do after it.
+    fn leave(&self, owed: Option<(Asked, Uncounted)>, beside: bool) -> Taker {
         let mut queue = self.queue();
         queue.owed = owed;
-        if queue.owed.is_none() || queue.counting {
+        if (queue.owed.is_none() && !beside) || queue.counting {
             return Taker::Nobody;
         }
         queue.counting = true;
@@ -134,17 +135,21 @@ impl<P: Provider> App<P> {
             }
         }
         self.resolve_sender_photos(unresolved).await;
+        // Here, off the task of whoever drew the list, which may have a change to send. Boxed: it
+        // is seldom asked for, and inline it would grow every rebuild's future.
+        if self.list_feed.owes_check() {
+            Box::pin(self.check_list()).await;
+        }
     }
 
     /// Has what the list just shown for `asked` left uncounted counted, unless every count it
     /// needs still stands.
     pub(super) async fn count_after_rows(&self, asked: &Asked, uncounted: Uncounted) {
         let owed = self.needs_count(&uncounted) || self.says_otherwise(&uncounted);
-        match self
-            .folder_counts
-            .queue
-            .leave(owed.then(|| (asked.clone(), uncounted)))
-        {
+        match self.folder_counts.queue.leave(
+            owed.then(|| (asked.clone(), uncounted)),
+            self.list_feed.owes_check(),
+        ) {
             Taker::Nobody => {}
             Taker::Caller => self.run_list_counts().await,
             Taker::Runner(Runner(start)) => start(),

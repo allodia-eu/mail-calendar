@@ -1,8 +1,11 @@
 //! How a [`FakeProvider`] answers a change it does not make: not now, never, or not at all.
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use engine_core::ids::ProviderKey;
@@ -10,7 +13,25 @@ use engine_provider::{MailEdit, ProviderError, ProviderResult};
 
 use super::FakeProvider;
 
+/// How the server answers the change to one message, where it does not simply make it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EditAnswer {
+    /// It refuses for good.
+    Refused,
+    /// It may have made the change, and its answer is lost.
+    Lost,
+}
+
+/// The answers a test set, by message.
+pub(super) type Answers = HashMap<ProviderKey, EditAnswer>;
+
 impl FakeProvider {
+    /// The messages whose changes are answered otherwise than the rest, for a test to add to: one
+    /// batch can then hold a refusal and a lost answer.
+    pub(crate) fn answers_to(&self) -> Arc<Mutex<Answers>> {
+        Arc::clone(&self.answers)
+    }
+
     /// A shared handle to this provider's failure switch, so a test can knock it offline (and
     /// back) between refreshes to exercise unreachable → recovered. A change then fails for now,
     /// which an outbox keeps and tries again.
@@ -58,8 +79,15 @@ impl FakeProvider {
         self
     }
 
-    /// How the server answers `edit` when it is a delete for good.
-    pub(super) fn answers_purge(&self, edit: &MailEdit) -> ProviderResult<()> {
+    /// How the server answers `edit` for what it does or the message it names.
+    pub(super) fn answers_edit(&self, edit: &MailEdit) -> ProviderResult<()> {
+        match self.answers.lock().unwrap().get(edit.target()) {
+            Some(EditAnswer::Refused) => return Err(ProviderError::permanent("change refused")),
+            Some(EditAnswer::Lost) => {
+                return Err(ProviderError::needs_confirmation("no answer to the change"));
+            }
+            None => {}
+        }
         if self.cannot_purge && matches!(edit, MailEdit::Delete { .. }) {
             return Err(ProviderError::invalid_state("no UID EXPUNGE"));
         }

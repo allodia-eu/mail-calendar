@@ -20,6 +20,7 @@ use crate::{
     reference::{MessageRef, RowRef, ThreadRef},
 };
 
+mod archive;
 mod bulk;
 mod drained;
 mod folder_tree;

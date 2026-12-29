@@ -82,7 +82,7 @@ pub(super) use invitation::{
     invitation_app_with_prefs, linked_invitation_app, shared_calendar_app,
 };
 pub(super) use labels::{FakeLabels, colour, label_id};
-pub(super) use provider::{EditGate, FakeProvider, SourceFailure};
+pub(super) use provider::{EditAnswer, EditGate, FakeProvider, SourceFailure};
 pub(super) use rules::{FakeRules, engine, gmail_vocabulary, sieve_vocabulary};
 pub(super) use vacation::{FakeVacation, jmap_vacation};
 

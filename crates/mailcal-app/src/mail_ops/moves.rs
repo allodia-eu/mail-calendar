@@ -16,7 +16,7 @@ use crate::App;
 impl<P: Provider> App<P> {
     /// The folder the list shows of `account`, or `None` when it shows a whole account or the
     /// unified inboxes.
-    fn folder_in_view(&self, account: &AccountId) -> Option<String> {
+    pub(super) fn folder_in_view(&self, account: &AccountId) -> Option<String> {
         let scope = self.scope.lock().expect("scope mutex poisoned");
         scope
             .account()
@@ -48,14 +48,24 @@ impl<P: Provider> App<P> {
             .collect();
         keys.iter()
             .map(|key| {
-                let source = filed
-                    .get(key.as_str())
-                    .and_then(|filed| move_source(mailboxes, filed, shown.as_deref(), destination));
-                match source {
-                    Some(source) => MailEdit::move_from(key.clone(), source, destination.clone()),
-                    None => MailEdit::move_to(key.clone(), destination.clone()),
-                }
+                let filed = filed.get(key.as_str()).map_or(&[][..], Vec::as_slice);
+                moving(key, mailboxes, filed, shown.as_deref(), destination)
             })
             .collect()
+    }
+}
+
+/// The edit that moves `key`, filed in `filed`, to `destination` while the list shows the folder
+/// `shown`.
+pub(super) fn moving(
+    key: &ProviderKey,
+    mailboxes: &[Mailbox],
+    filed: &[MailboxId],
+    shown: Option<&str>,
+    destination: &MailboxId,
+) -> MailEdit {
+    match move_source(mailboxes, filed, shown, destination) {
+        Some(source) => MailEdit::move_from(key.clone(), source, destination.clone()),
+        None => MailEdit::move_to(key.clone(), destination.clone()),
     }
 }

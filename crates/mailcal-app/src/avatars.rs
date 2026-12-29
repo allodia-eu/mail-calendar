@@ -14,7 +14,7 @@ use std::{
 };
 
 use engine_api::{CanonicalEmail, Provider};
-use mailcal_viewmodel::view::MailboxListSnapshot;
+use mailcal_rules::SnapshotRow;
 
 use crate::App;
 
@@ -62,10 +62,10 @@ impl<P: Provider> App<P> {
     /// addresses that still need looking up.
     ///
     /// Synchronous and allocation-light on purpose: this runs for every row of every rebuild.
-    pub(crate) fn attach_photos(&self, snapshot: &mut MailboxListSnapshot) -> Vec<CanonicalEmail> {
+    pub(crate) fn attach_photos(&self, rows: &mut [SnapshotRow]) -> Vec<CanonicalEmail> {
         let mut photos = self.avatar_photos.lock().expect("avatar mutex poisoned");
         let mut wanted = Vec::new();
-        for row in &mut snapshot.rows {
+        for row in rows {
             let (address, avatar) = row_sender(row);
             // An address the engine cannot canonicalize (a malformed or absent `From`) has
             // no identity to key a photo by. The monogram already covers it.
@@ -164,7 +164,7 @@ impl<P: Provider> App<P> {
 
     /// The addresses the published mail and contacts lists still need asked about.
     fn still_wanted(&self) -> Vec<CanonicalEmail> {
-        let mut wanted = self.attach_photos(&mut self.mailbox_list.get());
+        let mut wanted = self.attach_photos(&mut self.mailbox_list.get().rows);
         let mut contacts = self
             .contacts
             .lock()
@@ -240,9 +240,10 @@ impl<P: Provider> App<P> {
         // publish after it, and a re-checked photo that has not changed is no news.
         let current = self.mailbox_list.get();
         let mut snapshot = current.clone();
-        let _ = self.attach_photos(&mut snapshot);
+        let _ = self.attach_photos(&mut snapshot.rows);
         if snapshot != current {
             self.mailbox_list.publish(snapshot);
+            self.list_feed.redraw();
         }
         self.republish_contacts_with_photos();
     }
@@ -362,8 +363,7 @@ fn unanswered(previous: Option<&PhotoState>) -> PhotoState {
 ///
 /// Every row shape names exactly one sender: a flat row its own, a thread row its latest;
 /// so there is nothing here to fail.
-fn row_sender(row: &mut mailcal_rules::SnapshotRow) -> (&str, &mut mailcal_rules::Avatar) {
-    use mailcal_rules::SnapshotRow;
+fn row_sender(row: &mut SnapshotRow) -> (&str, &mut mailcal_rules::Avatar) {
     match row {
         SnapshotRow::Flat(flat) => (flat.from_address.as_str(), &mut flat.avatar),
         SnapshotRow::Thread(thread) => (thread.latest_from_address.as_str(), &mut thread.avatar),

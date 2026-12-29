@@ -67,7 +67,7 @@ fn a_flat_row_carries_its_labels_and_no_system_keyword() {
         ViewMode::Flat,
         10,
     );
-    attach_labels(&mut snapshot, &messages, &books());
+    attach_labels(&mut snapshot.rows, &messages, &books());
     let SnapshotRow::Flat(flat) = &snapshot.rows[0] else {
         panic!("flat")
     };
@@ -90,7 +90,7 @@ fn a_conversation_carries_the_union_of_its_messages_labels() {
         ViewMode::Threaded,
         10,
     );
-    attach_labels(&mut snapshot, &messages, &books());
+    attach_labels(&mut snapshot.rows, &messages, &books());
     let SnapshotRow::Thread(thread) = &snapshot.rows[0] else {
         panic!("thread")
     };
@@ -113,7 +113,7 @@ fn an_account_without_a_book_shows_none() {
         ViewMode::Flat,
         10,
     );
-    attach_labels(&mut snapshot, &messages, &HashMap::new());
+    attach_labels(&mut snapshot.rows, &messages, &HashMap::new());
     let SnapshotRow::Flat(flat) = &snapshot.rows[0] else {
         panic!("flat")
     };

@@ -50,6 +50,7 @@ mod default_mail_app;
 mod dispatch;
 mod display_settings;
 mod draft_ops;
+mod exports;
 mod folder_counts;
 mod folder_pane;
 mod folder_pane_snapshot;
@@ -84,6 +85,7 @@ mod label_search;
 mod labels;
 pub mod labels_page;
 mod lifecycle;
+mod list_feed;
 mod list_view;
 mod live_mailbox;
 mod mail_compose;
@@ -138,64 +140,26 @@ mod view_snapshots;
 mod window;
 mod zones;
 
-pub use accounts::{Account, SharedStoreLookup, SharedStoreOffer, Unanswered, UsesReplaced};
 use background_sync::NotifyMarksState;
-pub use background_sync::{AccountNewMail, BackgroundNewMail, NewMailPreview};
-pub use calendar_cache::{CalendarPage, MonthPage};
 use calendar_prefs::CalendarPrefsState;
-pub use compose_request::{ComposeOpening, QuoteSource};
-pub use composer_image::{
-    MAX_INLINE_IMAGE_BYTES, image_data_url, image_data_url_from_bytes, is_raster_picture,
-};
-pub use connector::MailboxConnector;
-pub use contacts_write::ContactTarget;
-pub use display_settings::DisplaySettings;
 use display_settings::DisplaySettingsState;
 use draft_ops::DraftState;
-pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importance::*, moved::*};
-pub use grant_refusals::GrantRefusals;
-pub use helpers::export_file_name;
-pub use invitations_fallback::ReplyPrompt;
-pub use invitations_rsvp::InvitationResponse;
-pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
-pub use mailcal_account::EventDetail;
+pub use exports::*;
 use mcp_settings::McpSettingsState;
-pub use prefetch::default_prefetch_size_limit;
-pub use protocol::{
-    AppObserver, BulkAction, CalendarWriteStatus, ComposerBlob, CompositionId, ContactWriteStatus,
-    ContactsIntent, DraftStatus, DraftsIntent, EventIntent, FolderIntent, Intent, OutboxIntent,
-    SearchScope, SendStatus, StagedAttachment, Surface,
-};
-pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;
-pub use reader::ReaderId;
-pub use reading::QUICK_WORK;
-pub use recipients::{RecipientMatch, starting_highlight};
-pub use reference::{EventRef, FolderRef, MessageRef, QueuedRef, RowRef, ThreadRef};
 use row_cache::CachedRows;
 use scope::Scope;
 use send_settings::SendSettingsState;
 use signatures::SignatureState;
-pub use signatures::{SignatureBody, SignatureChange};
-pub use signin_expired::SignInsSeen;
 use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
 use sync_progress::SyncProgressState;
-pub use sync_progress::{RefreshHold, RefreshSurface};
 use sync_settings::SyncSettingsState;
-pub use telemetry::{
-    AnalyticsConsent, Batch, Context, DeviceClass, DeviceInfo, DurationBucket, Event, Feature,
-    NOTICE_VERSION, PROPERTY_KEYS, Platform, Protocol, SCHEMA, Telemetry, TelemetrySink, WireEvent,
-};
-pub use timezone::TimeZoneInit;
 use timezone::TimeZoneState;
 use tuning::{
     MIN_LOAD_WINDOW, PAGE, SEARCH_FETCH_LIMIT, SEARCH_LIMIT, WINDOW_BUCKET, WINDOW_ROW_FACTOR,
 };
-pub use unfiled_copy::UnfiledCopy;
-pub use use_problems::{ServerChange, UseProblem, UseProblems};
 use view_settings::load_view_mode;
-pub use zones::available_time_zones;
 
 /// The app runtime: owns one [`Engine`] shared across every configured
 /// [`Account`], holds the surface + selection state, and notifies an [`AppObserver`]
@@ -211,6 +175,8 @@ pub struct App<P> {
     /// (`docs/folder-pane.md`, rule 14).
     scope: Mutex<Scope>,
     mailbox_list: Surfaced<MailboxListSnapshot>,
+    /// The other way to the same rows, where a development run asks for it ([`list_feed`]).
+    list_feed: Box<list_feed::ListFeed>,
     calendar: Surfaced<CalendarSnapshot>,
     /// The occurrences and calendars a grid pages over, read by a direct query (`calendar_cache`).
     calendar_cache: Mutex<calendar_cache::CalendarCache>,

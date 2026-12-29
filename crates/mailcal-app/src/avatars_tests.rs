@@ -56,7 +56,7 @@ async fn a_photo_fills_in_and_publishes_exactly_one_snapshot() {
 
     // A resolved address is not asked about again.
     let mut snapshot = snapshot_from("ada@example.test");
-    assert_eq!(app.attach_photos(&mut snapshot), []);
+    assert_eq!(app.attach_photos(&mut snapshot.rows), []);
     assert!(image_path(&snapshot).is_some());
 }
 
@@ -76,12 +76,12 @@ async fn a_sender_with_no_contact_is_asked_about_once() {
         .await;
 
     let mut snapshot = snapshot_from("stranger@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.resolve_sender_photos(wanted).await;
 
     let mut snapshot = snapshot_from("stranger@example.test");
     assert!(
-        app.attach_photos(&mut snapshot).is_empty(),
+        app.attach_photos(&mut snapshot.rows).is_empty(),
         "a stranger is not re-queued on every rebuild"
     );
     assert_eq!(image_path(&snapshot), None);
@@ -103,11 +103,11 @@ async fn a_card_whose_photo_is_absent_settles_on_the_monogram() {
         .await;
 
     let mut snapshot = snapshot_from("ada@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.resolve_sender_photos(wanted).await;
 
     let mut snapshot = snapshot_from("ada@example.test");
-    assert_eq!(app.attach_photos(&mut snapshot), []);
+    assert_eq!(app.attach_photos(&mut snapshot.rows), []);
     assert_eq!(image_path(&snapshot), None);
 }
 
@@ -126,12 +126,12 @@ async fn one_lookup_serves_every_spelling_of_the_same_address() {
         .await;
 
     let mut snapshot = snapshot_from("ada@EXAMPLE.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.resolve_sender_photos(wanted).await;
 
     let mut snapshot = snapshot_from("ada@example.test");
     assert!(
-        app.attach_photos(&mut snapshot).is_empty(),
+        app.attach_photos(&mut snapshot.rows).is_empty(),
         "the domain is case-folded, so this is the same sender"
     );
 }
@@ -155,11 +155,11 @@ async fn contacts_arriving_after_the_first_pass_still_get_their_photos() {
 
     // A rebuild before any contact has synced: nobody is known, and that is recorded.
     let mut snapshot = snapshot_from("ada@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.resolve_sender_photos(wanted).await;
     let mut snapshot = snapshot_from("ada@example.test");
     assert!(
-        app.attach_photos(&mut snapshot).is_empty(),
+        app.attach_photos(&mut snapshot.rows).is_empty(),
         "with no cards, one lookup settles it: a rebuild must not re-ask"
     );
 
@@ -196,7 +196,7 @@ async fn a_contacts_sync_keeps_drawing_a_known_face_while_it_asks_again() {
 
     app.recheck_sender_photos();
     let mut snapshot = snapshot_from("ada@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     assert_eq!(
         image_path(&snapshot).as_ref(),
         Some(&known),
@@ -207,7 +207,7 @@ async fn a_contacts_sync_keeps_drawing_a_known_face_while_it_asks_again() {
     app.resolve_sender_photos(wanted).await;
     let mut snapshot = snapshot_from("ada@example.test");
     assert!(
-        app.attach_photos(&mut snapshot).is_empty(),
+        app.attach_photos(&mut snapshot.rows).is_empty(),
         "answered, so not asked again"
     );
     assert_eq!(image_path(&snapshot), Some(known));
@@ -232,7 +232,7 @@ async fn a_face_the_recheck_finds_gone_leaves_the_rows() {
         super::PhotoState::Rechecking("/gone.png".to_owned()),
     );
     let mut snapshot = snapshot_from("ada@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.mailbox_list.publish(snapshot);
     assert!(image_path(&app.mailbox_list.get()).is_some());
 
@@ -346,7 +346,7 @@ async fn a_recheck_the_source_cannot_answer_keeps_the_face() {
         super::PhotoState::Rechecking("/known.png".to_owned()),
     );
     let mut snapshot = snapshot_from("ada@example.test");
-    let wanted = app.attach_photos(&mut snapshot);
+    let wanted = app.attach_photos(&mut snapshot.rows);
     app.mailbox_list.publish(snapshot);
 
     app.resolve_sender_photos(wanted).await;

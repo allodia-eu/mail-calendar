@@ -69,8 +69,10 @@ impl<P: Provider> App<P> {
         // The message-list grouping is a persisted app preference (default Threaded); seed the
         // runtime mode from it so the choice survives a restart.
         let view_mode = load_view_mode(&prefs);
+        let list_feed = Box::new(crate::list_feed::ListFeed::chosen(&engine));
         Self {
             engine,
+            list_feed,
             accounts: crate::accounts::AccountList::new(
                 accounts.into_iter().map(Arc::new).collect(),
             ),
