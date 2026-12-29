@@ -50,7 +50,7 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | the same, where the last sign-in is stored and only other changes to the account are not | `AccountChangesNotSaved { address }` | Degraded | Everywhere | ✓ | `Retry` | No |
 | the same of a Zoom account's sign-in | `ZoomSignInNotSaved { address }` | Degraded | Everywhere | | `Retry` | No |
 | the same of the Allodia account's | `AllodiaSignInNotSaved { address }` | Degraded | Everywhere | | `Retry` | No |
-| `waiting_update`, which the client reports ([`updates.md`](updates.md)) | `UpdateWaiting { update }` | Informational | Everywhere | | `ViewUpdate`, `RestartToUpdate` or none, by how far the version has come | Yes, for that version at that stage |
+| `waiting_update`, which the client reports ([`updates.md`](updates.md)) | `UpdateWaiting { update }` | Informational | Everywhere | | `ViewUpdate`, `RestartToUpdate` or none, by how far the version has come | Yes, for that stage, and for that version where one is reported |
 | `automatic_replies_sending` | `AutomaticRepliesOn` | Informational | Mail | ✓ | `TurnOffAutomaticReplies` (`AutomaticRepliesIntent::TurnOff`) | Yes, until the reply changes |
 
 - **`AccountsSkipped` counts stored accounts that could not be read**, which is what

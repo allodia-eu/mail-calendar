@@ -50,7 +50,8 @@ below.
 
 - **It never interrupts**: no window, no focus taken, no system notification, no badge. It is
   Informational, so any fault is drawn first, and it can be closed. Closing it holds for that
-  version at that stage, until the app closes.
+  version at that stage, until the app closes; where the client reports no version (Windows, Linux)
+  it holds for any, since the words would be the same.
 - **It says no more than is known.** A client that cannot tell a version on the device from one that
   is merely published reports `Available` or nothing. One that cannot tell at all reports nothing,
   and its silence is never shown as "up to date".
