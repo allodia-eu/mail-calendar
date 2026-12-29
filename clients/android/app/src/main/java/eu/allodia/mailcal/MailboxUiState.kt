@@ -28,6 +28,9 @@ internal class MailboxUiState(searchCore: SearchCore) {
     /** Where the list is scrolled to. */
     val list = MailListPosition()
 
+    /** The list as the core feeds it, holding nothing in a core that offers no feed. */
+    val fed = FedMailList()
+
     /**
      * The search chrome. It outlives the screen for a sharper reason than the position: the core
      * clears its query on nothing but this client asking, so the query survives every screen swap,
@@ -122,6 +125,14 @@ internal class MailListPosition {
         if (pinnedToTop) return true
         showNewMailPill = true
         return false
+    }
+
+    /** The user opened another list, whose newest row is [key]: it starts at its top. */
+    fun openedAtTop(key: String?) {
+        listState.requestScrollToItem(0)
+        pinnedToTop = true
+        showNewMailPill = false
+        headKey = key
     }
 
     /** The pill was tapped; the scroll it starts settles into [scrollSettled] a moment later. */

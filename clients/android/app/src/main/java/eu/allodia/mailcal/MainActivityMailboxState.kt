@@ -33,6 +33,10 @@ private var lastRenderLog: RenderLogSample? = null
 
 internal fun MainActivity.showMore() {
     val instance = app ?: return
+    if (mailbox.fed.rows != null) {
+        if (mailbox.fed.asksForMore()) instance.dispatch(Intent.ShowMore)
+        return
+    }
     if (loadMorePending || rows.size.toULong() >= totalRows) return
     loadMorePending = true
     instance.dispatch(Intent.ShowMore)
@@ -41,17 +45,22 @@ internal fun MainActivity.showMore() {
 internal fun MainActivity.reload() {
     val instance = app ?: return
     val snapshot = instance.mailboxList()
-    rows = snapshot.rows
-    totalRows = snapshot.total
+    if (!drawFedRows()) {
+        rows = snapshot.rows
+        totalRows = snapshot.total
+    }
     loadMorePending = false
     mode = snapshot.mode
-    accounts = snapshot.accounts
+    // The feed's drawer, once it has sent one, is the newer of the two.
+    if (mailbox.fed.seen.pane == null) {
+        accounts = snapshot.accounts
+        accountFolders = snapshot.accountFolders
+        unifiedUnread = snapshot.unifiedUnread
+    }
     // Nothing on that message can be done once its account is gone: archive, delete and reply
     // would each name an account the core no longer has.
     if (outlivedItsAccount(openedMessage, snapshot.accounts.map { it.id })) closeOpenedMessage()
     selectedAccount = snapshot.selectedAccount
-    accountFolders = snapshot.accountFolders
-    unifiedUnread = snapshot.unifiedUnread
     outbox = snapshot.outbox
     showingOutbox = snapshot.showingOutbox
     drafts.showingDrafts = snapshot.showingDrafts

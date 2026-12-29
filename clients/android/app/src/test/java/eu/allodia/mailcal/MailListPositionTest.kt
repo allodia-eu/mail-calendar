@@ -8,6 +8,7 @@
 // no Robolectric and no composition is needed here. MailboxReturnTest covers the screen swap.
 package eu.allodia.mailcal
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +81,21 @@ class MailListPositionTest {
         val position = MailListPosition()
 
         assertFalse(position.headOfList(null))
+        assertFalse(position.showNewMailPill)
+    }
+
+    @Test
+    fun a_list_the_user_opened_starts_at_its_top_and_announces_nothing() {
+        val position = MailListPosition()
+        position.headOfList(FIRST)
+        position.listState.requestScrollToItem(12)
+        position.scrollSettled(index = 12, offset = 30)
+
+        position.openedAtTop(NEWER)
+
+        assertEquals(0, position.listState.firstVisibleItemIndex)
+        assertTrue(position.pinnedToTop)
+        assertFalse(position.headOfList(NEWER))
         assertFalse(position.showNewMailPill)
     }
 }

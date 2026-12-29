@@ -74,7 +74,7 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                             onConnectZoom = { connectZoom() },
                             // Reading, conversation grouping.
                             mode = mode,
-                            onSetMode = { instance.dispatch(Intent.SetViewMode(it)) },
+                            onSetMode = { openList(instance, Intent.SetViewMode(it)) },
                             // Reading, the message background in a dark app; the same preference
                             // as the reading screen's sun/moon button.
                             onSetDarkMessages = { instance.setPreference(PreferenceIntent.SetDarkMessageBackground(it)) },

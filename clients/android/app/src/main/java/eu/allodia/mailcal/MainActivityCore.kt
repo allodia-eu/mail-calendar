@@ -203,6 +203,7 @@ private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, dev
         // signal is what the list otherwise waits for, and the boot prime's own signal
         // fired before `app` was set).
         activity.reload()
+        activity.followListFeed(connected)
         // Drain any notification deep-link that arrived before the Rust app was ready
         // (cold start from a per-message notification tap).
         activity.pendingNotificationOpen?.let { (accountId, messageKey) ->
@@ -277,6 +278,7 @@ internal fun MainActivity.connectShowcase(locale: ShowcaseLocale) {
             // Raised while the showcase was built, before anything was listening for the signal.
             activity.pullNotices()
             activity.reload()
+            activity.followListFeed(connected)
             // No account, so nothing to sync: the first-run screen draws none of it.
             if (!firstRun) {
                 connected.dispatch(Intent.RefreshMail)

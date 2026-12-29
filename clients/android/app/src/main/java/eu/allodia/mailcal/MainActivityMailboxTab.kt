@@ -333,10 +333,10 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                 queued = outbox.size,
                                 showingOutbox = showingOutbox,
                                 onSelectAccount = { id ->
-                                    instance.dispatch(Intent.SelectAccount(id))
+                                    openList(instance, Intent.SelectAccount(id))
                                 },
                                 onSelectFolder = { account, key ->
-                                    instance.dispatch(Intent.SelectFolder(account, key))
+                                    openList(instance, Intent.SelectFolder(account, key))
                                 },
                                 onSetFolderExpanded = { account, key, expanded ->
                                     instance.dispatch(
@@ -367,7 +367,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             // alone (docs/settings.md).
                             accounts = accounts,
                             selectedAccount = selectedAccount,
-                            onSelectAccount = { instance.dispatch(Intent.SelectAccount(it)) },
+                            onSelectAccount = { openList(instance, Intent.SelectAccount(it)) },
                             onRemoveAccount = { changeAccount(AccountPageIntent.Remove(it)) },
                             removalOf = { id ->
                                 accountSettings.entry(id)
@@ -424,7 +424,9 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             timeZone = timeZone,
                             // Background-download progress bar.
                             syncProgress = syncProgress,
-                            emptyReason = emptyReason,
+                            // The snapshot's word on the list it knows, which a fed one with rows
+                            // may be ahead of.
+                            emptyReason = emptyReason.takeIf { rows.isEmpty() },
                             moreOnServer = moreOnServer,
                             totalRows = totalRows,
                             onFetchOlder = { more ->
