@@ -107,6 +107,11 @@ Apple's hosts rely on the Keychain for this. `KeychainKillTests` checks the Mac'
 [`keychain-kill.sh`](../scripts/dev/keychain-kill.sh) the data-protection keychain of iOS and the Mac App Store
 build, where another process does the writing: only the app is killed, never that process.
 
+Android relies on `SharedPreferences` for this, which keeps the previous file until the new one is written.
+A first save has no previous file: one that is cut off can leave a damaged file, which the vault discards and reads
+as none. [`vault-kill.sh`](../scripts/dev/vault-kill.sh) checks both on a device, on a vault of the check's own: the
+app is killed, never the device's Keystore or its kernel.
+
 Two locks, never confused:
 
 - **The store lock** is the host's. It covers one operation, `change` included, against every thread and process
