@@ -9,8 +9,7 @@
 //! arrive in. That order is not stable: threads are grouped through a [`HashMap`], and the app's
 //! message cache and its store reload need not agree. A reshuffle turns into a list-wide move
 //! storm; on WinUI every moved row's container is destroyed and re-created, blanking the whole
-//! list. So each sort below breaks its ties on [`row_key`] (or, for threads, the equivalent
-//! `(account, thread_id)`), mirroring `calendar::sort_key`.
+//! list. `view_order` says how ties are broken.
 
 use std::{
     cmp::Reverse,
@@ -31,9 +30,7 @@ use crate::{
     view_order,
 };
 
-/// A message's tiebreaker: `(account, provider key)`; precisely the identity a host reconciles a
-/// flat row by (`m:<account>:<key>`), and unique across the projection, so appending it to any
-/// sort key makes that ordering total.
+/// A search result's tiebreaker: `(account, provider key)`, unique across the projection.
 fn row_key(item: &AccountMessage) -> (&str, &str) {
     (item.account(), item.key())
 }
@@ -125,9 +122,7 @@ pub(crate) fn build_flat(
 ) -> MailboxListSnapshot {
     let mut ordered: Vec<&AccountMessage> =
         messages.iter().copied().filter(|m| m.in_scope).collect();
-    // Newest received first (or the order the person chose), ties broken on `row_key` so the
-    // window doesn't depend on the order the caller supplied (the app's message cache and its
-    // store reload need not agree).
+    // Newest received first, or the order the person chose.
     ordered.sort_by(|a, b| view_order::compare(sort, a, b));
     MailboxListSnapshot {
         mode: ViewMode::Flat,
@@ -221,11 +216,7 @@ pub(crate) fn build_threaded(
             Some((placed, key, members))
         })
         .collect();
-    // Ties broken on the unique `(account, thread_id)` key; `groups` is a `HashMap`, whose
-    // iteration order is re-seeded on every rebuild (see this module's header).
-    ordered.sort_by(|(a, ka, _), (b, kb, _)| {
-        view_order::compare_placed(sort, a, b).then_with(|| ka.cmp(kb))
-    });
+    ordered.sort_by(|(a, ..), (b, ..)| view_order::compare(sort, a, b));
 
     MailboxListSnapshot {
         mode: ViewMode::Threaded,
@@ -286,14 +277,13 @@ fn grouped_row(account: String, thread_id: String, members: &[&AccountMessage]) 
 /// one message is projected as a flat row, not a one-message "thread") and [`thread_row`].
 fn dedup_conversation<'a>(members: &[&'a AccountMessage]) -> Vec<&'a AccountMessage> {
     let mut ordered: Vec<&AccountMessage> = members.to_vec();
-    // Newest first; among same-instant copies, the in-scope one leads so dedup keeps it. `row_key`
-    // then settles what's left, so a conversation's expanded sub-rows (and which copy survives
-    // dedup) don't depend on the order the group's members were collected in.
+    // Newest first; among same-instant copies, the in-scope one leads so dedup keeps it. The
+    // list's own order settles what's left, so the first one in scope is the one that places it.
     ordered.sort_by(|a, b| {
         Reverse(instant(&a.row.mail))
             .cmp(&Reverse(instant(&b.row.mail)))
             .then_with(|| Reverse(a.in_scope).cmp(&Reverse(b.in_scope)))
-            .then_with(|| row_key(a).cmp(&row_key(b)))
+            .then_with(|| view_order::newest_first(&a.row, &b.row))
     });
 
     let mut seen: HashSet<&str> = HashSet::new();

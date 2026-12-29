@@ -6,9 +6,9 @@ use std::{sync::OnceLock, time::Duration};
 use engine_api::Engine;
 use engine_core::mail::Message;
 use mailcal_rules::SnapshotRow;
-use mailcal_viewmodel::{RowOp, as_drawn};
+use mailcal_viewmodel::{EmptyReason, RowOp, as_drawn};
 
-use super::{FeedUpdate, FolderPane, ListFeed, ListFeedMode, ListUpdate, Seen};
+use super::{FeedUpdate, FolderPane, ListFeed, ListFeedMode, ListName, ListUpdate, Seen};
 use crate::{
     Account, App,
     tests_fakes::{FakeProvider, app_on},
@@ -50,7 +50,9 @@ pub(crate) struct Host {
     pub(crate) seen: Seen,
     /// `None` while the list is drawn elsewhere.
     pub(crate) rows: Option<Vec<SnapshotRow>>,
+    pub(crate) name: ListName,
     pub(crate) more: bool,
+    pub(crate) empty_reason: Option<EmptyReason>,
     pub(crate) pane: FolderPane,
     /// Every update of the list since the last [`follow`](Self::follow) began.
     pub(crate) told: Vec<ListUpdate>,
@@ -75,7 +77,9 @@ impl Host {
     }
 
     fn take(&mut self, update: FeedUpdate) {
+        self.name = update.name;
         self.more = update.more;
+        self.empty_reason = update.empty_reason;
         if let Some(pane) = update.pane {
             self.seen.pane = Some(pane.revision);
             self.pane = pane;

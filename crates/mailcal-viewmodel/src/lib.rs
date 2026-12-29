@@ -29,5 +29,5 @@ pub use view::{
     unified_unread,
 };
 pub use view_labels::attach_labels;
-pub use view_order::mail_order;
+pub use view_order::{mail_order, newest_first};
 pub use view_rows::{conversation_row, message_row};

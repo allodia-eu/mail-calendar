@@ -19,7 +19,7 @@ use mailcal_rules::{
     ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
     move_target,
 };
-use mailcal_viewmodel::conversation_message;
+use mailcal_viewmodel::{conversation_message, newest_first};
 
 use crate::{
     App, BulkAction,
@@ -156,13 +156,8 @@ impl<P: Provider> App<P> {
                 RowRef::Message(message) => keys.push(message.key.clone()),
                 RowRef::Thread(thread) => {
                     let mut members = self.thread_members(thread).await;
-                    // Newest first, ties on the key, as the list orders a conversation.
-                    members.sort_by(|a, b| {
-                        b.mail
-                            .date_utc
-                            .cmp(&a.mail.date_utc)
-                            .then_with(|| a.mail.key.as_str().cmp(b.mail.key.as_str()))
-                    });
+                    // As the list orders a conversation.
+                    members.sort_by(newest_first);
                     let facts: Vec<Member> = members
                         .iter()
                         .map(|member| Member {

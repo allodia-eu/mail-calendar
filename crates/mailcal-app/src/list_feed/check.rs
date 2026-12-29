@@ -4,8 +4,6 @@
 //! right can still differ, and each such case is named here and counted apart, so that what is
 //! left is a fault in one of them:
 //!
-//! - **Equal dates.** The list on screen puts them in ascending order of account and key, the
-//!   engine in descending order. The feed's rows are put in the other order before the comparison.
 //! - **How far each was read.** The lists end at different rows, so the rows from the date where
 //!   the shorter one stops are not compared. This covers long conversations: the one list reads a
 //!   number of messages, the other a number of conversations. Totals are not compared, since the
@@ -15,16 +13,12 @@
 //!   sync has shown the removal. A differing row of a conversation with such a message is counted
 //!   under this name.
 
-use std::{
-    cmp::Reverse,
-    collections::{HashMap, HashSet},
-};
+use std::collections::{HashMap, HashSet};
 
 use engine_api::{Provider, QueuedRemoval};
 use mailcal_rules::SnapshotRow;
-use mailcal_viewmodel::{RowOp, ViewMode, row_identity, row_ops};
+use mailcal_viewmodel::{RowOp, row_identity, row_ops};
 
-use super::held::Entry;
 use crate::{App, snapshot::Asked};
 
 /// `(account, key)` of messages.
@@ -59,16 +53,6 @@ pub(crate) struct Compared {
     pub(crate) differ: usize,
     /// The rows that are not, for a removal under way.
     pub(crate) removal: usize,
-    /// The rows that moved to undo the other order of equal dates.
-    pub(crate) tied: usize,
-}
-
-/// A row of the feed, with what places it.
-struct Placed<'a> {
-    row: &'a SnapshotRow,
-    date: Option<engine_api::UtcDateTime>,
-    /// What the list on screen breaks equal dates on.
-    tie: (String, String),
 }
 
 impl<P: Provider> App<P> {
@@ -118,27 +102,8 @@ impl<P: Provider> App<P> {
             let mut rows = rows.to_vec();
             self.attach_photos(&mut rows);
             self.attach_photos(&mut shown.rows);
-            let feed = rows
-                .iter()
-                .zip(held.entries())
-                .map(|(row, Entry { place, members })| {
-                    let thread = members[0].mail.thread_id.as_ref();
-                    let tie = match thread.filter(|_| asked.mode == ViewMode::Threaded) {
-                        Some(thread) => thread.as_str().to_owned(),
-                        None => members[0].mail.key.as_str().to_owned(),
-                    };
-                    Placed {
-                        row,
-                        date: place.date,
-                        tie: (place.account.as_str().to_owned(), tie),
-                    }
-                });
             let cut = !shown.total_is_exact || shown.total > shown.rows.len();
-            Some(compare(
-                (&shown.rows, cut),
-                (feed.collect(), more),
-                &under_way,
-            ))
+            Some(compare((&shown.rows, cut), (&rows, more), &under_way))
         });
         self.note_check(compared);
     }
@@ -153,7 +118,6 @@ impl<P: Provider> App<P> {
         checked.rows.agree += rows.agree;
         checked.rows.differ += rows.differ;
         checked.rows.removal += rows.removal;
-        checked.rows.tied += rows.tied;
         let level = if rows.differ == 0 {
             log::Level::Info
         } else {
@@ -162,12 +126,11 @@ impl<P: Provider> App<P> {
         log::log!(
             level,
             "mail list check: {} row(s) agree, {} differ, {} differ because a message is being \
-             moved; {} were in another order for equal dates. Since the start: {} list(s) \
-             compared, {} row(s) differ, {} list(s) changed too soon to compare",
+             moved. Since the start: {} list(s) compared, {} row(s) differ, {} list(s) changed \
+             too soon to compare",
             rows.agree,
             rows.differ,
             rows.removal,
-            rows.tied,
             checked.lists,
             checked.rows.differ,
             checked.overtaken,
@@ -184,31 +147,20 @@ impl<P: Provider> App<P> {
 /// Compares the rows on `screen` with those of the `feed`, each with whether its list goes on.
 fn compare(
     (screen, cut): (&[SnapshotRow], bool),
-    (mut feed, more): (Vec<Placed<'_>>, bool),
+    (feed, more): (&[SnapshotRow], bool),
     under_way: &Messages,
 ) -> Compared {
     // A conversation is in one list with the message and in the other without it, as another kind
     // of row when one message is left.
     let beside: Messages = (screen.iter())
-        .chain(feed.iter().map(|placed| placed.row))
+        .chain(feed)
         .filter(|row| messages_of(row).any(|message| under_way.contains(&message)))
         .flat_map(messages_of)
         .collect();
-    let before: HashMap<_, _> = (feed.iter().map(|placed| row_identity(placed.row)))
-        .zip(0_usize..)
-        .collect();
-    feed.sort_by(|a, b| (Reverse(a.date), &a.tie).cmp(&(Reverse(b.date), &b.tie)));
-    let tied = (feed.iter().enumerate())
-        .filter(|(at, placed)| before[&row_identity(placed.row)] != *at)
-        .count();
-
     // The date from which one of the two may lack rows the other has. A list that goes on and
     // shows nothing says nothing.
     let mut ends = Vec::new();
-    for (goes_on, last) in [
-        (cut, screen.last()),
-        (more, feed.last().map(|placed| placed.row)),
-    ] {
+    for (goes_on, last) in [(cut, screen.last()), (more, feed.last())] {
         match last {
             Some(last) if goes_on => ends.push(date_of(last)),
             None if goes_on => return Compared::default(),
@@ -218,10 +170,7 @@ fn compare(
     let end = ends.into_iter().max();
     let reached = |row: &&SnapshotRow| end.is_none_or(|end| date_of(row) > end);
     let screen: Vec<SnapshotRow> = screen.iter().filter(reached).cloned().collect();
-    let feed: Vec<SnapshotRow> = (feed.iter().map(|placed| placed.row))
-        .filter(reached)
-        .cloned()
-        .collect();
+    let feed: Vec<SnapshotRow> = feed.iter().filter(reached).cloned().collect();
 
     let ops = row_ops(&screen, &feed);
     // Removals come first and count from the bottom, so their positions are the screen's own. A
@@ -244,7 +193,6 @@ fn compare(
         agree,
         differ: differing.len() - removal,
         removal,
-        tied,
     }
 }
 

@@ -4,7 +4,7 @@ use engine_api::{AccountId, ApiError, MailListGrouping, Provider, ProviderKey};
 use mailcal_rules::{ListView, SnapshotRow};
 use mailcal_viewmodel::{AccountRow, ViewMode, conversation_row, message_row};
 
-use super::{Following, held::Held, inbox::News};
+use super::{Following, held::Held, inbox::News, out::Fed};
 use crate::{
     App, PAGE, Scope,
     snapshot::{Asked, account_message},
@@ -23,7 +23,7 @@ impl<P: Provider> App<P> {
     /// Brings the feed up to date with the store and with the list the person opened, and makes
     /// the result the one [`take`](super::out::Out::take) hands out.
     ///
-    /// A read that fails leaves everything as it was, the news included, so the next catch-up
+    /// A read that fails leaves the list as it was, and the news, so the next catch-up
     /// asks again; `false` says so. A caller that stops waiting halfway leaves the same.
     pub(super) async fn catch_up(&self) -> bool {
         let mut following = self.list_feed.following.lock().await;
@@ -31,24 +31,34 @@ impl<P: Provider> App<P> {
             following.news.absorb(self.list_feed.inbox.take());
             let asked = self.asked();
             let accounts = self.account_rows().await;
-            let list = match self.follow(&mut following, &asked).await {
-                Ok(()) => match &following.list {
-                    Some(held) => {
-                        let rows = self.draw(held, &accounts).await;
-                        Some((rows, held.more, held.wanted))
-                    }
-                    None => None,
-                },
-                Err(err) => {
-                    log::warn!("mail list feed: the list could not be read: {err}");
-                    return false;
-                }
-            };
+            // First, so that a list that cannot be read does not keep an added account from it.
             let pane = self.follow_pane(&mut following, &accounts).await;
+            self.list_feed.out().publish_pane(pane);
+            if let Err(err) = self.follow(&mut following, &asked).await {
+                log::warn!("mail list feed: the list could not be read: {err}");
+                return false;
+            }
+            let fed = match &following.list {
+                Some(held) => {
+                    let rows = self.draw(held, &accounts).await;
+                    let empty_reason = if rows.is_empty() {
+                        self.why_empty(&asked.scope).await
+                    } else {
+                        None
+                    };
+                    Some(Fed {
+                        rows,
+                        more: held.more,
+                        wanted: held.wanted,
+                        empty_reason,
+                    })
+                }
+                None => None,
+            };
             following.news = News::default();
             // Another list was opened meanwhile: that one is what a host waits for.
             if self.still_asked(&asked) {
-                self.list_feed.out().publish(&asked, list, pane);
+                self.list_feed.out().publish(&asked, fed);
                 return true;
             }
         }

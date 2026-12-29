@@ -14,7 +14,7 @@ use std::{
 };
 
 use mailcal_bindings::{
-    Intent, ListFeed, ListFeedSeen, ListFeedUpdate, ListOp, ListUpdate, LogLevel, Logger,
+    Intent, ListFeed, ListFeedSeen, ListFeedUpdate, ListName, ListOp, ListUpdate, LogLevel, Logger,
     MailcalApp, Observer, SnapshotRow, Surface,
 };
 
@@ -135,11 +135,20 @@ fn of(row: &SnapshotRow) -> (String, String) {
     }
 }
 
-/// The rows by name, in one order: the snapshot breaks a tie of dates the other way.
+/// The rows by name.
 fn names(rows: &[SnapshotRow]) -> Vec<(String, String)> {
-    let mut names: Vec<_> = rows.iter().map(of).collect();
-    names.sort();
-    names
+    rows.iter().map(of).collect()
+}
+
+/// What the snapshot says is selected.
+fn selected(app: &MailcalApp) -> ListName {
+    let list = app.mailbox_list();
+    ListName {
+        selected_account: list.selected_account,
+        selected: list.selected,
+        showing_outbox: list.showing_outbox,
+        mode: list.mode,
+    }
 }
 
 /// Asks for more rows and takes the answer in: no row follows, so it is a revision without ops.
@@ -237,4 +246,54 @@ fn the_end_of_the_core_ends_the_wait() {
     client.sync(&app, &feed);
     ended_by(&feed, client.seen, move || drop(app));
     assert!(answer(&feed, client.seen).is_none());
+}
+
+#[test]
+fn an_update_names_its_list_and_says_why_that_is_empty() {
+    let app = core();
+    let feed = app.list_feed().expect("this core offers the feed");
+    let mut client = Client::default();
+    client.sync(&app, &feed);
+    let list = app.mailbox_list();
+    let account = list.accounts[0].id.clone();
+    let filled = list.account_folders[0].folders[0].key.clone();
+    // No folder has the second key, so its list is empty.
+    for (key, empty) in [(filled, false), ("nowhere".to_owned(), true)] {
+        app.dispatch(Intent::SelectFolder {
+            account: account.clone(),
+            key: key.clone(),
+        });
+        let update = client.next(&feed);
+        assert!(matches!(update.list, Some(ListUpdate::Window { .. })));
+        assert_eq!(update.name.selected_account.as_ref(), Some(&account));
+        assert_eq!(update.name.selected, Some(key));
+        // The snapshot follows on its own.
+        thread::sleep(QUIET);
+        let update = answer(&feed, ListFeedSeen::default()).expect("the feed goes on");
+        assert_eq!(update.name, selected(&app));
+        assert_eq!(update.empty_reason, app.mailbox_list().empty_reason);
+        assert_eq!(update.empty_reason.is_some(), empty);
+        client = Client::default();
+        client.next(&feed);
+    }
+}
+
+#[test]
+fn the_pane_loses_an_account_that_is_removed() {
+    let app = core();
+    let feed = app.list_feed().expect("this core offers the feed");
+    let mut client = Client::default();
+    client.sync(&app, &feed);
+    let before = client.seen.pane;
+    let account = app.mailbox_list().accounts[0].id.clone();
+    // The sample mailbox has no credential to erase, which it says; the account is gone.
+    drop(app.remove_account(account));
+    let pane = loop {
+        if let Some(pane) = client.next(&feed).pane
+            && pane.accounts.is_empty()
+        {
+            break pane;
+        }
+    };
+    assert!(Some(pane.revision) > before);
 }

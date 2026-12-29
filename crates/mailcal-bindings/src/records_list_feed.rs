@@ -2,12 +2,12 @@
 //! and the folder pane beside it (`docs/list-feed.md`).
 
 use mailcal_app::{
-    FeedUpdate as AppFeedUpdate, FolderPane as AppFolderPane, ListUpdate as AppListUpdate,
-    Seen as AppSeen,
+    FeedUpdate as AppFeedUpdate, FolderPane as AppFolderPane, ListName as AppListName,
+    ListUpdate as AppListUpdate, Seen as AppSeen,
 };
 use mailcal_viewmodel::RowOp as AppRowOp;
 
-use crate::{AccountFolderRow, AccountRow, SnapshotRow};
+use crate::{AccountFolderRow, AccountRow, EmptyReason, SnapshotRow, ViewMode};
 
 /// The revisions a client holds, `None` for what it holds nothing of. The first call passes `None`
 /// for both.
@@ -24,11 +24,34 @@ pub struct ListFeedSeen {
 pub struct ListFeedUpdate {
     /// The list, or `None` when the rows held are still right.
     pub list: Option<ListUpdate>,
+    /// The list that `list`, `more` and `empty_reason` are about. Always set, also when `list` is
+    /// `None`.
+    pub name: ListName,
     /// Whether rows follow the last one: ask for them with `Intent::ShowMore`. Always set, also
     /// when `list` is `None`.
     pub more: bool,
+    /// Why the list has no rows, as `MailboxListSnapshot::empty_reason` says it. `None` while it
+    /// has some, while its folder was not looked at yet, and for a list that is `Elsewhere`.
+    /// Always the present answer, also when `list` is `None`.
+    pub empty_reason: Option<EmptyReason>,
     /// The folder pane, or `None` when the one held is still right.
     pub pane: Option<ListFeedPane>,
+}
+
+/// Which list an update is about: the fields of the same names in `MailboxListSnapshot`.
+///
+/// A client shows an update only while this is the list on its screen (`docs/list-feed.md`). The
+/// same folder opened again has the same name.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ListName {
+    /// The account in view, or `None` in the unified inbox and in the Outbox.
+    pub selected_account: Option<String>,
+    /// The key of the folder in view, or `None` where no folder is.
+    pub selected: Option<String>,
+    /// Whether it is the Outbox.
+    pub showing_outbox: bool,
+    /// How its rows are grouped.
+    pub mode: ViewMode,
 }
 
 /// How a client comes by the list as it is now.
@@ -111,8 +134,21 @@ impl From<AppFeedUpdate> for ListFeedUpdate {
     fn from(update: AppFeedUpdate) -> Self {
         Self {
             list: update.list.map(Into::into),
+            name: update.name.into(),
             more: update.more,
+            empty_reason: update.empty_reason.map(Into::into),
             pane: update.pane.map(Into::into),
+        }
+    }
+}
+
+impl From<AppListName> for ListName {
+    fn from(name: AppListName) -> Self {
+        Self {
+            selected_account: name.selected_account,
+            selected: name.selected,
+            showing_outbox: name.showing_outbox,
+            mode: name.mode.into(),
         }
     }
 }

@@ -31,7 +31,7 @@ mod pane;
 mod read;
 
 pub use mode::ListFeedMode;
-pub use out::{FeedUpdate, ListUpdate, Seen};
+pub use out::{FeedUpdate, ListName, ListUpdate, Seen};
 pub use pane::FolderPane;
 
 /// How long after a failed read the next one is, when nothing changes before that.
@@ -176,6 +176,8 @@ impl<P: Provider> App<P> {
     }
 }
 
+#[cfg(test)]
+mod answer_tests;
 #[cfg(test)]
 pub(crate) mod host_fake;
 #[cfg(test)]

@@ -76,11 +76,11 @@ fn search_results_break_date_ties_on_the_row_key() {
     ];
     assert_eq!(
         flat_subjects(&search_results(&forward, &[], vec![], ViewMode::Flat, 100)),
-        vec!["A copy", "B copy"]
+        vec!["B copy", "A copy"]
     );
     assert_eq!(
         flat_subjects(&search_results(&reversed, &[], vec![], ViewMode::Flat, 100)),
-        vec!["A copy", "B copy"]
+        vec!["B copy", "A copy"]
     );
 }
 

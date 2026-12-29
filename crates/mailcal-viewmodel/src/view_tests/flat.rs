@@ -257,8 +257,8 @@ fn flat_order_is_independent_of_the_supplied_order_when_dates_tie() {
         forward, reversed,
         "tied messages must project in the same order whatever order they arrive in",
     );
-    // And that order is the `(account, key)` tiebreak, not the input's.
-    let expected = [("a", "m1"), ("a", "m2"), ("b", "m3")];
+    // And that order is the engine's, `(account, key)` descending, not the input's.
+    let expected = [("b", "m3"), ("a", "m2"), ("a", "m1")];
     assert!(
         forward
             .iter()

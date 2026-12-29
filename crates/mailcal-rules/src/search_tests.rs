@@ -99,7 +99,7 @@ fn a_filter_keeps_what_its_scope_holds() {
 }
 
 #[test]
-fn results_come_newest_first_then_by_key_and_undated_last() {
+fn results_come_newest_first_then_by_key_descending_and_undated_last() {
     let mut rows = [
         (Some(at("2026-01-01T00:00:00Z")), "b"),
         (None, "a"),
@@ -108,10 +108,10 @@ fn results_come_newest_first_then_by_key_and_undated_last() {
     ];
     rows.sort_by(|x, y| search_order(*x, *y));
     let keys: Vec<&str> = rows.iter().map(|(_, key)| *key).collect();
-    assert_eq!(keys, ["z", "a", "b", "a"]);
+    assert_eq!(keys, ["z", "b", "a", "a"]);
     assert_eq!(rows[3].0, None);
     assert_eq!(
-        search_order((None, 1), (None, 2)),
+        search_order((None, 2), (None, 1)),
         Ordering::Less,
         "two undated results still have an order"
     );

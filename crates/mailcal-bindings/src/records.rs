@@ -167,7 +167,7 @@ pub struct AttachmentRow {
 }
 
 /// How the mailbox list is grouped.
-#[derive(uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum ViewMode {
     /// A flat list of messages, newest first.
     Flat,

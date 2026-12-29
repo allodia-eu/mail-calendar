@@ -32,7 +32,9 @@ After a stop, a new `list_feed()` goes on from the same `seen`.
 | `list: Changes` | Applies `ops` one after another to the window it holds. |
 | `list: Elsewhere` | Draws the mailbox-list snapshot: this list is not fed. |
 | `list` absent | Keeps its rows. |
+| `name` | In every answer: the list that `list`, `more` and `empty_reason` are about, in the snapshot's own fields: `selected_account`, `selected`, `showing_outbox` and `mode`. See rule 11. |
 | `more` | In every answer: whether rows follow the last one. The client asks for them with `Intent::ShowMore`. |
+| `empty_reason` | In every answer: why the list has no rows, as the snapshot's `empty_reason` says it. Absent while it has rows, while its folder was not looked at yet, and for `Elsewhere`. |
 | `pane` | Takes it in the place of the pane it holds. |
 
 Opening a folder, changing the grouping and asking for more rows are the intents they always were.
@@ -65,6 +67,21 @@ Opening a folder, changing the grouping and asking for more rows are the intents
    ops when no row follows, so a client may wait for that answer before it asks again.
 10. **A read of the store that fails is tried again** at the next change, and after two seconds at the
     latest. Until one succeeds the client keeps the rows it has.
+11. **A client applies a list update only to the list it names.** It keeps the rows it was handed
+    together with their `name`, shows them while that name is the list on its screen, and takes a
+    wait for a list it opened (scroll to the top, restore a place, open from a notification) as
+    answered only by a `Window` of that name. An update that names another list is still taken in
+    and its revision passed on: it can be ahead of the snapshot as well as behind it.
+12. **A list that becomes empty says why in the same answer**, and one that is empty says so again
+    when the reason changes: `Changes` without ops.
+13. **Rows of one date have one order**, in the feed as in every other mail list: by account and
+    then by key, both descending. The engine's pages follow each other in it
+    ([`view_order`](../crates/mailcal-viewmodel/src/view_order.rs)).
+14. **The pane is new when the accounts are**, whatever the mail does and also while the list cannot
+    be read. It does not come at the same moment as the snapshot that has the account.
+
+There is no total: while `more` is true nobody knows how many rows the list has, and a client shows
+no number.
 
 One folder and the unified inbox are fed, as conversations or as messages, newest first. A search, a
 filter, another order, an account's all mail and the Outbox are `Elsewhere`.
@@ -100,8 +117,6 @@ snapshot is drawn again.
 
 `shadow` counts these apart from the rows that differ:
 
-- **Equal dates.** The snapshot breaks a tie on account and key ascending, the engine descending.
-  The feed's rows are put in the snapshot's order before they are compared.
 - **How far a list was read.** The snapshot reads a number of messages and the feed a number of
   conversations, so with long conversations they end at different rows. Rows from the date where the
   shorter list ends are not compared, and neither are totals.
