@@ -42,6 +42,10 @@ bind only the build Apple distributes: what updates the app, and who sells the s
 7. **It checks once a day from the start, and always asks before it installs.** A switch in
    Settings → About turns the check off. The request carries the app's name and version and no
    identifier; Sparkle's system profile stays off.
+8. **It updates only once it has been moved out of the download.** Until Finder moves it, macOS runs
+   a downloaded app from a read-only place, where Sparkle cannot replace it: the daily check fails
+   in the log alone, and a check by hand says why. So the `.dmg` shows the Applications folder
+   beside the app.
 
 ## Moving between the two
 
