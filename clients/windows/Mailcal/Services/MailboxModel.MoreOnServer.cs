@@ -39,15 +39,15 @@ public sealed partial class MailboxModel
     }
 
     /// <summary>
-    /// Sets what stands under the rows and in place of them. A fed list has its rows and whether
-    /// more follow from the feed, and the snapshot's reason and notice can arrive before or after
-    /// them (docs/list-feed.md).
+    /// Sets what stands under the rows and in place of them. A fed list has its rows,
+    /// whether more follow and why it is empty from the feed, and the snapshot's notice can arrive
+    /// before or after them (docs/list-feed.md).
     /// </summary>
     private void DrawListEnd()
     {
-        EmptyReason = ListIsFed && Rows.Count > 0 ? null : _snapshotEmptyReason;
+        EmptyReason = _fed is { Draws: true } list ? list.Empty : _snapshotEmptyReason;
         var footer = _fed is { Draws: true } fed
-            ? !fed.More && MoreOnServerNotice.FooterShown(_moreOnServer, Rows.Count, 0)
+            ? !fed.More && MoreOnServerNotice.FooterShown(_moreOnServer, fed.Count, 0)
             : _snapshotFooter;
         if (Set(ref _moreOnServerFooterVisible, footer))
         {

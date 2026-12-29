@@ -3,7 +3,7 @@
 // (MailboxModel.Projection.cs).
 //
 // While the feed draws, the snapshot still gives the title, the selection, the menus and the
-// notices, but not its rows or its total.
+// notices, but not its rows, its total or why it is empty.
 
 using System.Threading.Tasks;
 using Allodia.Mailcal.ViewModels;
@@ -25,8 +25,6 @@ public sealed partial class MailboxModel
     /// </summary>
     internal Func<Func<FedStep>, FedStep>? HoldingSelection { get; set; }
 
-    private bool ListIsFed => _fed is { Draws: true };
-
     /// <summary>Starts following the feed, once per core.</summary>
     private void StartListFeed()
     {
@@ -37,7 +35,8 @@ public sealed partial class MailboxModel
         Log.Info("mail list: drawn from changes");
         _listFeed = feed;
         _fed = new FedList<MailRow>(
-            Rows, row => DrawnRow(row, ActiveZone, Use24Hour), row => row.Id, SameRow, (row, next) => row.CopyFrom(next));
+            Rows, row => DrawnRow(row, ActiveZone, Use24Hour), row => row.Id, SameRow,
+            (row, next) => row.CopyFrom(next), IsRowHidden);
         _ = Task.Run(() => FollowListFeedAsync(feed));
     }
 
@@ -115,9 +114,7 @@ public sealed partial class MailboxModel
         {
             _fedDates = FedDatesNow();
         }
-        var step = update.List is not null && HoldingSelection is { } holding
-            ? holding(() => fed.Take(update))
-            : fed.Take(update);
+        var step = update.List is null ? fed.Take(update) : DrawFed(() => fed.Take(update));
         Log.Debug($"mail list: {step}, rows={Rows.Count}, more={fed.More}");
         if (step == FedStep.Left)
         {
@@ -128,8 +125,6 @@ public sealed partial class MailboxModel
         if (step != FedStep.Kept)
         {
             RefreshSelectionBar();
-            // A message a notification named may be among the rows that just arrived.
-            RetryNotificationOpen();
         }
         DrawListEnd();
         Raise(nameof(MailCountText));
@@ -139,14 +134,20 @@ public sealed partial class MailboxModel
     private (string Zone, bool Use24Hour, DateTime Day) FedDatesNow() =>
         (ActiveZone, Use24Hour, TimeZones.WallClock(ActiveZone, DateTimeOffset.UtcNow).Date);
 
-    /// <summary>Writes the fed rows' dates again when the day, the zone or the clock moved.</summary>
-    private void RefreshFedDates()
+    private FedStep DrawFed(Func<FedStep> change) =>
+        HoldingSelection is { } holding ? holding(change) : change();
+
+    /// <summary>Draws the fed rows for a snapshot that names their list: when it is new on screen,
+    /// and again when the day, the zone or the clock their dates were written with moved.</summary>
+    private void FollowFedList(FedList<MailRow> fed)
     {
         var now = FedDatesNow();
-        if (_fedDates != now)
-        {
-            _fedDates = now;
-            _fed?.Redraw();
-        }
+        var moved = _fedDates != now;
+        _fedDates = now;
+        DrawFed(moved ? fed.Rebuild : fed.Follow);
+        RaiseHasMore();
     }
+
+    private static ListName NameOf(MailboxListSnapshot snapshot) =>
+        new(snapshot.SelectedAccount, snapshot.Selected, snapshot.ShowingOutbox, snapshot.Mode);
 }

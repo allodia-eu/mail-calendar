@@ -169,15 +169,20 @@ public sealed partial class MailboxModel
         Mode = snapshot.Mode == ViewMode.Threaded ? ViewModeKind.Threaded : ViewModeKind.Flat;
         SelectedAccount = snapshot.SelectedAccount;
         SelectedFolder = snapshot.Selected;
+        if (_fed is not null)
+        {
+            _fed.Screen = NameOf(snapshot);
+        }
         ApplySearch(snapshot);
         ApplyListNotices(snapshot);
 
-        if (ListIsFed)
+        if (_fed is { Draws: true } fed)
         {
-            RefreshFedDates();
+            FollowFedList(fed);
         }
         else
         {
+            _fed?.Follow();
             DrawSnapshotRows(snapshot, zone, use24Hour);
         }
         // A flag or a read state the selection holds moves without the selection moving, and the

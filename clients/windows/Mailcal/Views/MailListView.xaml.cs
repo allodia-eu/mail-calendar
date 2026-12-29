@@ -43,8 +43,13 @@ public sealed partial class MailListView : UserControl
             }
             else if (e.PropertyName == nameof(MailboxModel.HasMore))
             {
-                // Low, so the rows of the same snapshot have been laid out by then.
-                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, AskForMoreNearEnd);
+                // Once the change that raised this is through, and laid out first: the height is
+                // still that of the rows before it, and the few of a search end in view.
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+                {
+                    RowsList.UpdateLayout();
+                    AskForMoreNearEnd();
+                });
             }
         };
         model.Rows.CollectionChanged += (_, _) => SyncSelectionAfterReconcile();

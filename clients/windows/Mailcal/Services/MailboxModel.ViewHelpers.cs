@@ -184,13 +184,16 @@ public sealed partial class MailboxModel
 
     /// <summary>The mailbox footer count ("N messages" / "N conversations"): all of the view, not
     /// the visible window (<see cref="Rows"/> holds only the loaded page). Empty where nobody has
-    /// counted it (docs/folder-pane.md, rule 39), which the list feed does not.</summary>
+    /// counted it (docs/folder-pane.md, rule 39): a fed list has a number once no row
+    /// follows.</summary>
     public string MailCountText =>
-        ShowingOutbox || ListIsFed || !_totalIsExact
+        ShowingOutbox || (_fed is { Draws: true } list ? list.More : !_totalIsExact)
             // The Outbox holds no stored mail, so the snapshot's total is zero and "0 messages"
             // would be a count of the wrong thing. The row count is already on the pane's badge.
             ? string.Empty
             : Mode == ViewModeKind.Threaded
-                ? L10n.MailboxCountConversations((int)_total)
-                : L10n.MailboxCountMessages((int)_total);
+                ? L10n.MailboxCountConversations(ListTotal)
+                : L10n.MailboxCountMessages(ListTotal);
+
+    private int ListTotal => _fed is { Draws: true } fed ? fed.Count : (int)_total;
 }

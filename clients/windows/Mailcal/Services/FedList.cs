@@ -26,73 +26,117 @@ internal enum FedStep
 }
 
 /// <summary>
-/// The rows held from the feed and the bound collection they are drawn in. While
-/// <see cref="Draws"/>, the two hold the same rows in the same places, so nothing else may add,
-/// hide or move one.
+/// The rows held from the feed, under the name of the list they are, and the bound collection they
+/// are drawn in while that list is the one on screen. The feed can be ahead of the snapshot, which
+/// says what is on screen, and behind it (docs/list-feed.md, rule 11).
 /// </summary>
+/// <param name="shown">The bound collection.</param>
+/// <param name="build">Makes the row that is drawn.</param>
+/// <param name="key">A drawn row's identity.</param>
+/// <param name="same">Whether two drawn rows look the same.</param>
+/// <param name="update">Brings the first row up to date with the second.</param>
+/// <param name="hidden">Whether a swipe that can still be undone keeps the row off the screen.</param>
 internal sealed class FedList<T>(
     ObservableCollection<T> shown,
     Func<SnapshotRow, T> build,
     Func<T, string> key,
     Func<T, T, bool> same,
-    Action<T, T> update)
+    Action<T, T> update,
+    Func<string, bool> hidden)
 {
-    // The core's own rows, to draw again when only what they are drawn with changed.
-    private readonly List<SnapshotRow> _held = [];
+    // The core's own rows beside what is drawn of them, to build again when only what they are
+    // drawn with changed.
+    private readonly List<(SnapshotRow Row, T Item)> _held = [];
+    private ListName? _name;
+    private ListName? _opening;
     private ulong? _list;
     private ulong? _pane;
     private bool _asked;
-    private bool _opening;
+    private bool _drawn;
+    private bool _fromTop;
 
     /// <summary>What the next call to the feed says is held.</summary>
     public ListFeedSeen Seen => new(_list, _pane);
 
+    /// <summary>The list on screen, as the snapshot names it.</summary>
+    public ListName? Screen { get; set; }
+
+    /// <summary>Whether a list is held, on screen or not.</summary>
+    public bool Holds { get; private set; }
+
     /// <summary>Whether the list on screen is drawn from the feed.</summary>
-    public bool Draws { get; private set; }
+    public bool Draws => Holds && _name == Screen;
 
     /// <summary>Whether rows follow the last one.</summary>
     public bool More { get; private set; }
 
+    /// <summary>Why the list held has no rows.</summary>
+    public EmptyReason? Empty { get; private set; }
+
+    /// <summary>How many rows are held, those a swipe hides among them.</summary>
+    public int Count => _held.Count;
+
     /// <summary>Whether the folder pane has come from the feed.</summary>
     public bool HoldsPane => _pane is not null;
 
-    /// <summary>Takes one update in. The pane's content is the caller's to draw.</summary>
+    /// <summary>Takes one update in, and draws it when it is about the list on screen. The pane's
+    /// content is the caller's to draw.</summary>
     public FedStep Take(ListFeedUpdate next)
     {
-        More = next.More;
         _pane = next.Pane?.Revision ?? _pane;
-        if (next.List is null)
-        {
-            return FedStep.Kept;
-        }
-        _asked = false;
         switch (next.List)
         {
+            case null:
+                break;
             case ListUpdate.Window window:
                 _held.Clear();
-                _held.AddRange(window.Rows);
-                Redraw();
-                Draws = true;
+                _held.AddRange(window.Rows.Select(row => (row, build(row))));
+                _fromTop = next.Name == _opening || (_fromTop && next.Name == _name);
+                Holds = true;
                 _list = window.Revision;
-                var opened = _opening;
-                _opening = false;
-                return opened ? FedStep.Opened : FedStep.Drawn;
-            case ListUpdate.Changes changes when Draws && changes.Base == _list:
+                break;
+            case ListUpdate.Changes changes when Holds && changes.Base == _list:
                 Apply(changes.Ops);
                 _list = changes.Revision;
-                return FedStep.Drawn;
+                break;
             case ListUpdate.Elsewhere elsewhere:
-                var left = Draws;
-                Draws = false;
                 _held.Clear();
-                _opening = false;
+                Holds = _fromTop = false;
                 _list = elsewhere.Revision;
-                return left ? FedStep.Left : FedStep.Kept;
+                break;
             default:
                 // Changes to rows that are not these: ask for all of them.
                 _list = null;
                 return FedStep.Kept;
         }
+        _name = next.Name;
+        More = next.More;
+        Empty = next.EmptyReason;
+        if (next.List is null)
+        {
+            return FedStep.Kept;
+        }
+        _asked = false;
+        if (next.List is not ListUpdate.Changes && next.Name == _opening)
+        {
+            _opening = null;
+        }
+        if (Draws)
+        {
+            return Draw();
+        }
+        // One that left the feed while another list is on screen waits for its own snapshot.
+        var left = _drawn && !Holds && _name == Screen;
+        _drawn = false;
+        return left ? FedStep.Left : FedStep.Kept;
+    }
+
+    /// <summary>Draws the rows held if they are not drawn yet, for a snapshot that has just named
+    /// the list on screen.</summary>
+    public FedStep Follow()
+    {
+        _drawn &= Draws;
+        return Draws && !_drawn ? Draw() : FedStep.Kept;
     }
 
     /// <summary>Whether to ask the core for the next page now: rows follow, and no request is
@@ -107,53 +151,56 @@ internal sealed class FedList<T>(
         return true;
     }
 
-    /// <summary>The person opened a list or regrouped this one: the window that answers starts at
+    /// <summary>The person opened a list or regrouped this one: the window of that name starts at
     /// its top, and a request for more of the old one is no longer waited for.</summary>
-    public void Opened()
+    /// <param name="named">Makes its name of the list that was on its way or on screen.</param>
+    public void Opened(Func<ListName, ListName> named)
     {
         _asked = false;
-        _opening = true;
+        _opening = (_opening ?? Screen) is { } from ? named(from) : null;
     }
 
-    /// <summary>Builds every row again from what is held, in place.</summary>
-    public void Redraw() => InPlace.Reconcile(shown, [.. _held.Select(build)], key, same, update);
+    /// <summary>Builds every row again from what is held, and draws them.</summary>
+    public FedStep Rebuild()
+    {
+        for (var at = 0; at < _held.Count; at++)
+        {
+            _held[at] = (_held[at].Row, build(_held[at].Row));
+        }
+        return Draws ? Draw() : FedStep.Kept;
+    }
+
+    /// <summary>Draws what is held of the list on screen, in place: a row already there stays the
+    /// same object, which is what the selection and an open conversation hang on.</summary>
+    public FedStep Draw()
+    {
+        var places = Enumerable.Range(0, _held.Count).Where(at => !hidden(key(_held[at].Item))).ToList();
+        InPlace.Reconcile(shown, places.ConvertAll(at => _held[at].Item), key, same, update);
+        for (var i = 0; i < places.Count; i++)
+        {
+            _held[places[i]] = (_held[places[i]].Row, shown[i]);
+        }
+        _drawn = true;
+        var step = _fromTop ? FedStep.Opened : FedStep.Drawn;
+        _fromTop = false;
+        return step;
+    }
 
     // Strictly in the order given: each position counts in the list as the one before left it.
     private void Apply(ListOp[] ops)
     {
-        // A row that moves is taken away and put back. It stays the same object, which is what the
-        // list's selection and an open conversation hang on.
-        var away = new Dictionary<string, T>();
         foreach (var op in ops)
         {
             switch (op)
             {
                 case ListOp.Remove(var at):
-                    away[key(shown[(int)at])] = shown[(int)at];
                     _held.RemoveAt((int)at);
-                    shown.RemoveAt((int)at);
                     break;
                 case ListOp.Insert(var at, var row):
-                    var added = build(row);
-                    if (away.Remove(key(added), out var moved))
-                    {
-                        update(moved, added);
-                        added = moved;
-                    }
-                    _held.Insert((int)at, row);
-                    shown.Insert((int)at, added);
+                    _held.Insert((int)at, (row, build(row)));
                     break;
                 case ListOp.Replace(var at, var row):
-                    var wanted = build(row);
-                    _held[(int)at] = row;
-                    if (key(shown[(int)at]) == key(wanted))
-                    {
-                        update(shown[(int)at], wanted);
-                    }
-                    else
-                    {
-                        shown[(int)at] = wanted;
-                    }
+                    _held[(int)at] = (row, build(row));
                     break;
                 default:
                     throw new InvalidOperationException("unknown list change");

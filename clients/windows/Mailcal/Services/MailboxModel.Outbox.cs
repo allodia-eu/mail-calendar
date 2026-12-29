@@ -64,6 +64,7 @@ public sealed partial class MailboxModel
     {
         CloseReading();
         Destination = AppDestination.Mail;
+        _fed?.Opened(list => new ListName(null, null, true, list.Mode));
         _app?.Dispatch(new Intent.Outbox(new OutboxIntent.Show()));
     }
 

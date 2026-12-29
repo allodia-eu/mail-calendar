@@ -17,8 +17,7 @@ public sealed partial class MailboxModel
     // place it can actually be kept off the list is here, where the bound collection is built.
     //
     // Keyed by MailRow.Id ("m:<account>:<key>"), which is what the projection reconciles on. Only
-    // flat rows swipe, so only they are ever hidden. No row of a fed list is (docs/list-feed.md,
-    // rule 8): there the row stands until its action is dispatched.
+    // flat rows swipe, so only they are ever hidden, from the snapshot's list and from a fed one.
     private readonly HashSet<string> _hiddenRowKeys = new();
 
     // These two carry the generated UniFFI types (SwipeSettings / SwipeDirection / SwipeActionKind),
@@ -60,7 +59,7 @@ public sealed partial class MailboxModel
     {
         if (_hiddenRowKeys.Add(RowIdOf(account, key)))
         {
-            Reload();
+            RedrawHidden();
         }
     }
 
@@ -75,8 +74,17 @@ public sealed partial class MailboxModel
     {
         if (_hiddenRowKeys.Remove(RowIdOf(account, key)))
         {
-            Reload();
+            RedrawHidden();
         }
+    }
+
+    private void RedrawHidden()
+    {
+        if (_fed is { Draws: true } fed)
+        {
+            DrawFed(fed.Draw);
+        }
+        Reload();
     }
 
     /// <summary>Whether <paramref name="rowId"/> is currently withheld by a pending or
