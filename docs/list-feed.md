@@ -1,9 +1,9 @@
 # The list feed: a window, then changes
 
 A second way for a client to have the mail list and the folder pane: the rows once, and after that
-only what to do to them. It is off in every core that ships. No client draws from it yet, so there
-is no platform matrix; every client draws the mailbox-list snapshot
-([`architecture.md`](architecture.md), "The reactive loop").
+only what to do to them. It is off in every core that ships, and there every client draws the
+mailbox-list snapshot ([`architecture.md`](architecture.md), "The reactive loop"). Which clients can
+draw from it when a development core offers it: "Platforms" below.
 
 The code is [`list_feed`](../crates/mailcal-app/src/list_feed.rs) in the core,
 [`list_changes`](../crates/mailcal-viewmodel/src/list_changes.rs) in the view-models and
@@ -24,7 +24,8 @@ revisions of the list and of the pane it has. The call returns once either is no
 - Cancelling the coroutine is enough in Kotlin, as dropping the future is in Rust. In Swift and C#
   cancelling the task leaves `next` waiting, so a client there calls `stop()`.
 
-After a stop, a new `list_feed()` goes on from the same `seen`.
+After a stop, a new `list_feed()` goes on from the same `seen`. Revisions belong to one core: a
+client starts every core with a `seen` that holds none.
 
 | In the answer | What the client does |
 |---|---|
@@ -98,6 +99,24 @@ snapshot is drawn again.
   the open message, and every other removal, hide their rows in the snapshot as well.
 - **A message that is in the Inbox and in the Archive at once**, which JMAP allows, is skipped by
   Archive, in the feed as in the snapshot: it stays in the Inbox.
+
+## Platforms
+
+What each client does when the core offers the feed. Where it is not offered, nothing differs from
+the snapshot.
+
+| | Linux | Android |
+|---|---|---|
+| Mail list drawn from the feed | ✅ | ✅ |
+| Folder pane drawn from the feed | ✅ (rule 15) | ✅ (the drawer) |
+| The wait ends by | dropping the future | cancelling the coroutine, then `stop()` |
+| A swiped row during its undo time | — | hidden (rule 16) |
+
+15. **Linux draws the feed's pane only while its accounts are the snapshot's.** A link or a share
+    that waits for a first account opens when the snapshot has it, which is before the pane does
+    (rule 14).
+16. **A swiped row is hidden while its undo can still be taken**, and until its change is under way.
+    It is the one row a client hides in a fed list (rule 8): nothing was asked of the core yet.
 
 ## The switch
 
