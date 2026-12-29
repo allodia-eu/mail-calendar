@@ -1,6 +1,6 @@
 # Privacy Policy: Allodia Mail & Calendar
 
-**Version 2.15 · Effective: 2026-12-29**
+**Version 2.16 · Effective: 2026-12-29**
 
 Allodia Mail & Calendar is a mail and calendar app that runs on your device and connects to the
 mail provider **you** choose. This policy explains, in plain language, what that means for your
@@ -20,8 +20,8 @@ mail accounts you asked us to keep in step across your devices, and still never 
   your mail, your events, or your credentials.
 - **By default, the app sends us nothing.** No telemetry, no crash reports, no identifiers, not
   even the fact that you installed it. The one exception is the Mac app you download from us rather
-  than from the App Store: once a day it asks our server whether there is a new version, and says
-  nothing about you. You can switch that off (§9).
+  than from the App Store: once a day it asks our server whether there is a new version, downloads
+  it if there is one, and says nothing about you. You can switch that off (§9).
 - **An Allodia account is optional, and the app recommends one.** When you add your first mail
   account the app offers it as the easier route, because it is what keeps your accounts in step
   across your devices. Connecting your mail directly is on the same screen, and costs you nothing.
@@ -376,7 +376,9 @@ the app, and what we keep of it, is §10.
 
 **The Mac app you download from us checks for updates itself**, because no store does it there. It
 does so once a day; you can switch that off in Settings → About, and check by hand. A check asks our
-own server in the EU for the list of versions. It sends the app's name and version, no identifier
+own server in the EU for the list of versions. When there is a new one, the app downloads it from
+that same server in the background and installs it when you quit; a second switch there turns that
+off, and the app then only tells you. Both requests send the app's name and version, no identifier
 and nothing about you or your mail. Your IP address is technically visible to that server, as with
 any download, and we do not record it. Legal basis: our legitimate interest in keeping the app you
 installed secure (Art. 6(1)(f)). No other version of the app performs update checks of its own.

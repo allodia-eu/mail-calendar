@@ -113,6 +113,27 @@ internal static class AppIdentity
     /// </summary>
     public static Uri? UpdateSource => Installer.Value;
 
+    /// <summary>Whether App Installer has put a newer version on this device that Windows installs
+    /// as the app is next opened. A local question, unlike <see cref="CheckForUpdateAsync"/>, which
+    /// cannot tell such a version from one that is only published.</summary>
+    /// <remarks>
+    /// ⚠️ It takes the package's full name, whatever its parameter is called: the family name
+    /// throws.
+    /// </remarks>
+    public static bool UpdateIsStaged()
+    {
+        try
+        {
+            return Microsoft.Windows.Management.Deployment.PackageDeploymentManager.GetDefault()
+                .IsPackageRegistrationPending(Windows.ApplicationModel.Package.Current.Id.FullName);
+        }
+        catch (Exception problem)
+        {
+            Log.Warn($"looking for a waiting update failed: {problem.GetType().Name} 0x{problem.HResult:X8}");
+            return false;
+        }
+    }
+
     /// <summary>Ask Windows whether a newer version is waiting at <see cref="UpdateSource"/>.</summary>
     /// <remarks>
     /// This asks; it does not download. App Installer fetches on its own schedule and applies the

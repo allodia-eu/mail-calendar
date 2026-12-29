@@ -37,6 +37,18 @@ import Testing
         )
     }
 
+    /// Being written until its window closes, so an update offers no restart meanwhile
+    /// (docs/updates.md).
+    @MainActor
+    @Test func aDraftHandedToTheEditorWindowIsBeingWritten() {
+        let session = AppSession()
+        #expect(!session.writing)
+        _ = session.events.handToWindow(EventDraftEditor(draft()))
+        #expect(session.writing)
+        session.events.windowClosed()
+        #expect(!session.writing)
+    }
+
     @Test func anAddressSettledInTheFieldIsOnTheDraftSaveReads() throws {
         var editor = EventDraftEditor(draft(title: "Planning"))
         editor.inviteeFieldChanged("ana@test.local, ")

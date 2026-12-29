@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{action_label, detail, mark, sign_in_detail, title};
 use crate::{
     AccountProvider, FolderAction, FolderProblem, InsecureCause, InvitationResponse, NoticeAction,
-    NoticeKind, NoticeText, UseProblem,
+    NoticeKind, NoticeText, UseProblem, WaitingUpdate,
 };
 
 const CATALOG: &str = include_str!("../../../messages/en.json");
@@ -111,8 +111,21 @@ fn every_kind() -> Vec<NoticeKind> {
                 zone: "Europe/Lisbon".to_owned(),
             },
             NoticeKind::AutomaticRepliesOn,
+            update(WaitingUpdate::Available {
+                version: "1.2".to_owned(),
+            }),
+            update(WaitingUpdate::InstallsOnQuit {
+                version: "1.2".to_owned(),
+                can_restart: true,
+            }),
+            update(WaitingUpdate::InstallsOnNextStart),
+            update(WaitingUpdate::Installed),
         ])
         .collect()
+}
+
+fn update(update: WaitingUpdate) -> NoticeKind {
+    NoticeKind::UpdateWaiting { update }
 }
 
 /// What a dead sign-in says for every provider, with and without a servers form on its page.
@@ -147,6 +160,8 @@ fn every_text() -> Vec<NoticeText> {
         NoticeAction::UseDeviceTimeZone,
         NoticeAction::KeepTimeZone,
         NoticeAction::TurnOffAutomaticReplies,
+        NoticeAction::ViewUpdate,
+        NoticeAction::RestartToUpdate,
     ];
     let kinds = every_kind();
     kinds
@@ -192,7 +207,7 @@ fn every_notice_message_in_the_catalog_is_one_the_core_names() {
 }
 
 #[test]
-fn an_outage_a_question_what_is_not_saved_and_an_ended_zoom_sign_in_have_a_detail() {
+fn an_outage_a_question_what_is_not_saved_an_ended_zoom_sign_in_and_an_update_have_a_detail() {
     let details: BTreeSet<String> = every_kind()
         .iter()
         .filter_map(detail)
@@ -200,10 +215,11 @@ fn an_outage_a_question_what_is_not_saved_and_an_ended_zoom_sign_in_have_a_detai
         .collect();
     assert_eq!(
         details.len(),
-        23,
+        26,
         "seven problems for each of two uses, where a reply's next time is chosen, how long an \
          unsaved setting, an unsaved sign-in and an account's unsaved changes hold, what clears a \
-         server reached only over plaintext, four ways, and what a Zoom sign-in that ended stops"
+         server reached only over plaintext, four ways, what a Zoom sign-in that ended stops, and when an \
+         update takes effect, three ways"
     );
     assert!(details.contains("notice_detail_reply_not_delivered"));
     assert!(details.contains("notice_detail_settings_not_saved"));

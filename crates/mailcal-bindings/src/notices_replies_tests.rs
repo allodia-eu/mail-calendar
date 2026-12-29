@@ -33,6 +33,7 @@ fn pull(book: &mut NoticeBook, replies: &[ReplySending]) -> Vec<Notice> {
         signing_in: None,
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
+        update: None,
         settings_not_saved: false,
         sign_ins_not_saved: &[],
     };

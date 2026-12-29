@@ -6,7 +6,8 @@
 use std::collections::HashMap;
 
 use crate::{
-    AccountProvider, FolderProblem, InsecureCause, NoticeAction, NoticeKind, NoticeText, UseProblem,
+    AccountProvider, FolderProblem, InsecureCause, NoticeAction, NoticeKind, NoticeText,
+    UseProblem, WaitingUpdate,
 };
 
 fn text(key: &str, args: &[(&str, &str)]) -> NoticeText {
@@ -79,6 +80,16 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
             text(key, &[("folder", folder)])
         }
         NoticeKind::AutomaticRepliesOn => text("notice_automatic_replies_on", &about),
+        NoticeKind::UpdateWaiting { update } => match update {
+            WaitingUpdate::Available { version } => {
+                text("notice_update_available", &[("version", version)])
+            }
+            WaitingUpdate::InstallsOnQuit { version, .. } => {
+                text("notice_update_ready_version", &[("version", version)])
+            }
+            WaitingUpdate::InstallsOnNextStart => text("notice_update_ready", &[]),
+            WaitingUpdate::Installed => text("notice_update_installed", &[]),
+        },
     }
 }
 
@@ -117,6 +128,15 @@ pub(crate) fn detail(kind: &NoticeKind) -> Option<NoticeText> {
                 (InsecureCause::PlaintextAddress, false) => "notice_detail_plaintext_address",
                 (InsecureCause::LedToPlaintext, true) => "notice_detail_led_to_plaintext_editable",
                 (InsecureCause::LedToPlaintext, false) => "notice_detail_led_to_plaintext",
+            };
+            return Some(text(key, &[]));
+        }
+        NoticeKind::UpdateWaiting { update } => {
+            let key = match update {
+                WaitingUpdate::Available { .. } => return None,
+                WaitingUpdate::InstallsOnQuit { .. } => "notice_detail_update_on_quit",
+                WaitingUpdate::InstallsOnNextStart => "notice_detail_update_on_next_start",
+                WaitingUpdate::Installed => "notice_detail_update_installed",
             };
             return Some(text(key, &[]));
         }
@@ -188,6 +208,7 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         | NoticeKind::AllodiaSignInNotSaved { .. }
         | NoticeKind::AccountsSkipped { .. }
         | NoticeKind::TimeZoneChanged { .. }
+        | NoticeKind::UpdateWaiting { .. }
         | NoticeKind::SettingsNotSaved => return None,
     };
     Some(text(key, &[]))
@@ -208,6 +229,8 @@ pub(crate) fn action_label(action: NoticeAction) -> NoticeText {
         NoticeAction::UseDeviceTimeZone => "notice_action_use_time_zone",
         NoticeAction::KeepTimeZone => "notice_action_keep_time_zone",
         NoticeAction::TurnOffAutomaticReplies => "notice_action_turn_off_automatic_replies",
+        NoticeAction::ViewUpdate => "notice_action_view_update",
+        NoticeAction::RestartToUpdate => "notice_action_restart_to_update",
     };
     text(key, &[])
 }

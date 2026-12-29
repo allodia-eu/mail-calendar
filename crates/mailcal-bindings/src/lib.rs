@@ -325,6 +325,7 @@ pub use records_invitation::{
 pub use records_meeting::*;
 pub use records_notices::{
     Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot,
+    WaitingUpdate,
 };
 pub use records_outbox::{QueuedRow, QueuedState, SendStatus};
 pub use records_recurrence::{

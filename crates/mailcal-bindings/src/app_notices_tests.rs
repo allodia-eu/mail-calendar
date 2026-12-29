@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    Intent, LogLevel, MailcalApp, NoticeIntent, NoticeKind, Surface,
+    Intent, LogLevel, MailcalApp, NoticeIntent, NoticeKind, Surface, WaitingUpdate,
     tests::{ChannelObserver, NullLogger},
 };
 
@@ -79,4 +79,24 @@ fn a_failed_remedy_is_ignored_for_a_notice_with_none() {
         !notices_signalled(&rx),
         "nothing changed, so nothing is signalled"
     );
+}
+
+#[test]
+fn a_reported_update_is_signalled_once_and_goes_when_none_waits() {
+    let (app, rx) = app();
+    let report = |waiting| {
+        while rx.try_recv().is_ok() {}
+        app.dispatch(Intent::Notices {
+            intent: NoticeIntent::ReportUpdate { waiting },
+        });
+        notices_signalled(&rx)
+    };
+    assert!(report(Some(WaitingUpdate::Installed)));
+    assert_eq!(app.notices().notices.len(), 1);
+    assert!(
+        !report(Some(WaitingUpdate::Installed)),
+        "a host that looks again reports the same thing"
+    );
+    assert!(report(None));
+    assert!(app.notices().notices.is_empty());
 }

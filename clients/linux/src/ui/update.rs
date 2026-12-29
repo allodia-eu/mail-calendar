@@ -2,7 +2,7 @@
 //! surface signal makes the host read back is [`super::update_pull`].
 
 use adw::prelude::*;
-use mailcal_bindings::{Intent, RefreshSurface, Surface};
+use mailcal_bindings::{Intent, NoticeIntent, RefreshSurface, Surface, WaitingUpdate};
 use relm4::ComponentSender;
 
 use super::{
@@ -77,6 +77,11 @@ impl AppModel {
             AppInput::NetworkReachabilityChanged(reachable) => {
                 self.dispatch(Intent::ReportNetworkReachable { reachable });
             }
+            AppInput::NewerVersionInstalled(newer) => self.dispatch(Intent::Notices {
+                intent: NoticeIntent::ReportUpdate {
+                    waiting: newer.then_some(WaitingUpdate::Installed),
+                },
+            }),
             AppInput::CheckDeviceTimeZone => {
                 if let Some(zone) = self.device_zone.changed(super::time_zone::device_zone()) {
                     self.dispatch(Intent::ReportDeviceTimeZone { id: zone });

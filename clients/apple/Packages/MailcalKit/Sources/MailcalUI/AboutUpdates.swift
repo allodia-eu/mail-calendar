@@ -36,6 +36,17 @@ struct AboutUpdatesGroup: View {
                             get: { updater.checksAutomatically },
                             set: { updater.checksAutomatically = $0 })
                     )
+                    Toggle(
+                        L10n.about_updates_install_automatic(),
+                        isOn: Binding(
+                            get: { updater.installsAutomatically },
+                            set: { updater.installsAutomatically = $0 })
+                    )
+                    .disabled(!updater.checksAutomatically)
+                    // Says why the button is held: one version at a time is prepared.
+                    if case .installsOnQuit(let version) = updater.waiting {
+                        Text(L10n.notice_update_ready_version(version: version)).foregroundStyle(.secondary)
+                    }
                     Button(L10n.about_updates_action()) { updater.checkForUpdates() }
                         .disabled(!updater.canCheckForUpdates)
                 }

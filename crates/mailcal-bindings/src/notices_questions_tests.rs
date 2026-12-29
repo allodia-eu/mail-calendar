@@ -26,6 +26,7 @@ fn pull(book: &mut NoticeBook, questions: &Questions) -> Vec<Notice> {
         signing_in: None,
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
+        update: None,
         settings_not_saved: false,
         sign_ins_not_saved: &[],
     };
@@ -158,6 +159,7 @@ fn a_notice_that_is_not_a_question_has_one_answer() {
         signing_in: None,
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
+        update: None,
         settings_not_saved: false,
         sign_ins_not_saved: &[],
     };

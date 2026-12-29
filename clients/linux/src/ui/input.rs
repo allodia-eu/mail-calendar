@@ -52,6 +52,8 @@ pub(crate) enum AppInput {
     SurfaceChanged(Surface),
     NetworkReachabilityChanged(bool),
     CheckDeviceTimeZone,
+    /// Whether a newer version of the app is installed than the one running.
+    NewerVersionInstalled(bool),
     /// A notice's button (`docs/notices.md`).
     Notice(NoticeInput),
     ShowMail,

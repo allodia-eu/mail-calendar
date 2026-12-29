@@ -16,6 +16,7 @@ impl fmt::Debug for AppInput {
             Self::SurfaceChanged(_) => "SurfaceChanged",
             Self::NetworkReachabilityChanged(_) => "NetworkReachabilityChanged",
             Self::CheckDeviceTimeZone => "CheckDeviceTimeZone",
+            Self::NewerVersionInstalled(_) => "NewerVersionInstalled",
             Self::Notice(_) => "Notice",
             Self::ShowMail => "ShowMail",
             Self::ShowCalendar => "ShowCalendar",

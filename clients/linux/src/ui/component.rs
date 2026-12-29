@@ -182,6 +182,7 @@ impl AppModel {
                 }
                 gtk::glib::ControlFlow::Continue
             });
+        super::installed_update::watch(input.clone());
         let timezone_input = input.clone();
         let device_timezone_timer =
             gtk::glib::timeout_add_local(time_zone::poll_interval(), move || {

@@ -337,6 +337,7 @@ public sealed partial class MailboxModel
             PullNotices();
             ObserveSystemTimeZone();
             ObserveNetworkReachability();
+            WatchForUpdate(app);
             _app.Dispatch(new Intent.RefreshMail());
 #if DEBUG
             // A harness account is injected as a stored config, so the step that asks what to

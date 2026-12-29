@@ -100,9 +100,11 @@ it is rewritten by every release while the bundles beside it are never touched o
 `Version` on the file is the package version, and an installation only updates when it moves.
 
 It is asked twice, and the pair is deliberate. `OnLaunch` catches a machine that was asleep, and
-`AutomaticBackgroundTask` checks every eight hours whether or not anybody opened the app. A mail
-client is the case that makes the second one necessary rather than nice: this one is left running
-for days, so launches can be a fortnight apart and, with `OnLaunch` alone, so would the updates be.
+`AutomaticBackgroundTask` checks about every eight hours without the app being opened, once the PC
+is idle and on mains power. A mail client is the case that makes the second one necessary rather
+than nice: this one is left running for days, so launches can be a fortnight apart and, with
+`OnLaunch` alone, so would the updates be. Either stages a new version while the app runs and leaves
+the running copy alone; Windows registers it as the app is next opened, not as it closes.
 `AutomaticBackgroundTask` belongs to the **2021** schema, which wants Windows 10 2004, and the
 package's own floor is the same `10.0.19041`: a machine that cannot read the file cannot install
 what it points at, so naming that schema gives up nothing.

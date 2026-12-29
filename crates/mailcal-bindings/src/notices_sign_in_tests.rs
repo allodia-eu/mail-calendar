@@ -37,6 +37,7 @@ fn a_dead_sign_in_the_page_mends_says_where_and_the_page_offers_no_way_to_itself
         signing_in: None,
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
+        update: None,
         settings_not_saved: false,
         sign_ins_not_saved: &[],
     };
@@ -107,6 +108,7 @@ fn only_a_button_that_opens_the_account_page_is_left_off_it() {
         signing_in: None,
         zoom_sign_ins_ended: &[],
         zoom_signing_in: false,
+        update: None,
         settings_not_saved: false,
         sign_ins_not_saved: &[],
     };

@@ -32,9 +32,11 @@ targets:
         SURequireSignedFeed: true
         # An update is this app replaced, never an installer run with the person's rights.
         SUAllowsPackageUpdates: false
-        # Installing is always asked about, as Settings → About says, so Sparkle offers no way to stop
-        # asking.
-        SUAllowsAutomaticUpdates: false
+        # A new version is downloaded in the background and installed when the app quits, and a
+        # switch in Settings → About turns it off. Allowed outright, or Sparkle forgets the switch
+        # while the one for checking is off.
+        SUAllowsAutomaticUpdates: true
+        SUAutomaticallyUpdate: true
         # On from the first launch, and a switch in Settings → About turns it off. Left out, Sparkle
         # would ask at the second launch.
         SUEnableAutomaticChecks: true

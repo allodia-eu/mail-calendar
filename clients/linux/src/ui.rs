@@ -86,6 +86,7 @@ pub(crate) mod icons;
 mod imap_actions;
 mod imap_signin;
 mod input;
+mod installed_update;
 mod invitation;
 mod invitation_actions;
 mod jmap;
