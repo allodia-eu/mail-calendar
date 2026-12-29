@@ -5,14 +5,26 @@ only what to do to them. It is off in every core that ships. No client draws fro
 is no platform matrix; every client draws the mailbox-list snapshot
 ([`architecture.md`](architecture.md), "The reactive loop").
 
-The code is [`list_feed`](../crates/mailcal-app/src/list_feed.rs) in the core and
-[`list_changes`](../crates/mailcal-viewmodel/src/list_changes.rs) in the view-models.
+The code is [`list_feed`](../crates/mailcal-app/src/list_feed.rs) in the core,
+[`list_changes`](../crates/mailcal-viewmodel/src/list_changes.rs) in the view-models and
+[`app_list_feed`](../crates/mailcal-bindings/src/app_list_feed.rs) in the bindings.
 
 ## What a client does
 
-It calls `App::list_feed_next(seen)` again and again on a task of its own, never on the UI thread
-([`waiting.md`](waiting.md)). `seen` holds the revisions of the list and of the pane it has. The call
-returns once either is no longer the newest. A client may stop waiting at any moment.
+It asks `MailcalApp::list_feed()` once. `None` means this core offers no feed, and the client draws
+the snapshot. Otherwise it gets a `ListFeed` and calls `next(seen)` on it again and again, one call at
+a time, on a task of its own, never on the UI thread ([`waiting.md`](waiting.md)). `seen` holds the
+revisions of the list and of the pane it has. The call returns once either is no longer the newest.
+
+`next` is asynchronous and holds no thread while it waits. A client may stop waiting at any moment:
+
+- `ListFeed::stop()` ends the wait under way and every later one. `next` then returns `None`, which
+  is the end of the loop.
+- The end of the core does the same.
+- Cancelling the coroutine is enough in Kotlin, as dropping the future is in Rust. In Swift and C#
+  cancelling the task leaves `next` waiting, so a client there calls `stop()`.
+
+After a stop, a new `list_feed()` goes on from the same `seen`.
 
 | In the answer | What the client does |
 |---|---|
@@ -20,7 +32,7 @@ returns once either is no longer the newest. A client may stop waiting at any mo
 | `list: Changes` | Applies `ops` one after another to the window it holds. |
 | `list: Elsewhere` | Draws the mailbox-list snapshot: this list is not fed. |
 | `list` absent | Keeps its rows. |
-| `more` | Whether rows follow the last one. The client asks for them with `Intent::ShowMore`. |
+| `more` | In every answer: whether rows follow the last one. The client asks for them with `Intent::ShowMore`. |
 | `pane` | Takes it in the place of the pane it holds. |
 
 Opening a folder, changing the grouping and asking for more rows are the intents they always were.
@@ -79,7 +91,7 @@ snapshot is drawn again.
   rows are compared with that list's, and the counts go to the diagnostic log. This runs on the task
   that counts folders, so no rebuild and no send waits for it. A list that changes before its turn
   comes is counted as not compared.
-- `drawn`: `list_feed_next` answers, and Archive on a selection in a list that is fed goes through
+- `drawn`: `list_feed()` gives a feed, and Archive on a selection in a list that is fed goes through
   [`archive.rs`](../crates/mailcal-app/src/mail_ops/archive.rs), which hides no row itself. The
   snapshot is still built, for the row menus, the command bar and the notices. It does not know of
   that archive's removals until the store does, so a list that is `Elsewhere` can still show them.

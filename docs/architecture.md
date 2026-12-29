@@ -185,7 +185,8 @@ Reading the map:
   so a host thread's small stack (512 KiB for a Swift concurrency thread) never decides whether
   an account connect fits. Its `clippy.toml` keeps it that way
   ([`runtime.rs`](../crates/mailcal-bindings/src/runtime.rs)). It still blocks, so a client calls
-  it off its UI thread.
+  it off its UI thread. The one asynchronous method is `ListFeed::next`
+  ([`list-feed.md`](list-feed.md)), whose work runs on the core's own threads.
 - **`mailcal-telemetry`** exists so demo, test, and air-gapped builds structurally cannot phone
   home. The analytics contract lives in [`analytics.md`](analytics.md).
 - **`mailcal-mcp`** is the same argument in the other direction: a build without it structurally
