@@ -7,7 +7,7 @@ import Testing
 
 @testable import MailcalUI
 
-@Suite struct ComposerStagingTests {
+@Suite(.serialized) struct ComposerStagingTests {
     private let later = Date().addingTimeInterval(60)
 
     private func makeRoot() throws -> URL {
