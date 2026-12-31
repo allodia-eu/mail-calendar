@@ -91,7 +91,8 @@ store of its own:
 | `stalwart-imap` | alice over IMAP, with `[smtp]` and `[caldav]` halves: the split-server shape meeting invitations need ([`invitations.md`](invitations.md)) | `-imap` |
 | `stalwart-linked` | alice's mailbox (IMAP+SMTP, mail only) plus alice's and bob's CalDAV/CardDAV as accounts without a mailbox ([`accounts.md`](accounts.md)); alice's calendar is the one suggested for her mailbox | `-linked` |
 | `stalwart-stored` (Apple) | alice over JMAP, put in the Keychain and read back from it as the shipped app reads its accounts, for what a launch does when that read fails ([`boot-sequence.md`](boot-sequence.md)) | `-stored` |
-| `first-run` (Apple, Windows) | nothing injected: shows analytics consent and the first-account screen ([`onboarding.md`](onboarding.md)) again | `-first-run` |
+| `first-run` (Apple, Windows, Linux) | nothing injected: shows analytics consent and the first-account screen ([`onboarding.md`](onboarding.md)) again | `-first-run` |
+| `first-run-2`, `first-run-3` (Apple) | as `first-run`, two more of it: for comparing one first sync with another (§3) | `-first-run-2`, `-first-run-3` |
 | `demo` | in-memory, no credential store | Windows prefs in `dev-demo` |
 | `personal` / unset | the developer's stored accounts | see the macOS table |
 
@@ -100,11 +101,14 @@ store of its own:
 - **Clearing `first-run` takes two things**: the directory *and* the accounts in the platform
   keystore; delete the directory alone and the next launch reads the accounts back. Windows:
   `clients/windows/clear-dev-namespace.ps1 -Namespace dev-first-run` clears both. Apple: also delete
-  the keychain items under service `<app id>.dev.first-run` (`DevNamespace.keychainService`).
+  the keychain items under service `<app id>.dev.first-run` (`DevNamespace.keychainService`). The
+  other two clear the same way, under their own names. Linux: remove the accounts in the app first;
+  their keyring items carry `namespace=dev-first-run`.
 - **Windows**: an unknown value logs a warning and opens the stored accounts.
 - **Linux**: an unknown value is refused (exit 2, before the window exists, naming the fixtures it
-  boots). Stores live under `$XDG_DATA_HOME/mailcal/dev*`; `personal` uses the Secret Service store
-  ([`secrets.rs`](../clients/linux/src/secrets.rs)).
+  boots). An optimised development build (`-- --release`) carries no canned account and boots only
+  `first-run`, `personal` and showcase. Stores live under `$XDG_DATA_HOME/mailcal/dev*`; `personal`
+  uses the Secret Service store ([`secrets.rs`](../clients/linux/src/secrets.rs)).
 
 > ⚠️ **Relaunching a simulator build by hand silently switches it to the personal account.**
 > `xcrun simctl launch` passes none of your shell's environment, so the app opens on the
@@ -298,6 +302,47 @@ once the frame is painted. It splits the click, the hand-offs to the core and ba
 and the paint, so the stage that owns the time is the one to open (the field list is in
 `clients/linux/src/ui/switch_trace.rs`). It is not a `timings.py` operation, and it needs the debug log
 level.
+
+### What a first sync costs, on a real account
+
+```sh
+scripts/dev/first-sync-trial.sh build    # macOS only, once: the optimised development build
+scripts/dev/first-sync-trial.sh drawn    # the list drawn from the list feed (list-feed.md)
+scripts/dev/first-sync-trial.sh off      # drawn from the snapshot, on a second empty profile
+```
+
+`drawn` and `off` each start an optimised development build on an empty profile of its own and record
+it until the app quits. Add the account by hand; your stored accounts are not opened. On Linux they
+build the app first, and the profiles are under `~/.local/state/mailcal-trial`; on the Mac they are
+`first-run-2` and `first-run-3`. The result is `~/.local/state/mailcal-trial/results/<feed>-<time>/`
+on both: `samples.jsonl`, one line a second, and `summary.txt`:
+
+- **CPU**: 100% is one core. Threads of one name are added up; the last column is the busiest one.
+- **Main thread above 50% and 90%**: for how many seconds it was that busy.
+- **Longest main-loop wait** (Linux) or **main held** (macOS): how long a click would have waited.
+  This is what a person feels as a hang, and a blocked main thread uses no CPU.
+- **Memory**: the peak. The Mac's footprint and Linux's resident size are not the same measure.
+- **The table at the end**: the core's own durations, from [`timings.py`](../scripts/dev/timings.py).
+
+How each figure is measured, and what it misses, is at the top of the host's recorder:
+[`record-load.py`](../scripts/dev/record-load.py) (Linux),
+[`thread_recorder.py`](../scripts/dev/thread_recorder.py) (macOS).
+
+- ⚠️ **The application log stays on the machine.** An error in it quotes what a server answered, which
+  can name a folder or an address. On Linux the whole log, at debug level, is in the result as
+  `app.log`; on the Mac it stays where the app writes it. Share `summary.txt`, not the folder.
+- **A fair comparison needs the same account state in both runs**: the same messages, folders and sync
+  depth. A first sync of a real account is not repeatable: mail arrives, and the server has the
+  mailbox in its cache the second time. Repeat both runs, in turn, before reading a small difference,
+  and do not compare one host with the other.
+- **It is not quite the build that ships**: `dev-harness` is compiled in, and the main thread is asked
+  for a sign of life 20 times a second. On Linux the debug level writes more log lines; on the Mac the
+  app runs outside the sandbox, and "Include more detail" is best left off.
+- **`drawn` still builds the snapshot** beside the feed, so its core threads do the work of both.
+- **On the Mac, answer "Not now" when the app asks to open mail links**, or this build becomes the mail
+  app. It does not quit while that question or "Your name" is open.
+- ⚠️ **On the Mac, `--configuration Release` is no substitute** for `build-and-run.sh --macos
+  --optimised`: it ignores `MAILCAL_DEV_ACCOUNT` and opens the shipped app's store.
 
 ## 4. See it: screenshots
 

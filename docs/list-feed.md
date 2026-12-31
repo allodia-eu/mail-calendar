@@ -124,7 +124,8 @@ the snapshot.
 
 ## The switch
 
-`MAILCAL_LIST_FEED`, read when a development core starts ([`debugging.md`](debugging.md)):
+`MAILCAL_LIST_FEED`, read when a development core starts ([`debugging.md`](debugging.md), which also
+says how to measure a first sync with it `drawn` and `off`):
 
 - `off`, the default: nothing runs.
 - `shadow`: every client draws as always. After a list reaches the screen the feed catches up, its
