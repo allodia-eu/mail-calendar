@@ -9,21 +9,13 @@ import AppKit
 import MailcalBindings
 import SwiftUI
 
-/// The shared ISO-8601 parser. `DateFormatter`/`ISO8601DateFormatter` are very expensive to
-/// construct (they load ICU locale/tz data) but cheap and thread-safe to *use* once
-/// configured, so they are created once and reused. Building a fresh pair per call was the
-/// dominant cost janking list scroll, since `localDateTime` runs once per visible row on
-/// every render.
-private nonisolated(unsafe) let isoParser: ISO8601DateFormatter = {
-    let iso = ISO8601DateFormatter()
-    iso.formatOptions = [.withInternetDateTime]
-    return iso
-}()
+/// The shared ISO-8601 parser. ⚠️ Not `ISO8601DateFormatter`, which loads the locale's symbols
+/// again on every parse: this runs once per row of the mail list on every render.
+private let isoParser = Date.ISO8601FormatStyle()
 
 /// Cached display formatters keyed by IANA zone and clock (neither changes often, so this stays
-/// a tiny map). Main-actor bound, which is where every reader already was (SwiftUI bodies + tap
-/// handlers); the parser above stays off the actor because `parseUtcInstant` is nonisolated and
-/// calls it, which the header above says is safe once the formatter is configured.
+/// a tiny map): building a `DateFormatter` loads the locale's data. Main-actor bound, which is where
+/// every reader is (SwiftUI bodies and tap handlers).
 @MainActor private var zoneFormatters: [String: DateFormatter] = [:]
 
 /// The clock half of a timestamp pattern, on the app's 12/24-hour setting. Both formatters write
@@ -56,7 +48,7 @@ private func clockPattern(use24Hour: Bool) -> String {
 /// time zone" happens.
 @MainActor func localDateTime(_ raw: String, in zone: String, use24Hour: Bool) -> String {
     if raw.isEmpty { return "" }
-    if raw.hasSuffix("Z"), let date = isoParser.date(from: raw) {
+    if let date = parseUtcInstant(raw) {
         return displayFormatter(for: zone, use24Hour: use24Hour).string(from: date)
     }
     // A naive wall-clock "YYYY-MM-DDTHH:MM:SS" → its date and clock as it stands; else a date.
@@ -70,11 +62,10 @@ private func clockPattern(use24Hour: Bool) -> String {
 }
 
 /// A `Z`-suffixed engine instant as a `Date`, or nil when the value is not one (a floating
-/// wall-clock, a bare date, or an unparseable string). Lives here to share the cached parser
-/// above, building an `ISO8601DateFormatter` per call is the cost that file header warns about.
+/// wall-clock, a bare date, or an unparseable string).
 func parseUtcInstant(_ raw: String) -> Date? {
     guard raw.hasSuffix("Z") else { return nil }
-    return isoParser.date(from: raw)
+    return try? isoParser.parse(raw)
 }
 
 /// Cached relative-label formatters keyed by "zone|pattern", same rationale as
@@ -116,7 +107,7 @@ func relativeDatePattern(dayDiff: Int, sameYear: Bool, use24Hour: Bool) -> Strin
 /// `localDateTime`. Mirrors Android's `relativeDate` and Windows's `RelativeDate`
 /// (docs/timestamps.md).
 @MainActor func relativeDate(_ raw: String, in zone: String, use24Hour: Bool) -> String {
-    guard raw.hasSuffix("Z"), let date = isoParser.date(from: raw) else {
+    guard let date = parseUtcInstant(raw) else {
         return localDateTime(raw, in: zone, use24Hour: use24Hour)
     }
     var calendar = Calendar(identifier: .gregorian)

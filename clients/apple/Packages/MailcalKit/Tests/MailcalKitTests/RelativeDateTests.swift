@@ -3,6 +3,7 @@
 // pattern selection is pure, so the policy Android and Windows re-implement by hand is checkable
 // here too, the list row's date shrinks from a full timestamp to a compact label.
 
+import Foundation
 import Testing
 
 @testable import MailcalUI
@@ -27,6 +28,14 @@ import Testing
         // A floating time, an agenda event's, is on the same clock.
         #expect(localDateTime("2026-07-20T14:05:00", in: "UTC", use24Hour: false) == "2026-07-20 2:05 PM")
         #expect(localDateTime("2026-07-20T14:05:00", in: "UTC", use24Hour: true) == "2026-07-20 14:05")
+    }
+
+    @Test func onlyAnInstantInUtcIsReadAsOne() {
+        #expect(parseUtcInstant("2026-07-20T14:05:09Z") == Date(timeIntervalSince1970: 1_784_556_309))
+        #expect(parseUtcInstant("1969-12-31T23:59:59Z") == Date(timeIntervalSince1970: -1))
+        for raw in ["", "Z", "2026-07-20", "2026-07-20Z", "2026-07-20T14:05:00", "2026-07-20T14:05:00+02:00"] {
+            #expect(parseUtcInstant(raw) == nil, "\(raw)")
+        }
     }
 
     @Test func thePreviousSixDaysAreTheShortWeekday() {
