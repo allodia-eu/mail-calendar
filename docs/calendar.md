@@ -262,7 +262,9 @@ and **every view shows the period that contains it**.
 2. **Previous and next move it by one period** of the view on screen: a day by one day, three days by
    three, a week and a work week by seven, a month by one calendar month **keeping the day of the
    month**, the last day of a shorter month standing in for a day it lacks (the 31st of January, a
-   month on, is the 28th of February). The 13th of September, a month on, is the 13th of October, so
+   month on, is the 28th of February). Each step starts from the focus as it stands, and no earlier
+   day is remembered: from the 31st of December, four presses of previous land on the 30th of
+   November, October and September and then the 30th of August. The 13th of September, a month on, is the 13th of October, so
    the week opened from there is the week of the 13th. Android has no chevrons, only the way back to today, and
    Apple's chevron row is in "Known gaps"; where a grid has none, the focus follows the strip (below).
 3. **A step that lands on a week or a month holding today lands on today.** Paging back to this month
