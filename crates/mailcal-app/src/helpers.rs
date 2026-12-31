@@ -12,7 +12,20 @@ use engine_api::MessageIdHeader;
 /// `REPLY` it is worse than ignored: `DTSTAMP` is what orders two answers to one revision, so a
 /// wrong one can have an organiser keep the *earlier* answer.
 pub(crate) fn now_utc() -> Result<engine_api::UtcDateTime, String> {
+    whole_seconds(time::OffsetDateTime::now_utc())
+}
+
+/// The wall clock with the fraction of its second, as the engine's own clock has it: for a
+/// comparison with a time the engine stored. [`now_utc`] would put one from this second ahead.
+pub(crate) fn instant_utc() -> Result<engine_api::UtcDateTime, String> {
     let now = time::OffsetDateTime::now_utc();
+    let fraction = std::time::Duration::from_nanos(now.nanosecond().into());
+    whole_seconds(now)?
+        .checked_add(fraction)
+        .ok_or_else(|| "cannot read the clock: out of range".to_owned())
+}
+
+fn whole_seconds(now: time::OffsetDateTime) -> Result<engine_api::UtcDateTime, String> {
     engine_api::UtcDateTime::new(
         now.year(),
         now.month() as u8,

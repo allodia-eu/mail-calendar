@@ -61,7 +61,7 @@ async fn large_folder() -> (crate::App<FakeProvider>, AccountId) {
 async fn a_live_arrival_never_reports_less_than_the_count_the_rebuild_took() {
     let (app, account) = large_folder().await;
 
-    app.apply_live_mail_delta(&account, &[dated("fresh", "a", 7, 0)], &[], 0);
+    app.apply_live_mail_delta(&account, &[dated("fresh", "a", 7, 0)]);
 
     let total = app.mailbox_list().total;
     assert!(
@@ -71,11 +71,10 @@ async fn a_live_arrival_never_reports_less_than_the_count_the_rebuild_took() {
 }
 
 #[tokio::test]
-async fn a_live_removal_never_drops_the_total_to_the_window() {
+async fn a_message_leaving_live_never_drops_the_total_to_the_window() {
     let (app, account) = large_folder().await;
-    let gone = engine_api::ProviderKey::new("busy0").unwrap();
 
-    app.apply_live_mail_delta(&account, &[], &[gone], 0);
+    app.apply_live_mail_delta(&account, &[dated("busy0", "archive", 7, 0)]);
 
     let total = app.mailbox_list().total;
     assert!(total >= MIN_LOAD_WINDOW + 99, "{total}");
@@ -86,7 +85,7 @@ async fn a_search_in_progress_does_not_disturb_the_count() {
     let (app, account) = large_folder().await;
     app.dispatch(Intent::Search(Some("Subject".to_owned())))
         .await;
-    app.apply_live_mail_delta(&account, &[dated("fresh", "a", 7, 0)], &[], 0);
+    app.apply_live_mail_delta(&account, &[dated("fresh", "a", 7, 0)]);
     app.dispatch(Intent::Search(None)).await;
 
     let total = app.mailbox_list().total;

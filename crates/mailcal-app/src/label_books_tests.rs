@@ -182,7 +182,7 @@ async fn a_live_commit_keeps_the_labels_on_its_rows() {
     assert_eq!(names(&flat_labels(&app, "m1")), ["Work"]);
 
     let outlook = engine_api::AccountId::try_from("outlook").unwrap();
-    app.apply_live_mail_delta(&outlook, &[tagged_one()], &[], 0);
+    app.apply_live_mail_delta(&outlook, &[tagged_one()]);
 
     assert_eq!(names(&flat_labels(&app, "m1")), ["Work"]);
     assert_eq!(app.mailbox_list(), before, "nothing on the list changed");

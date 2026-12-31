@@ -11,8 +11,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use engine_api::{AccountId, LabelMailboxes, Provider};
-use mailcal_rules::{AccountLabels, labels::LabelLook};
-use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot};
+use mailcal_rules::{AccountLabels, SnapshotRow, labels::LabelLook};
+use mailcal_viewmodel::{AccountMessage, AccountRow};
 
 use crate::App;
 
@@ -151,15 +151,15 @@ impl<P: Provider> App<P> {
         Some(books)
     }
 
-    /// Gives the rows of `snapshot`, projected from `messages`, the labels they carry.
+    /// Gives `rows`, projected from `messages`, the labels they carry.
     pub(crate) async fn attach_message_labels(
         &self,
-        snapshot: &mut MailboxListSnapshot,
+        rows: &mut [SnapshotRow],
         messages: &[AccountMessage],
         accounts: &[AccountRow],
     ) {
         let books = self.label_books_of(accounts).await;
-        mailcal_viewmodel::attach_labels(snapshot, messages, &books);
+        mailcal_viewmodel::attach_labels(rows, messages, &books);
     }
 }
 

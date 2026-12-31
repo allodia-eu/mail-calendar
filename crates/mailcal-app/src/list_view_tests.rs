@@ -178,7 +178,7 @@ async fn a_sorted_list_takes_no_live_splice_and_search_offers_no_menu() {
     .await;
     let account = AccountId::try_from("acct-1").unwrap();
 
-    assert!(!app.apply_live_mail_delta(&account, &[from("fresh", "a", "Zed", 700)], &[], 0));
+    assert!(!app.apply_live_mail_delta(&account, &[from("fresh", "a", "Zed", 700)]));
 
     app.dispatch(Intent::Search(Some("busy1".to_owned()))).await;
     assert_eq!(app.mailbox_list().list_menu, None);

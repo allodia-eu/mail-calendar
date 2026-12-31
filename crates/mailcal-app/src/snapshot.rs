@@ -88,6 +88,7 @@ impl<P: Provider> App<P> {
             .lock()
             .expect("list-view mutex poisoned")
             .forget_elsewhere(&asked.scope);
+        self.list_feed.redraw();
         let Some(published) = self.publish_list(asked).await else {
             return;
         };
@@ -99,6 +100,7 @@ impl<P: Provider> App<P> {
     async fn publish_list(&self, asked: &Asked) -> Option<Published> {
         crate::reading_trace::switch_rebuild_started();
         let start = Instant::now();
+        let told = self.list_feed.told();
         let account_rows = self.account_rows().await;
         let rows_read = start.elapsed();
         let (scope, mode) = (&asked.scope, asked.mode);
@@ -130,7 +132,7 @@ impl<P: Provider> App<P> {
         // Fills in the photos already known, and reports the senders nobody has looked up
         // yet. A map read per row: the fetch that answers the rest happens after the
         // snapshot is published, so a face arriving never delays the list appearing.
-        let unresolved = self.attach_photos(snapshot);
+        let unresolved = self.attach_photos(&mut snapshot.rows);
         // Asked again under the list's own lock, where an older build of the same list finds that
         // a newer one is on screen already.
         let current = self.still_asked(asked)
@@ -161,6 +163,7 @@ impl<P: Provider> App<P> {
             "rebuild_snapshot: {rows} row(s) of {total} in {}ms",
             start.elapsed().as_millis(),
         );
+        self.leave_unchecked(asked, told);
         Some(Published {
             uncounted: drawn.uncounted,
             unresolved,
@@ -219,7 +222,7 @@ impl<P: Provider> App<P> {
         };
         let of = TotalOf::listed(&accounts, in_view.mailboxes(), list_view.filter, mode);
         let total = self.set_total(&mut snapshot, cut, of);
-        self.attach_message_labels(&mut snapshot, &items, account_rows)
+        self.attach_message_labels(&mut snapshot.rows, &items, account_rows)
             .await;
         crate::list_view::describe(&mut snapshot, list_view);
         // Set after the build: the Outbox belongs to the pane, not to the list `view::build`
@@ -260,7 +263,7 @@ impl<P: Provider> App<P> {
     }
 
     /// The accounts the shown list draws from, and which of their rows are in view.
-    async fn view_scope(
+    pub(crate) async fn view_scope(
         &self,
         selected: Option<&AccountId>,
         folder: Option<&str>,

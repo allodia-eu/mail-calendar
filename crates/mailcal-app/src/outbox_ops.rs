@@ -341,7 +341,7 @@ impl<P: Provider> App<P> {
         let Ok(queued) = self.engine.outbox(account).await else {
             return;
         };
-        let Ok(now) = crate::helpers::now_utc() else {
+        let Ok(now) = crate::helpers::instant_utc() else {
             return;
         };
         for row in queued.iter().filter(|row| {

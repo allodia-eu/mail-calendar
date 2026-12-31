@@ -452,6 +452,10 @@ MAILCAL_FAKE_REPLY_DELIVERY=failed:5.2 scripts/dev/boot.sh windows --account sta
 # the sign-in or says its start is gone, so change the harness password; Allow really connects.
 MAILCAL_FAKE_SERVER_CHANGE=http://localhost:28080 scripts/dev/boot.sh windows
 
+# Core: the list feed (list-feed.md). `shadow` compares its rows with the list on screen after every
+# rebuild and logs the counts ("mail list check"); `drawn` is for a client that draws from it.
+MAILCAL_LIST_FEED=shadow scripts/dev/boot.sh linux
+
 # Core: hold the download bar up. `<fetched>/<total>` determinate, bare `<fetched>` indeterminate.
 MAILCAL_FAKE_SYNC_PROGRESS=1200/3387 scripts/dev/boot.sh windows
 

@@ -228,7 +228,7 @@ async fn a_live_commit_keeps_where_the_menu_s_moves_land() {
     .await;
 
     let account = engine_api::AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&account, &[received], &[], 0);
+    app.apply_live_mail_delta(&account, &[received]);
 
     let menu = app.row_menu(&conversation());
     assert_eq!(item(&menu, RowAction::Archive), (true, None));

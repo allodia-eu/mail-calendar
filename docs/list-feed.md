@@ -1,0 +1,98 @@
+# The list feed: a window, then changes
+
+A second way for a client to have the mail list and the folder pane: the rows once, and after that
+only what to do to them. It is off in every core that ships. No client draws from it yet, so there
+is no platform matrix; every client draws the mailbox-list snapshot
+([`architecture.md`](architecture.md), "The reactive loop").
+
+The code is [`list_feed`](../crates/mailcal-app/src/list_feed.rs) in the core and
+[`list_changes`](../crates/mailcal-viewmodel/src/list_changes.rs) in the view-models.
+
+## What a client does
+
+It calls `App::list_feed_next(seen)` again and again on a task of its own, never on the UI thread
+([`waiting.md`](waiting.md)). `seen` holds the revisions of the list and of the pane it has. The call
+returns once either is no longer the newest. A client may stop waiting at any moment.
+
+| In the answer | What the client does |
+|---|---|
+| `list: Window` | Takes these rows in the place of all it holds. |
+| `list: Changes` | Applies `ops` one after another to the window it holds. |
+| `list: Elsewhere` | Draws the mailbox-list snapshot: this list is not fed. |
+| `list` absent | Keeps its rows. |
+| `more` | Whether rows follow the last one. The client asks for them with `Intent::ShowMore`. |
+| `pane` | Takes it in the place of the pane it holds. |
+
+Opening a folder, changing the grouping and asking for more rows are the intents they always were.
+
+## The rules
+
+1. **Changes fit one window.** `Changes::base` is the revision they apply to and `revision` the one
+   they make. A revision never names two windows.
+2. **A client that does not hold `base` asks for everything.** It passes `None` for the list and gets
+   a `Window`. The core does the same when `seen` is not the window it handed out last, so an update
+   that was lost on the way is never built upon.
+3. **Another list is another window**, also the same folder opened again: it starts at its top.
+4. **The kind of a row is part of what it is.** A reply that makes a conversation of a single message
+   is a removal and an insertion, never a replacement.
+5. **Only what a client can see counts as a change.** A row that differs in a field no client is
+   sent is the same row.
+6. **An op counts in the list as the ops before it left it**: removals from the bottom up, then
+   insertions and replacements from the top down.
+7. **What stands below the last page is not added while more rows follow.** An old conversation that
+   changes arrives with its page. The list never holds more rows than were asked for: new mail pushes
+   the last ones off, `more` is then true, and the next page brings them back.
+8. **A message that is moved, deleted or reported leaves the list at once**, also offline and across
+   a restart. The engine leaves it out of what it reads, and neither the core nor a client hides a
+   row of a fed list. It leaves the folders the change takes it out of and stays in the others: a
+   Gmail message moved to Trash is still listed under a person's own label. A conversation without
+   its newest message stands at the newest one left. The message is back at once when the server
+   refuses. When the answer is lost it stays away until a sync has said where it is, and the change
+   is not sent again. The folder it goes to shows it once a sync has brought it there.
+9. **`Intent::ShowMore` is always answered in a list that is fed.** It makes a new revision, with no
+   ops when no row follows, so a client may wait for that answer before it asks again.
+10. **A read of the store that fails is tried again** at the next change, and after two seconds at the
+    latest. Until one succeeds the client keeps the rows it has.
+
+One folder and the unified inbox are fed, as conversations or as messages, newest first. A search, a
+filter, another order, an account's all mail and the Outbox are `Elsewhere`.
+
+The engine reports changed messages and queued removals. A photo that arrived, a label's new name,
+the folder list and the server's unread counts are not among them: they reach the feed when the
+snapshot is drawn again.
+
+## Limits a client has to know
+
+- **One caller for each list.** The core remembers one window handed out. Two callers would each be
+  handed whole windows in turn, and a change wakes only one of them.
+- **Only Archive on a selection leaves the snapshot as it is** in `drawn`. Archive on one row or on
+  the open message, and every other removal, hide their rows in the snapshot as well.
+- **A message that is in the Inbox and in the Archive at once**, which JMAP allows, is skipped by
+  Archive, in the feed as in the snapshot: it stays in the Inbox.
+
+## The switch
+
+`MAILCAL_LIST_FEED`, read when a development core starts ([`debugging.md`](debugging.md)):
+
+- `off`, the default: nothing runs.
+- `shadow`: every client draws as always. After a list reaches the screen the feed catches up, its
+  rows are compared with that list's, and the counts go to the diagnostic log. This runs on the task
+  that counts folders, so no rebuild and no send waits for it. A list that changes before its turn
+  comes is counted as not compared.
+- `drawn`: `list_feed_next` answers, and Archive on a selection in a list that is fed goes through
+  [`archive.rs`](../crates/mailcal-app/src/mail_ops/archive.rs), which hides no row itself. The
+  snapshot is still built, for the row menus, the command bar and the notices. It does not know of
+  that archive's removals until the store does, so a list that is `Elsewhere` can still show them.
+
+### Differences that are no fault
+
+`shadow` counts these apart from the rows that differ:
+
+- **Equal dates.** The snapshot breaks a tie on account and key ascending, the engine descending.
+  The feed's rows are put in the snapshot's order before they are compared.
+- **How far a list was read.** The snapshot reads a number of messages and the feed a number of
+  conversations, so with long conversations they end at different rows. Rows from the date where the
+  shorter list ends are not compared, and neither are totals.
+- **A removal under way.** The snapshot hides a message in every folder and forgets it at a restart;
+  rule 8 is the feed's. A row of a conversation that holds such a message is counted under this name
+  when it differs.

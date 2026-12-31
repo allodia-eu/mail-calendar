@@ -13,14 +13,14 @@ use std::{
 use engine_api::LabelId;
 use mailcal_rules::{AccountLabels, RowLabels, SnapshotRow};
 
-use crate::view::{AccountMessage, MailboxListSnapshot};
+use crate::view::AccountMessage;
 
-/// Gives every row of `snapshot` its labels, from `books` (an account's id to its labels).
+/// Gives each of `rows` its labels, from `books` (an account's id to its labels).
 ///
 /// A message of an account with no book carries none. A conversation carries the labels of any of
 /// its messages, once each.
 pub fn attach_labels<S: std::hash::BuildHasher>(
-    snapshot: &mut MailboxListSnapshot,
+    rows: &mut [SnapshotRow],
     messages: &[AccountMessage],
     books: &HashMap<String, Arc<AccountLabels>, S>,
 ) {
@@ -37,7 +37,7 @@ pub fn attach_labels<S: std::hash::BuildHasher>(
         };
         message.row.labels(book.label_mailboxes())
     };
-    for row in &mut snapshot.rows {
+    for row in rows {
         match row {
             SnapshotRow::Flat(flat) => {
                 if let Some(book) = books.get(&flat.account) {

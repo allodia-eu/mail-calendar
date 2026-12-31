@@ -16,6 +16,7 @@ use crate::{
     App,
     signin_expired::{PassVerdict, SignInsSeen},
     sync_account::SyncAccountOutcome,
+    sync_folder::OwedRedraw,
     use_problems::refresh::PassClock,
 };
 
@@ -77,6 +78,7 @@ impl<P: Provider> App<P> {
             self.mailbox_list.resignal();
             return;
         }
+        let owed = OwedRedraw::unless_drawn(&self.redraw_owed);
         // Clone the account handles, then sync over them with the read guard released; the
         // per-folder syncs are network round-trips and must not hold the lock (a long
         // round-trip would stall a concurrent `add_account`).
@@ -122,6 +124,7 @@ impl<P: Provider> App<P> {
         let sync_ms = sync_start.elapsed().as_millis();
         let rebuild_start = Instant::now();
         self.rebuild_snapshot().await;
+        owed.drawn();
         log::info!(
             "refresh_mail: sync {sync_ms}ms + rebuild {}ms",
             rebuild_start.elapsed().as_millis(),
@@ -382,6 +385,7 @@ impl<P: Provider> App<P> {
         }
         let seen = self.sign_ins_seen();
         let account = self.account_handle(id).await?;
+        let owed = OwedRedraw::unless_drawn(&self.redraw_owed);
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
         let acct = self.account_ordinal(id).await;
         let clock = self.pass_clock();
@@ -389,6 +393,7 @@ impl<P: Provider> App<P> {
         self.end_sync(&progress);
         self.apply_pass_outcome(id, acct, &outcome, &clock, seen, None);
         self.rebuild_snapshot().await;
+        owed.drawn();
         Some(outcome)
     }
 

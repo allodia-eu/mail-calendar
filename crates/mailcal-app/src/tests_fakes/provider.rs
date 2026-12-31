@@ -39,6 +39,7 @@ mod chunks;
 mod feed;
 #[path = "provider_gates.rs"]
 mod gates;
+pub(crate) use answers::EditAnswer;
 pub(crate) use builders::SourceFailure;
 use chunks::{pages, reconcile_chunks};
 
@@ -84,6 +85,8 @@ pub(crate) struct FakeProvider {
     refuse_edits: Arc<AtomicBool>,
     /// When on, no change is answered ([`unanswered_switch`](Self::unanswered_switch)).
     unanswered: Arc<AtomicBool>,
+    /// The changes answered otherwise, by message ([`answers_to`](Self::answers_to)).
+    answers: Arc<Mutex<answers::Answers>>,
     /// Set by [`that_cannot_purge`](Self::that_cannot_purge).
     cannot_purge: bool,
     /// How many times the app has asked this provider to stream email; i.e. how many syncs it
@@ -96,6 +99,8 @@ pub(crate) struct FakeProvider {
     /// pass already threaded the mailbox. Shared ([`late_delivery`](Self::late_delivery)) so a
     /// test can post a message between two refreshes.
     late: Arc<Mutex<Vec<Message>>>,
+    /// Messages a later sync reports as gone ([`late_deletions`](Self::late_deletions)).
+    deleted: Arc<Mutex<Vec<ProviderKey>>>,
     /// When set, every sync fails with an **authentication** class error: a server refusing the
     /// account's credential ([`refusing_signin`](Self::refusing_signin)), which the app classifies
     /// as an expired sign-in and not an outage.
@@ -262,7 +267,7 @@ impl Provider for FakeProvider {
             let total = late.len();
             vec![EmailChunk::additive(
                 late,
-                Vec::new(),
+                self.deleted.lock().unwrap().clone(),
                 Some(total),
                 SyncState::new("email-2"),
             )]
@@ -305,8 +310,8 @@ impl Provider for FakeProvider {
         _account: &AccountId,
         edit: &MailEdit,
     ) -> ProviderResult<MailEditReceipt> {
+        self.answers_edit(edit)?;
         self.answers_change()?;
-        self.answers_purge(edit)?;
         if let Some(gate) = &self.edit_gate {
             gate.entered.notify_one();
             gate.release.notified().await;
