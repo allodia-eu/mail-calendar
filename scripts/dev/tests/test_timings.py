@@ -67,7 +67,20 @@ class ClassifyTests(unittest.TestCase):
             "sync[a0]: 6 folder(s), 12 msg upserted, 1 busy scope(s) in 900ms": [
                 ("sync_account", 900)
             ],
+            "sync[a0]: 23 folder(s), 23 synced, 429 msg upserted, 0 removed in 154ms; work across "
+            "concurrent folders: fetch 270ms, derive 0ms, store 121ms": [("sync_account", 154)],
             "sync[a0]: folder[2] +5 -1 in 72ms": [("sync/folder", 72)],
+            "sync[a0]: folder[2] +5 -1 in 72ms (fetch 25ms, derive 3ms, store 49ms)": [
+                ("sync/folder", 72),
+                ("sync/folder_store", 49),
+            ],
+            "refresh[a0/watch]: +1 -0 in 17ms (fetch 14ms, derive 0ms, store 2ms)": [
+                ("sync/watch", 17)
+            ],
+            "refresh[a0/folder-depth]: +90 -0 in 80ms (fetch 60ms, derive 2ms, store 18ms)": [
+                ("sync/folder_depth", 80)
+            ],
+            "counted 1 shown folder(s) in 2ms": [("count_folders", 2)],
             "sync[a0]: folder list 40ms": [("sync/folder_list", 40)],
             "sync[a0]: derive threads 163ms": [("sync/derive_threads", 163)],
             "cached_messages: loaded + deserialized 146 message(s) at window 500 in 13ms "
@@ -75,13 +88,24 @@ class ClassifyTests(unittest.TestCase):
             "thread completion: 30 thread(s) -> 4 out-of-window member(s) in 9ms": [
                 ("thread_completion", 9)
             ],
+            "refresh[a0/on-demand]: +50 -0 in 90ms (fetch 70ms, derive 2ms, store 18ms)": [
+                ("folder_on_demand", 90)
+            ],
             "on-demand: folder synced in 271ms": [("folder_on_demand", 271)],
             "prefetch: warmed 12/40 bodies in 189ms": [("prefetch_bodies", 189)],
+            "prefetch: warmed 429/429 bodies in 134ms, 4 requests at a time of up to 25": [
+                ("prefetch_bodies", 134)
+            ],
             "rebuild_calendar_cache: 88 occurrence(s), 3 calendar(s) in 168ms": [
                 ("rebuild_calendar_cache", 168)
             ],
             "rebuild_calendar_cache: 88 occurrence(s), 3 calendar(s) in 168ms; unchanged": [
                 ("rebuild_calendar_cache", 168)
+            ],
+            "refresh_calendar: 3 calendar(s); 1 synced, 2 unchanged, 0 busy, 0 failed; "
+            "sync 60ms + expand and rebuild 4ms": [
+                ("refresh_calendar/sync", 60),
+                ("refresh_calendar/rebuild", 4),
             ],
             "refresh_calendar: sync+expand 6ms + rebuild 47ms": [
                 ("refresh_calendar/sync", 6),
@@ -148,6 +172,13 @@ class IgnoredTests(unittest.TestCase):
 
 
 class CollectTests(unittest.TestCase):
+    def test_a_linux_record_is_read_like_any_other(self):
+        for stamp in ("2026-08-12T16:00:08.517+02:00", "2026-08-12T16:00:08.517-03:30"):
+            with self.subTest(stamp=stamp):
+                line = f"{stamp} INFO [mailcal_app::snapshot] rebuild_snapshot: 1 row(s) of 1 in 10ms"
+                samples, _ = timings.collect([line], since="2026-08-12", until="2026-08-12")
+                self.assertEqual(samples["rebuild_snapshot"].durations, [10])
+
     def test_only_records_in_range_are_counted(self):
         lines = [
             record("rebuild_snapshot: 1 row(s) of 1 in 10ms", "2026-08-11"),

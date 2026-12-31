@@ -33,9 +33,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import brand  # noqa: E402  (after the path insert, deliberately)
 
-# One log record: `2026-08-12 16:00:08.517 INFO [mailcal_app::snapshot] rebuild_snapshot: ...`
+# One log record: `2026-08-12 16:00:08.517 INFO [mailcal_app::snapshot] rebuild_snapshot: ...`, and
+# on Linux `2026-08-12T16:00:08.517+02:00 INFO ...`.
 RECORD = re.compile(
-    r"^(?P<stamp>\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2}\.\d+ \w+ \[(?P<target>[\w:]+)\] (?P<body>.*)$"
+    r"^(?P<stamp>\d{4}-\d{2}-\d{2})[ T]\d{2}:\d{2}:\d{2}\.\d+(?:Z|[+-]\d{2}:\d{2})? \w+ "
+    r"\[(?P<target>[\w:]+)\] (?P<body>.*)$"
 )
 
 # Every timing line the core emits, mapped onto the operation it measures. Each pattern
@@ -54,8 +56,18 @@ OPERATIONS: list[tuple[str, re.Pattern[str]]] = [
     ("rebuild_snapshot", re.compile(r"^rebuild_snapshot: .* in (?P<ms>\d+)ms$")),
     ("refresh_mail/sync", re.compile(r"^refresh_mail: sync (?P<ms>\d+)ms \+ rebuild \d+ms$")),
     ("refresh_mail/rebuild", re.compile(r"^refresh_mail: sync \d+ms \+ rebuild (?P<ms>\d+)ms$")),
-    ("sync_account", re.compile(r"^sync\[\w+\]: \d+ folder\(s\), .* in (?P<ms>\d+)ms$")),
-    ("sync/folder", re.compile(r"^sync\[\w+\]: folder\[\d+\] \+\d+ -\d+ in (?P<ms>\d+)ms$")),
+    ("sync_account", re.compile(r"^sync\[\w+\]: \d+ folder\(s\), .*? in (?P<ms>\d+)ms(?:;.*)?$")),
+    (
+        "sync/folder",
+        re.compile(r"^sync\[\w+\]: folder\[\d+\] \+\d+ -\d+ in (?P<ms>\d+)ms(?: \(.*\))?$"),
+    ),
+    ("sync/folder_store", re.compile(r"^sync\[\w+\]: folder\[.* store (?P<ms>\d+)ms\)$")),
+    # One folder synced because the server said it changed, or because its depth was widened.
+    ("sync/watch", re.compile(r"^refresh\[\w+/watch\]: \+\d+ -\d+ in (?P<ms>\d+)ms(?: \(.*\))?$")),
+    (
+        "sync/folder_depth",
+        re.compile(r"^refresh\[\w+/folder-depth\]: \+\d+ -\d+ in (?P<ms>\d+)ms(?: \(.*\))?$"),
+    ),
     ("sync/folder_list", re.compile(r"^sync\[\w+\]: folder list (?P<ms>\d+)ms$")),
     # The whole-account threading pass that used to run after every sync. The engine now
     # threads inside the apply and emits no line, so this matches archived logs only; kept for
@@ -68,12 +80,27 @@ OPERATIONS: list[tuple[str, re.Pattern[str]]] = [
     ("cached_messages", re.compile(r"^cached_messages: .* in (?P<ms>\d+)ms(?: \(.*\))?$")),
     ("list_rows", re.compile(r"^list rows: read .* in (?P<ms>\d+)ms(?: \(.*\))?$")),
     ("thread_completion", re.compile(r"^thread completion: .* in (?P<ms>\d+)ms$")),
+    (
+        "folder_on_demand",
+        re.compile(r"^refresh\[\w+/on-demand\]: \+\d+ -\d+ in (?P<ms>\d+)ms(?: \(.*\))?$"),
+    ),
+    # The same in archived logs, whose core worded it so.
     ("folder_on_demand", re.compile(r"^on-demand: folder synced in (?P<ms>\d+)ms$")),
-    ("prefetch_bodies", re.compile(r"^prefetch: warmed .* in (?P<ms>\d+)ms$")),
+    ("prefetch_bodies", re.compile(r"^prefetch: warmed .*? in (?P<ms>\d+)ms(?:,.*)?$")),
     (
         "rebuild_calendar_cache",
         re.compile(r"^rebuild_calendar_cache: .* in (?P<ms>\d+)ms(?:;.*)?$"),
     ),
+    # A pass that names its calendars times the expansion together with the rebuild.
+    (
+        "refresh_calendar/sync",
+        re.compile(r"^refresh_calendar: .*; sync (?P<ms>\d+)ms \+ expand and rebuild \d+ms(?:;.*)?$"),
+    ),
+    (
+        "refresh_calendar/rebuild",
+        re.compile(r"^refresh_calendar: .*; sync \d+ms \+ expand and rebuild (?P<ms>\d+)ms(?:;.*)?$"),
+    ),
+    ("count_folders", re.compile(r"^counted \d+ shown folder\(s\) in (?P<ms>\d+)ms$")),
     (
         "refresh_calendar/sync",
         re.compile(r"^refresh_calendar: sync\+expand (?P<ms>\d+)ms \+ rebuild \d+ms(?:;.*)?$"),
@@ -100,7 +127,7 @@ OPERATIONS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # Lines that carry a duration this table is deliberately not about, so `--unmatched`
-# reports only genuinely unmapped ones. Three reasons, all "not engine work":
+# reports only genuinely unmapped ones. The main reasons, all "not engine work":
 #
 #   - a round trip to somebody else's server (a connect, an OAuth refresh, a contact-source
 #     bind, an account registration, a provider failure); that is network latency, and
@@ -116,6 +143,11 @@ IGNORED = re.compile(
     # already held reports how long that took, and counting it as throughput would read
     # as a fast sync.
     r"|failed in \d+ms|busy in \d+ms|retrying in \d+ms"
+    # A folder with nothing new is a debug line: counted, it would make the median of a log at
+    # debug level lower than that of the same sync at info.
+    r"|folder\[\d+\] unchanged in"
+    # A photo lookup, and durations that another line reports as well.
+    r"|^avatars:|^rebuild_snapshot phases|^folder switch:"
 )
 
 # Where each platform keeps its log (docs/logging.md). Only the ones readable from this
