@@ -50,6 +50,11 @@ calendar's pinch-to-zoom, continuous day strip and wheel scrolling of the grid. 
 from the system keyring and opens required setup when none exist; deterministic data remains
 available through debug-only demo and local Stalwart fixtures.
 
+The app sets glibc's trim and mmap thresholds to 128 KiB first thing in `main`
+(`give_freed_memory_back` in `mailcal-bindings`), so memory freed while mail downloads goes back to
+the system. It does so in code because a sandboxed launch drops glibc's `MALLOC_*` environment
+variables.
+
 ## Prerequisites
 
 The supported development baseline is Ubuntu 26.04 LTS. Install the complete native build and

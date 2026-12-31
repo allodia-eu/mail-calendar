@@ -98,7 +98,8 @@ log = { workspace = true }
 
 # The signal handler behind `watch_for_native_faults` (`native_fault.rs`); `sigaction`, and the
 # handful of async-signal-safe calls it may make once a fault has arrived. Unix only: Windows has
-# no POSIX signal for a native fault, so nothing there links it.
+# no POSIX signal for a native fault, so nothing there links it. On Linux also glibc's `mallopt`
+# (`freed_memory.rs`).
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 

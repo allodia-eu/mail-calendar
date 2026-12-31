@@ -107,6 +107,7 @@ mod demo;
 mod drafts;
 mod error;
 mod event_draft;
+mod freed_memory;
 mod gmail_unreachable;
 mod google;
 mod help;
@@ -250,6 +251,7 @@ pub use credential_store::{AccountCredentialStore, CredentialStoreError, forget_
 pub use drafts::{DraftStatus, draft_autosave_idle_seconds};
 pub use error::MailcalError;
 pub use event_draft::*;
+pub use freed_memory::give_freed_memory_back;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
