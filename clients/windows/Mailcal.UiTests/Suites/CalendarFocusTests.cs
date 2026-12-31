@@ -33,8 +33,14 @@ public sealed partial class CalendarFocusTests(CalendarShowcaseApp showcase) : I
             app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
         }
 
-        // A month steps on the same day of the month, the last day of a shorter month standing in.
-        var focus = DateOnly.FromDateTime(DateTime.Now).AddMonths(-MonthsBack);
+        // A month steps on the same day of the month, the last day of a shorter month standing in, and
+        // the next step starts from there. So one month at a time, as the presses above: from the 31st
+        // of December, AddMonths(-4) is the 31st of August, where four presses land on the 30th.
+        var focus = DateOnly.FromDateTime(DateTime.Now);
+        for (var i = 0; i < MonthsBack; i++)
+        {
+            focus = focus.AddMonths(-1);
+        }
         var monday = focus.AddDays(-(((int)focus.DayOfWeek + 6) % 7));
 
         Pick(app, "CalendarViewWeek");

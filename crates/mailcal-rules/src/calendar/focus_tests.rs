@@ -35,6 +35,24 @@ fn a_month_too_short_for_the_day_lands_on_its_last_day() {
 }
 
 #[test]
+fn each_month_step_starts_from_the_day_the_last_one_landed_on() {
+    // The 31st of December, a month back at a time: November has no 31st, and October and August,
+    // which do, are reached from the 30th.
+    let today = date("2026-12-31");
+    let mut focus = today;
+    let landed: Vec<String> = (0..4)
+        .map(|_| {
+            focus = step(focus, Stride::Month, -1, today, true);
+            focus.to_string()
+        })
+        .collect();
+    assert_eq!(
+        landed,
+        ["2026-11-30", "2026-10-30", "2026-09-30", "2026-08-30"]
+    );
+}
+
+#[test]
 fn the_grid_strides_by_its_own_length() {
     assert_eq!(moved("2027-09-13", Stride::Day, 1), "2027-09-14");
     assert_eq!(moved("2027-09-13", Stride::ThreeDays, -1), "2027-09-10");

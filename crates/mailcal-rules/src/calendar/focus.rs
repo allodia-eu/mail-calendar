@@ -6,7 +6,8 @@
 //! period, which is what [`step`] works out:
 //!
 //! - a day by one day, three days by three, a week (and a work week) by seven, a month by one month
-//!   keeping the day of the month, the last day of a shorter month standing in for a day it lacks;
+//!   keeping the day of the month, the last day of a shorter month standing in for a day it lacks
+//!   (the next step starts from that day: nothing remembers the one it stood in for);
 //! - a step that lands on a **week or a month that holds today** lands on today itself, so paging
 //!   back to this month and opening the week shows this week, not the week of the day carried
 //!   there. A day and three days are anchored on the focus itself, so moving it there would move
