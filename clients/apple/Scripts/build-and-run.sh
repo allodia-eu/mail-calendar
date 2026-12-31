@@ -31,6 +31,7 @@ DEVICE=""
 BUILD_CORE=1
 RUN_APP=1
 SANDBOXED=0
+OPTIMISED=0
 LIST_SIMULATORS=0
 LIST_DEVICES=0
 
@@ -55,6 +56,10 @@ Options:
                             development provisioning profile that grants the app group, and one for
                             the Share Extension's App ID. Needs both installed; the error says how
                             to make them if not.
+  --optimised               macOS only: the Debug configuration compiled with optimisation, on a
+                            release core that keeps the development switches, so a launch hook
+                            works at close to the shipped app's speed. Builds into
+                            clients/apple/build/DerivedDataOptimised.
   --no-core                 Skip rebuilding the Rust XCFramework and generated Swift bindings.
   --no-run                  Build only; do not launch/install the app.
   --configuration <name>    Xcode configuration to build (default: Debug).
@@ -117,6 +122,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --sandboxed)
       SANDBOXED=1
+      shift
+      ;;
+    --optimised)
+      OPTIMISED=1
+      DERIVED_DATA="$HERE/build/DerivedDataOptimised"
       shift
       ;;
     --no-core)
@@ -307,10 +317,18 @@ if [[ "$SANDBOXED" -eq 1 && "$PLATFORM" != "macos" ]]; then
   exit 1
 fi
 
+if [[ "$OPTIMISED" -eq 1 && ( "$PLATFORM" != "macos" || "$CONFIGURATION" != "Debug" ) ]]; then
+  echo "error: --optimised is the macOS Debug configuration, compiled with optimisation." >&2
+  exit 1
+fi
+
 resolve_destination
 
+CORE_ARGS=()
+# `device` beside `macos` because the Mac slice alone races on a cold cache (build-core.sh).
+[[ "$OPTIMISED" -eq 0 ]] || CORE_ARGS=(--release --dev-harness --slices device,macos)
 if [[ "$BUILD_CORE" -eq 1 ]]; then
-  "$HERE/Scripts/build-core.sh"
+  "$HERE/Scripts/build-core.sh" "${CORE_ARGS[@]}"
 else
   "$HERE/Scripts/composer-resource.sh"
 fi
@@ -437,6 +455,15 @@ if [[ "$SANDBOXED" -eq 1 ]]; then
                 "CODE_SIGN_IDENTITY=$SIGNING_IDENTITY")
 fi
 
+# The Release configuration's code generation. DEBUG stays defined, because the dev accounts and
+# launch hooks are compiled only then: a Release build ignores MAILCAL_DEV_ACCOUNT and opens the
+# shipped app's own store.
+OPTIMISE_ARGS=()
+if [[ "$OPTIMISED" -eq 1 ]]; then
+  OPTIMISE_ARGS=(SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule
+                 GCC_OPTIMIZATION_LEVEL=s ENABLE_TESTABILITY=NO)
+fi
+
 if [[ "$PLATFORM" == "macos" ]]; then
   [[ "$SANDBOXED" -eq 1 ]] || SIGNING_IDENTITY="$(find_codesign_identity)"
 
@@ -455,6 +482,7 @@ if [[ "$PLATFORM" == "macos" ]]; then
     -configuration "$CONFIGURATION" \
     -derivedDataPath "$DERIVED_DATA" \
     "${SANDBOX_ARGS[@]}" \
+    "${OPTIMISE_ARGS[@]}" \
     build
 
   # Each item is re-signed carrying the entitlements the BUILD applied to it, read back off the

@@ -31,6 +31,8 @@ enum DevAccount: String, CaseIterable {
     case stalwartLinked = "stalwart-linked"
     case stalwartStored = "stalwart-stored"
     case firstRun = "first-run"
+    case firstRun2 = "first-run-2"
+    case firstRun3 = "first-run-3"
 
     init(environment value: String?) {
         self = value.flatMap(Self.init(rawValue:)) ?? .personal
@@ -43,7 +45,7 @@ enum DevAccount: String, CaseIterable {
     var usesCannedAccounts: Bool {
         switch self {
         case .demo, .stalwart, .stalwartMulti, .stalwartImap, .stalwartLinked, .stalwartStored: true
-        case .personal, .firstRun: false
+        case .personal, .firstRun, .firstRun2, .firstRun3: false
         }
     }
 }
@@ -65,11 +67,13 @@ enum DevNamespace {
     /// `first-run` is the one namespace nothing ever writes to on purpose: it exists so the screen
     /// somebody sees **once** can be seen again. Every other mode either injects a canned account
     /// or reads the `.dev` namespace a developer is already using, so neither can show a first
-    /// run without emptying something somebody wanted.
+    /// run without emptying something somebody wanted. `first-run-2` and `first-run-3` are two more
+    /// of it, for comparing one first sync with another (`scripts/dev/first-sync-trial.sh`).
     static func keychainService(for devAccount: String?) -> String {
         let account = DevAccount(environment: devAccount)
         return switch account {
-        case .stalwart, .stalwartMulti, .stalwartImap, .stalwartLinked, .stalwartStored, .firstRun:
+        case .stalwart, .stalwartMulti, .stalwartImap, .stalwartLinked, .stalwartStored,
+             .firstRun, .firstRun2, .firstRun3:
             "\(prodKeychainService).dev.\(account.rawValue)"
         case .personal, .demo: "\(prodKeychainService).dev"
         }
@@ -89,6 +93,8 @@ enum DevNamespace {
         case .stalwartLinked: "\(prodDataDirName)-dev-linked"
         case .stalwartStored: "\(prodDataDirName)-dev-stored"
         case .firstRun: "\(prodDataDirName)-dev-first-run"
+        case .firstRun2: "\(prodDataDirName)-dev-first-run-2"
+        case .firstRun3: "\(prodDataDirName)-dev-first-run-3"
         case .personal, .demo: "\(prodDataDirName)-dev-personal"
         }
     }

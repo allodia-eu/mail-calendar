@@ -80,22 +80,16 @@ impl std::fmt::Debug for SecretStore {
 }
 
 impl SecretStore {
-    /// Opens the native keyring on the real accounts.
+    /// Opens the native keyring: on the real accounts, or on a development `namespace`.
     ///
     /// A failure is surfaced because falling back to plaintext would violate the account-storage
     /// contract.
-    pub(crate) fn open() -> Result<Self, OpenFailure> {
-        KeyringItems::open(None).map(Self::over)
-    }
-
-    /// Opens the keyring on a **debug** namespace, keyed by the dev account's own name.
     ///
-    /// Items written here carry a `namespace` attribute no real item has, so the two sets cannot
-    /// see each other in either direction: a harness sign-in is kept across launches, and the
-    /// developer's own accounts are neither read nor written by a run that connects a fixture.
-    #[cfg(debug_assertions)]
-    pub(crate) fn open_dev(namespace: &str) -> Result<Self, OpenFailure> {
-        KeyringItems::open(Some(namespace.to_owned())).map(Self::over)
+    /// Items written in a namespace carry a `namespace` attribute no real item has, so the two sets
+    /// cannot see each other in either direction: a sign-in made there is kept across launches, and
+    /// the developer's own accounts are neither read nor written.
+    pub(crate) fn open(namespace: Option<&str>) -> Result<Self, OpenFailure> {
+        KeyringItems::open(namespace.map(str::to_owned)).map(Self::over)
     }
 
     pub(crate) fn over(items: impl SecretItems + 'static) -> Self {

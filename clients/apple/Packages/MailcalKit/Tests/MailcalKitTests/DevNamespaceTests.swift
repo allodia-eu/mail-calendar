@@ -34,7 +34,7 @@ final class DevNamespaceTests: XCTestCase {
     func testDistinctModesNeverShareADataDirectory() {
         let distinct: [String?] = [
             nil, "stalwart", "stalwart-multi", "stalwart-imap", "stalwart-linked",
-            "stalwart-stored", "first-run",
+            "stalwart-stored", "first-run", "first-run-2", "first-run-3",
         ]
         let dirs = distinct.map { DevNamespace.dataDirName(for: $0) }
         XCTAssertEqual(
@@ -52,7 +52,7 @@ final class DevNamespaceTests: XCTestCase {
     /// otherwise in both places.
     func testOnlyTheKindsOnAPersonsOwnAccountsAreShared() {
         let own = DevAccount.allCases.filter { !$0.usesCannedAccounts }
-        XCTAssertEqual(own, [.personal, .firstRun])
+        XCTAssertEqual(own, [.personal, .firstRun, .firstRun2, .firstRun3])
         for mode in [nil, "unrecognized"] as [String?] {
             XCTAssertEqual(DevAccount(environment: mode), .personal)
         }

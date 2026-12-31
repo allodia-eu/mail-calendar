@@ -10,8 +10,19 @@ use mailcal_bindings::{AccountCredentialStore, CredentialStoreError};
 
 use crate::secrets::{SecretSink, SecretStore};
 
+/// Opens the debug namespace a fixture launch keeps its own credentials in.
+///
+/// These launches connect canned accounts, or the ones added by hand on an empty profile. A sign-in
+/// made in one, to an **Allodia account** for instance, is a real grant and has to be kept, so each
+/// has a real store on a namespace of its own, keyed by the dev account (`dev`, `dev-imap`,
+/// `dev-first-run`), the shape the Windows client uses. Nothing written there can land among the
+/// stored accounts, and nothing read there can see them.
+///
+/// A keyring that will not open is **not** fatal here, unlike the production path: a fixture
+/// launch has canned accounts to show either way, and a developer without a working Secret Service
+/// should still get an app. The sign-in card reports the refusal when they try to use it.
 pub(super) fn dev_secrets(namespace: &str) -> Option<Arc<SecretStore>> {
-    match SecretStore::open_dev(namespace) {
+    match SecretStore::open(Some(namespace)) {
         Ok(store) => Some(Arc::new(store)),
         Err(error) => {
             log::warn!(

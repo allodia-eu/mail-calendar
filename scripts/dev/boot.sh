@@ -22,7 +22,9 @@
 #              demo              ; the in-memory demo provider (Apple)
 #              first-run         ; an EMPTY namespace of its own: no accounts, no consent answered,
 #                                    so the app opens on the screens a person sees once
-#                                    (Apple and Windows)
+#                                    (Apple, Windows and Linux)
+#              first-run-2, -3   ; two more empty namespaces, for comparing one first sync with
+#                                    another (Apple; scripts/dev/first-sync-trial.sh)
 #
 # Anything after `--` passes through to the client build-and-run script (e.g. --simulator "iPhone
 # 16", --no-core). The Android script takes no flags.
@@ -47,8 +49,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$ACCOUNT" in
-  stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run) ;;
-  *) die "unknown --account '$ACCOUNT' (stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run)" ;;
+  stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run|first-run-2|first-run-3) ;;
+  *) die "unknown --account '$ACCOUNT' (stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run|first-run-2|first-run-3)" ;;
 esac
 
 platform="$(normalize_platform "$platform_raw")"
@@ -128,21 +130,24 @@ case "$ACCOUNT" in
     info "booting $platform against the harness over JMAP, its account read from the Keychain" ;;
   personal) info "booting $platform against your stored (personal) accounts" ;;
   demo)     info "booting $platform in demo mode (in-memory sample mailbox)" ;;
-  first-run)
+  first-run|first-run-2|first-run-3)
     # Nothing is injected and nothing is read: the namespace starts empty and stays empty unless
     # an account is added inside it. Clearing it is the directory AND the accounts, which live in
     # the platform keystore, so deleting the directory alone opens on a mailbox again.
     case "$platform" in
-      macos|iphone|ipad|windows) ;;
-      *) die "--account first-run is not supported on $platform yet" ;;
+      macos|iphone|ipad) ;;
+      windows|linux) [[ "$ACCOUNT" == first-run ]] || die "--account $ACCOUNT is for the Apple clients" ;;
+      *) die "--account $ACCOUNT is not supported on $platform yet" ;;
     esac
     offer_harness_sign_in
     info "booting $platform on an EMPTY namespace: the welcome screen, then the first-account screen"
     if [[ "$platform" == "windows" ]]; then
       info "its store: %LOCALAPPDATA%\\${MAILCAL_WINDOWS_DATA_DIR//\//\\}\\dev-first-run, its accounts: Credential Manager"
       info 'to see the first run again: pwsh clients/windows/clear-dev-namespace.ps1 -Namespace dev-first-run'
+    elif [[ "$platform" == "linux" ]]; then
+      info "its store: $(dev_store_dir linux dev-first-run), its accounts: keyring items with the attribute namespace=dev-first-run (remove them in the app, then delete the directory, to see the first run again)"
     else
-      info "its store: ~/.local/share/$MAILCAL_DATA_DIR_NAME-dev-first-run, its accounts: the keychain service $MAILCAL_APP_ID.dev.first-run (clear both to see the first run again)"
+      info "its store: ~/.local/share/$MAILCAL_DATA_DIR_NAME-dev-$ACCOUNT, its accounts: the keychain service $MAILCAL_APP_ID.dev.$ACCOUNT (clear both to see the first run again)"
     fi ;;
 esac
 
