@@ -105,18 +105,22 @@ snapshot is drawn again.
 What each client does when the core offers the feed. Where it is not offered, nothing differs from
 the snapshot.
 
-| | Linux | Android |
-|---|---|---|
-| Mail list drawn from the feed | ✅ | ✅ |
-| Folder pane drawn from the feed | ✅ (rule 15) | ✅ (the drawer) |
-| The wait ends by | dropping the future | cancelling the coroutine, then `stop()` |
-| A swiped row during its undo time | — | hidden (rule 16) |
+| | Linux | Android | macOS | iOS, iPadOS | Windows |
+|---|---|---|---|---|---|
+| Mail list drawn from the feed | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Folder pane drawn from the feed | ✅ (rule 15) | ✅ (the drawer) | ✅ | ✅ | ✅ |
+| The wait ends by | dropping the future | cancelling the coroutine, then `stop()` | `stop()` | `stop()` | `stop()`, when the window closes |
+| A swiped row during its undo time | — | hidden (rule 16) | hidden (rule 16) | hidden (rule 16) | hidden (rule 16) |
+| The reader's place when rows arrive above | the list keeps it | the list keeps it | the list keeps it | the client holds it (rule 17) | the list keeps it |
 
 15. **Linux draws the feed's pane only while its accounts are the snapshot's.** A link or a share
     that waits for a first account opens when the snapshot has it, which is before the pane does
     (rule 14).
 16. **A swiped row is hidden while its undo can still be taken**, and until its change is under way.
     It is the one row a client hides in a fed list (rule 8): nothing was asked of the core yet.
+
+17. **On iOS and iPadOS the client holds the reader's place** when rows arrive above it in a fed
+    list: the system's list does not. A list drawn from the snapshot is left as it was.
 
 ## The switch
 

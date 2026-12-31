@@ -51,7 +51,10 @@ extension MailboxModel {
 
     /// Switch the list between flat and threaded, a dispatched intent, so the Rust app
     /// re-projects and re-notifies (state stays in Rust).
-    func setMode(_ mode: ViewMode) { app?.dispatch(intent: .setViewMode(mode: mode)) }
+    func setMode(_ mode: ViewMode) {
+        if mode != self.mode { opensList(grouped: mode) }
+        app?.dispatch(intent: .setViewMode(mode: mode))
+    }
 
     /// Open a message (by key) for reading: the app fetches + caches its source, extracts
     /// and sanitises the body, then signals `Surface::Reading` and `reading` updates. The
@@ -70,6 +73,7 @@ extension MailboxModel {
     /// core resets the selected folder when the account changes.
     func selectAccount(_ id: String?) {
         destination = .mail
+        opensList(account: id)
         app?.dispatch(intent: .selectAccount(account: id))
     }
 
@@ -132,6 +136,7 @@ extension MailboxModel {
     /// `selectAccount`.
     func selectFolder(account: String, folder: String) {
         destination = .mail
+        opensList(account: account, folder: folder)
         app?.dispatch(intent: .selectFolder(account: account, key: folder))
     }
 

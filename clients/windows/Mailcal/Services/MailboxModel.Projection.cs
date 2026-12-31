@@ -154,7 +154,11 @@ public sealed partial class MailboxModel
         // Sync the sidebar collections first, then the selection scalars, so a selection change
         // rebuilds the sidebar against already-current accounts/folders (the shell rebuilds on
         // both), never against a half-updated set.
-        SyncAccounts(snapshot.Accounts, snapshot.AccountFolders);
+        // The accounts' half of the pane comes from the list feed where there is one.
+        if (_fed is not { HoldsPane: true })
+        {
+            DrawPane(snapshot.Accounts, snapshot.AccountFolders, snapshot.UnifiedUnread, snapshot.UnifiedExpanded);
+        }
         SyncFolders(snapshot.Folders);
         // Beside the folders rather than with the rows below: the Outbox rides the pane, which is
         // on screen in every view, so its count is current whatever the list happens to be showing
@@ -162,44 +166,24 @@ public sealed partial class MailboxModel
         SyncOutbox(snapshot.Outbox);
         ShowingOutbox = snapshot.ShowingOutbox;
         ApplyShowingDrafts(snapshot.ShowingDrafts);
-        UnifiedUnread = snapshot.UnifiedUnread;
-        AppBadge.Show(UnifiedUnread);
-        UnifiedExpanded = snapshot.UnifiedExpanded;
         Mode = snapshot.Mode == ViewMode.Threaded ? ViewModeKind.Threaded : ViewModeKind.Flat;
         SelectedAccount = snapshot.SelectedAccount;
         SelectedFolder = snapshot.Selected;
+        if (_fed is not null)
+        {
+            _fed.Screen = NameOf(snapshot);
+        }
         ApplySearch(snapshot);
         ApplyListNotices(snapshot);
 
-        var rows = snapshot.Rows.Select(row =>
+        if (_fed is { Draws: true } fed)
         {
-            var built = BuildRow(row, zone, use24Hour);
-            // Restore inline-expansion state after a refresh (it's UI state, not in the snapshot),
-            // so a background sync doesn't collapse a conversation the user has open.
-            if (built.IsThread)
-            {
-                built.IsExpanded = _expandedThreads.Contains(built.Id);
-            }
-            return built;
-        })
-        // Withhold the rows a swipe is hiding. A deferred Delete/Archive dispatches nothing until
-        // its undo window closes, so the core still projects the row, this is the only place it
-        // can be kept off the list (MailboxModel.SwipeSettings.cs).
-        .Where(built => !IsRowHidden(built.Id))
-        .ToList();
-        Reconcile(Rows, rows, row => row.Id, SameRow, (row, wanted) => row.CopyFrom(wanted));
-        // Record what there is in all and release the "show more" guard: this snapshot is the answer
-        // to any in-flight request, so the view may ask for the next page once it scrolls again.
-        // The total can pass the rows without a row being added, which no scroll event tells.
-        // Raised on that change alone: a row a swipe withholds keeps this true, and asking on
-        // every snapshot would then ask without end.
-        _total = snapshot.Total;
-        _totalIsExact = snapshot.TotalIsExact;
-        _loadMorePending = false;
-        if (HasMore != _hadMore)
+            FollowFedList(fed);
+        }
+        else
         {
-            _hadMore = HasMore;
-            Raise(nameof(HasMore));
+            _fed?.Follow();
+            DrawSnapshotRows(snapshot, zone, use24Hour);
         }
         // A flag or a read state the selection holds moves without the selection moving, and the
         // bar names whichever half changes something.
@@ -238,7 +222,7 @@ public sealed partial class MailboxModel
                     : string.Empty,
                 HasConference = item.HasConference,
             }).ToList();
-            Reconcile(Events, events, item => item.Account + ":" + item.Key, SameEvent);
+            InPlace.Reconcile(Events, events, item => item.Account + ":" + item.Key, SameEvent);
 
             // The "New event" gate rides the same signal, an in-memory read: the button is
             // DISABLED, never hidden, so the header keeps its shape, while the core offers no
@@ -306,6 +290,14 @@ public sealed partial class MailboxModel
         // DEBUG-only: honour any MAILCAL_* launch hook now that this surface has populated
         // (e.g. the first row exists for MAILCAL_OPEN_FIRST). Elided in Release.
         ApplyLaunchHooks();
+    }
+
+    private void DrawPane(AccountRow[] accounts, AccountFolderRow[] folders, uint unread, bool expanded)
+    {
+        SyncAccounts(accounts, folders);
+        UnifiedUnread = unread;
+        AppBadge.Show(UnifiedUnread);
+        UnifiedExpanded = expanded;
     }
 
     /// <summary>

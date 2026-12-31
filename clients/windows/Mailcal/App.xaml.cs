@@ -59,6 +59,7 @@ public partial class App : Application
         Services.TestAgent.Start(_window);
         _window.Closed += (_, _) =>
         {
+            Shell?.Model.StopListFeed();
             Services.AppBadge.Clear();
             Services.NewMailNotifier.Disarm();
         };

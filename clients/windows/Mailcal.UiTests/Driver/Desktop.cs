@@ -114,6 +114,21 @@ internal static class Desktop
         return new Restore(() => SetWindowPlacement(handle, ref saved));
     }
 
+    /// <summary>Moves <paramref name="hwnd"/> up where it reaches below the work area. A launch with
+    /// no stored placement is put a step lower than the one before it, so some end behind the
+    /// taskbar, and a case that reads the bottom of the window off the screen reads that.</summary>
+    internal static void BringIntoWorkArea(long hwnd)
+    {
+        var handle = (nint)hwnd;
+        var bounds = Bounds(hwnd);
+        var monitor = new NativeMonitor { Size = (uint)Marshal.SizeOf<NativeMonitor>() };
+        if (IsZoomed(handle) || !GetMonitorInfoW(MonitorFromWindow(handle, NearestMonitor), ref monitor) || bounds.Bottom <= monitor.Work.Bottom)
+        {
+            return;
+        }
+        MoveWindow(handle, bounds.X, Math.Max(monitor.Work.Top, monitor.Work.Bottom - bounds.Height), bounds.Width, bounds.Height, true);
+    }
+
     /// <summary>Maximises <paramref name="hwnd"/>; disposing puts back the placement it had.</summary>
     internal static IDisposable Maximised(long hwnd)
     {
@@ -140,9 +155,13 @@ internal static class Desktop
 
     private const int ShowRestore = 9;
     private const int ShowMaximise = 3;
+    private const uint NearestMonitor = 2;
 
     [DllImport("user32.dll")] private static extern bool MoveWindow(nint hwnd, int x, int y, int width, int height, bool repaint);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(nint hwnd);
+    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint hwnd, uint fallback);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref NativeMonitor info);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint hwnd, ref NativePlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(nint hwnd, ref NativePlacement placement);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
@@ -166,6 +185,16 @@ internal static class Desktop
     {
         public int X;
         public int Y;
+    }
+
+    // MONITORINFO: the whole monitor, and what the taskbar leaves of it.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMonitor
+    {
+        public uint Size;
+        public NativeRect Whole;
+        public NativeRect Work;
+        public uint Flags;
     }
 
     // WINDOWPLACEMENT: the show state, and the restored rectangle in workspace coordinates.

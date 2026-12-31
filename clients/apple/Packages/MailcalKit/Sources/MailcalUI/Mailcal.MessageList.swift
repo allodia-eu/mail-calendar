@@ -96,6 +96,16 @@ extension ContentView {
     /// The list, with the selection behaviour every shell shares. Each shell adds its own style
     /// and the surfaces around it.
     var messageRows: some View {
+        ScrollViewReader { proxy in
+            messageRowList.onChange(of: model.fedTops) {
+                guard let first = listEntries.first else { return }
+                // The list stops at its own top, inset included; `.top` would scroll the inset away.
+                proxy.scrollTo(first.id, anchor: .bottom)
+            }
+        }
+    }
+
+    private var messageRowList: some View {
         let end = ListEnd(lastRow: visibleRows.last?.rowID, hasMore: model.hasMore)
         let list = List(selection: $selection.keys) {
             ForEach(listEntries) { entry in
@@ -151,7 +161,14 @@ extension ContentView {
             .onDeleteCommand { deleteSelection() }
             .onExitCommand { selection.clear() }
         #else
-        return list.environment(\.editMode, $editMode)
+        return list
+            .environment(\.editMode, $editMode)
+            .background(ListHoldFinder(hold: listHold))
+            .onChange(of: listEntries.map(\.id)) { old, new in
+                guard model.drawsFedList else { return }
+                let tops = model.fedTops
+                listHold.keep(from: old, to: new) { model.fedTops == tops }
+            }
         #endif
     }
 

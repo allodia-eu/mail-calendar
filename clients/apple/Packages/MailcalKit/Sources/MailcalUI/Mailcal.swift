@@ -91,6 +91,8 @@ public struct ContentView: View {
     @State var paneBeforeClick: PaneBeforeClick?
     #else
     @State var editMode: EditMode = .inactive
+    /// Keeps a scrolled list on its rows as others arrive above them.
+    @State var listHold = ListHold()
     #endif
     @State var accountToRemove: AccountRow? // the account a remove-confirmation is open for
     @State var pendingPurge: PurgeRequest? // a delete for good, waiting on its question
@@ -217,6 +219,7 @@ public struct ContentView: View {
             autoOpenFirstIfRequested()
             showcaseDriveIfNeeded()
         }
+        .onChange(of: model.fedWindows) { _, _ in restoreSceneIfPossible() }
         .onChange(of: model.accounts.count) { _, count in
             restoreSceneIfPossible()
             autoComposeIfRequested(accounts: count)

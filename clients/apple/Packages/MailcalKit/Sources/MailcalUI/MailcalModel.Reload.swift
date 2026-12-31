@@ -164,35 +164,7 @@ extension MailboxModel {
         // mailbox-list state. The calendar, timezone, and quote style have their own surfaces
         // (`.calendar` / `.settings`); re-pulling them on every mailbox update would re-render
         // unrelated views and jank scroll for nothing.
-        let snapshot = app?.mailboxList()
-        rows = snapshot?.rows ?? []
-        // Record what there is in all and release the "show more" guard: this snapshot answers any
-        // in-flight request, so the list may ask for the next page as it scrolls again.
-        total = snapshot?.total ?? 0
-        totalIsExact = snapshot?.totalIsExact ?? false
-        loadMorePending = false
-        mode = snapshot?.mode ?? .flat
-        accounts = snapshot?.accounts ?? []
-        selectedAccount = snapshot?.selectedAccount
-        folders = snapshot?.folders ?? []
-        accountFolders = snapshot?.accountFolders ?? []
-        unifiedUnread = snapshot?.unifiedUnread ?? 0
-        // Only from a real snapshot: before the core opens there is none, and a zero then would
-        // clear the badge the last run left until the first snapshot put it back.
-        if let snapshot { appBadge.show(snapshot.unifiedUnread) }
-        unifiedExpanded = snapshot?.unifiedExpanded ?? true
-        outbox = snapshot?.outbox ?? []
-        showingOutbox = snapshot?.showingOutbox ?? false
-        showingDrafts = snapshot?.showingDrafts ?? false
-        selected = snapshot?.selected
-        searchHorizon = snapshot?.searchHorizon
-        searchScopes = snapshot?.searchScopes
-        recentSearches = app?.recentSearches() ?? []
-        emptyReason = snapshot?.emptyReason
-        moreOnServer = snapshot?.moreOnServer
-        listView = snapshot?.listView
-        listMenu = snapshot?.listMenu
-        labelsSawMailbox()
+        reloadMailbox()
         // The reading body (a potentially large HTML string) only changes on a Reading
         // signal, pull it just then, not on every mailbox refresh. The signal names no reader,
         // so every open detached window re-reads its own slot alongside the pane
@@ -213,6 +185,34 @@ extension MailboxModel {
         #endif
         // Counts only in the log; content renders on screen, not in stdout.
         print("[Mailcal] rendered \(rows.count) rows (\(mode))")
+    }
+
+    /// Everything the mailbox-list snapshot draws. The rows and the pane are the list feed's where it
+    /// gives them (MailcalModel.ListFeed.swift).
+    func reloadMailbox() {
+        let snapshot = app?.mailboxList()
+        mode = snapshot?.mode ?? .flat
+        selectedAccount = snapshot?.selectedAccount
+        folders = snapshot?.folders ?? []
+        // Only from a real snapshot: before the core opens there is none, and a zero then would
+        // clear the badge the last run left until the first snapshot put it back.
+        if let snapshot, fedList.seen.pane == nil {
+            showPane(
+                accounts: snapshot.accounts, folders: snapshot.accountFolders,
+                unifiedExpanded: snapshot.unifiedExpanded, unifiedUnread: snapshot.unifiedUnread)
+        }
+        outbox = snapshot?.outbox ?? []
+        showingOutbox = snapshot?.showingOutbox ?? false
+        showingDrafts = snapshot?.showingDrafts ?? false
+        selected = snapshot?.selected
+        searchHorizon = snapshot?.searchHorizon
+        searchScopes = snapshot?.searchScopes
+        recentSearches = app?.recentSearches() ?? []
+        drawList(from: snapshot)
+        moreOnServer = snapshot?.moreOnServer
+        listView = snapshot?.listView
+        listMenu = snapshot?.listMenu
+        labelsSawMailbox()
     }
 
     /// Reads back every preference the model draws from. `repaint` paints the window in the

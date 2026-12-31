@@ -47,6 +47,7 @@ public final class AppSession {
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.model.stopListFeed()
                 guard let app = self?.model.app else { return }
                 app.finishSavingSettings()
                 if !app.storeUnsavedSignIns() { logAppleLifecycle(unsavedSignIn) }

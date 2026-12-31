@@ -9,6 +9,48 @@ namespace Allodia.Mailcal.Services;
 
 public sealed partial class MailboxModel
 {
+    /// <summary>Draws the snapshot's rows and takes its total.</summary>
+    private void DrawSnapshotRows(MailboxListSnapshot snapshot, string zone, bool use24Hour)
+    {
+        var rows = snapshot.Rows.Select(row => DrawnRow(row, zone, use24Hour))
+            // Withhold the rows a swipe is hiding. A deferred Delete/Archive dispatches nothing until
+            // its undo window closes, so the core still projects the row, this is the only place it
+            // can be kept off the list (MailboxModel.SwipeSettings.cs).
+            .Where(built => !IsRowHidden(built.Id))
+            .ToList();
+        InPlace.Reconcile(Rows, rows, row => row.Id, SameRow, (row, wanted) => row.CopyFrom(wanted));
+        // Record what there is in all and release the "show more" guard: this snapshot is the answer
+        // to any in-flight request, so the view may ask for the next page once it scrolls again.
+        _total = snapshot.Total;
+        _totalIsExact = snapshot.TotalIsExact;
+        _loadMorePending = false;
+        RaiseHasMore();
+    }
+
+    // The total can pass the rows without a row being added, which no scroll event tells. Raised on
+    // that change alone: a row a swipe withholds keeps this true, and asking on every snapshot
+    // would then ask without end.
+    private void RaiseHasMore()
+    {
+        if (HasMore != _hadMore)
+        {
+            _hadMore = HasMore;
+            Raise(nameof(HasMore));
+        }
+    }
+
+    private MailRow DrawnRow(SnapshotRow row, string zone, bool use24Hour)
+    {
+        var built = BuildRow(row, zone, use24Hour);
+        // Restore inline-expansion state after a refresh (it's UI state, not in the core's row),
+        // so a background sync doesn't collapse a conversation the user has open.
+        if (built.IsThread)
+        {
+            built.IsExpanded = _expandedThreads.Contains(built.Id);
+        }
+        return built;
+    }
+
     private static MailRow BuildRow(SnapshotRow row, string zone, bool use24Hour) => row switch
     {
         SnapshotRow.Flat flat => new MailRow

@@ -15,13 +15,17 @@ public sealed partial class MailboxModel
     private MoreOnServer? _moreOnServer;
     private bool _moreOnServerFooterVisible;
 
+    // Why the snapshot's list is empty, and whether the notice closes that list.
+    private EmptyReason? _snapshotEmptyReason;
+    private bool _snapshotFooter;
+
     /// <summary>Takes the list notices off a snapshot: its filter and sort, why the list is empty,
     /// and what the server still holds for this folder.</summary>
     private void ApplyListNotices(MailboxListSnapshot snapshot)
     {
         ApplyListView(snapshot);
-        EmptyReason = snapshot.EmptyReason;
-        var footer = MoreOnServerNotice.FooterShown(
+        _snapshotEmptyReason = snapshot.EmptyReason;
+        _snapshotFooter = MoreOnServerNotice.FooterShown(
             snapshot.MoreOnServer, snapshot.Rows.Count(), snapshot.Total);
         if (Set(ref _moreOnServer, snapshot.MoreOnServer))
         {
@@ -31,6 +35,20 @@ public sealed partial class MailboxModel
             Raise(nameof(EmptyMailboxOffersFetch));
             Raise(nameof(EmptyMailboxBody));
         }
+        DrawListEnd();
+    }
+
+    /// <summary>
+    /// Sets what stands under the rows and in place of them. A fed list has its rows,
+    /// whether more follow and why it is empty from the feed, and the snapshot's notice can arrive
+    /// before or after them (docs/list-feed.md).
+    /// </summary>
+    private void DrawListEnd()
+    {
+        EmptyReason = _fed is { Draws: true } list ? list.Empty : _snapshotEmptyReason;
+        var footer = _fed is { Draws: true } fed
+            ? !fed.More && MoreOnServerNotice.FooterShown(_moreOnServer, fed.Count, 0)
+            : _snapshotFooter;
         if (Set(ref _moreOnServerFooterVisible, footer))
         {
             Raise(nameof(MoreOnServerFooterVisible));

@@ -262,7 +262,7 @@ public sealed partial class MailboxModel
                     : string.Empty,
             });
         }
-        Reconcile(Contacts, items, item => item.Id, SameContact);
+        InPlace.Reconcile(Contacts, items, item => item.Id, SameContact);
         RaiseContactsListState();
         // The list is a snapshot and the detail is a pull, so refreshing the rows leaves the pane
         // beside them showing what the person held before the save that published this. Off the

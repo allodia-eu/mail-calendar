@@ -64,6 +64,7 @@ public sealed partial class MailboxModel
     {
         CloseReading();
         Destination = AppDestination.Mail;
+        _fed?.Opened(list => new ListName(null, null, true, list.Mode));
         _app?.Dispatch(new Intent.Outbox(new OutboxIntent.Show()));
     }
 
@@ -190,7 +191,7 @@ public sealed partial class MailboxModel
     private void SyncOutbox(IReadOnlyList<QueuedRow> queued)
     {
         var had = Outbox.Count > 0;
-        Reconcile(Outbox, OutboxRows.Build(queued, Labels, AccountEmail), row => row.Id, SameQueued);
+        InPlace.Reconcile(Outbox, OutboxRows.Build(queued, Labels, AccountEmail), row => row.Id, SameQueued);
         if (had != (Outbox.Count > 0))
         {
             Raise(nameof(HasOutbox));

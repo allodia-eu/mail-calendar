@@ -332,7 +332,7 @@ final class MailboxModel {
     /// thing a new user sees, ahead of setup. Nil until the core answers, so the screen is never
     /// shown on a guess.
     var analyticsConsent: AnalyticsConsent?
-    var app: MailcalApp?
+    var app: MailcalApp? { didSet { startListFeed() } }
     /// The Allodia account's card, read on `Surface::Allodia` (MailcalModel.Allodia.swift).
     var allodia = AllodiaCardHeld()
     /// Holds an in-app browser tab open on one of the account service's own pages: its session's
@@ -361,8 +361,9 @@ final class MailboxModel {
     /// Watches device network reachability; retained for the app's lifetime. Not `private`, see
     /// `observer`: MailcalModel.Connect.swift's `observeNetworkReachability()` sets it.
     @ObservationIgnored var pathMonitor: NWPathMonitor?
-    /// Retains the in-flight Microsoft sign-in session for the duration of its async flow.
-    private var microsoftSignIn: MicrosoftSignIn?
+    /// Retains the in-flight Microsoft sign-in session for the duration of its async flow
+    /// (MailcalModel.Microsoft.swift).
+    var microsoftSignIn: MicrosoftSignIn?
     // The in-flight Google browser flow (iOS `GoogleSignIn` / macOS `LoopbackFlow`), retained
     // for the duration of its async flow; internal so MailcalModel.Google.swift can set it.
     var googleBrowserFlow: (any GoogleBrowserFlow)?
@@ -378,6 +379,18 @@ final class MailboxModel {
     var totalIsExact = false
     /// Coalesces the burst of "last row appeared" events into one in-flight `showMore`.
     var loadMorePending = false
+    /// The rows as the core's list feed gave them, where it offers one (MailcalModel.ListFeed.swift).
+    @ObservationIgnored var fedList = FedList()
+    @ObservationIgnored var listFeed: ListFeedLoop?
+    /// The list the person opened, until the feed answered for it.
+    @ObservationIgnored var openedList: ListName?
+    /// The feed gave a window that was not drawn yet.
+    @ObservationIgnored var fedWindowToShow = false
+    /// The rows on screen are the feed's, as they are now.
+    @ObservationIgnored var fedListIsDrawn = false
+    /// Counts the feed's windows that were drawn, and the times the list goes to its top.
+    var fedWindows = 0
+    var fedTops = 0
     /// Active display zone, defaulting to the device zone before the first pull.
     var activeZone: String { timezone?.active ?? deviceTimeZone() }
 
@@ -426,58 +439,4 @@ final class MailboxModel {
         #endif
         connectStoredAccounts()
     }
-
-    /// Runs the Microsoft 365 sign-in: asks the core for the authorization URL, opens it in
-    /// the browser (ASWebAuthenticationSession, reusing the browser's Microsoft session),
-    /// then completes the flow (token exchange + connect) and stores the returned config in
-    /// the Keychain. A cancel or failure surfaces as `setupError` and keeps the form up.
-    /// `uses` is what the person chose; the sign-in asks Microsoft for those alone
-    /// (`docs/accounts.md` rule 10), and `nil` asks for everything.
-    func signInWithMicrosoft(loginHint: String? = nil, uses: [AccountCapability]? = nil) {
-        guard let app else {
-            setupError = L10n.app_unavailable()
-            return
-        }
-        setupExistingAccount = nil
-        do {
-            let start = try beginMicrosoftLogin(
-                tenant: MicrosoftOAuthConfig.tenant,
-                redirectUri: MicrosoftOAuthConfig.redirectURI,
-                // The address the user is connecting (from autodetection), so Microsoft targets
-                // that account instead of a different signed-in one; nil ⇒ the account picker.
-                loginHint: loginHint.flatMap { $0.isEmpty ? nil : $0 },
-                capabilities: uses
-            )
-            let signIn = MicrosoftSignIn()
-            microsoftSignIn = signIn
-            self.microsoftSigningIn = true
-            Task { @MainActor in
-                defer {
-                    self.microsoftSignIn = nil
-                    self.microsoftSigningIn = false
-                }
-                do {
-                    // ASWebAuthenticationSession must start on the main actor.
-                    let callbackURL = try await signIn.authorize(
-                        authorizationURL: start.authorizationUrl)
-                    // The token exchange + folder connect + first mailbox sync are blocking
-                    // and can take a while (Graph isn't date-windowed yet), so run them OFF
-                    // the main thread, otherwise the whole UI freezes ("not responding")
-                    // for the duration. Hop back to the main actor for the UI + Keychain.
-                    let added = try await Task.detached(priority: .userInitiated) {
-                        try app.completeMicrosoftLogin(
-                            pending: start.pending, callbackUrl: callbackURL)
-                    }.value
-                    self.accountWasAdded(added)
-                } catch MicrosoftSignInError.cancelled {
-                    // The user dismissed the browser, not an error; the defer resets the spinner.
-                } catch {
-                    self.setupError = coreMessage(error)
-                }
-            }
-        } catch {
-            setupError = coreMessage(error)
-        }
-    }
-
 }
