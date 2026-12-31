@@ -124,17 +124,6 @@ struct AccountRowFolderDrop: ViewModifier {
     }
 }
 
-/// A message row as a drag source: the whole selection when the row is in it, else the row alone.
-struct MessageDragSource: ViewModifier {
-    let enabled: Bool
-    let payload: () -> PaneDragPayload
-
-    func body(content: Content) -> some View {
-        let dragged = payload()
-        content.when(enabled) { row in row.draggable(dragged) }
-    }
-}
-
 /// The folder sheets and the delete confirmation, on the shell so every layout reaches them.
 struct FolderDialogs: ViewModifier {
     let model: MailboxModel
@@ -347,6 +336,14 @@ extension ContentView {
     func dragPayload(for row: SnapshotRow) -> PaneDragPayload {
         let rows = selection.contains(row) ? Array(selection.keys) : [SelectionKey(row)]
         return .messages(rows: rows.map(DraggedRow.init))
+    }
+
+    /// What dragging `entry` hands over, or `nil` where it is not dragged: beside no folder pane, and
+    /// for one message of an expanded conversation. A value rather than a condition around the row,
+    /// which has to stay one view (`entryView`).
+    func dragSource(_ entry: MessageListEntry) -> (() -> NSItemProvider?)? {
+        guard hasReadingPane, case .row(let row) = entry else { return nil }
+        return { NSItemProvider(object: dragPayload(for: row).token as NSString) }
     }
 
     /// The folder the list is showing in `account`, which Move to folder… leaves out: `nil` on a

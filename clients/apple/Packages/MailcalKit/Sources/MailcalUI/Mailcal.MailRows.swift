@@ -122,30 +122,38 @@ extension ContentView {
     /// One row of the list. None of them handles a click itself: the list's selection does, so a
     /// modifier, a drag across rows and ⌘A all mean what the platform says they mean
     /// (`docs/list-selection.md`, rule 1), and a row opens when it becomes the one selected.
-    @ViewBuilder
+    ///
+    /// ⚠️ The stack is what makes every row one view. With the `switch` outermost a row is a number of
+    /// views the Mac's list has to find out, and it walks all the rows before one to reach it, for each row,
+    /// on every change (`docs/client-traps.md`).
     func entryView(_ entry: MessageListEntry) -> some View {
-        switch entry {
-        case .row(.flat(let message)): flatRow(message)
-        case .row(.thread(let thread)): threadHeader(thread)
-        case .member(_, let message): threadMessageRow(message)
+        VStack(alignment: .leading, spacing: 0) {
+            switch entry {
+            case .row(.flat(let message)): flatRow(message)
+            case .row(.thread(let thread)): threadHeader(thread)
+            case .member(_, let message): threadMessageRow(message)
+            }
+        }
+        // What follows is on the row itself, the only place a list reads it from.
+        //
+        // Onto a folder in the pane (`docs/folder-pane.md`, rule 24).
+        .itemProvider(dragSource(entry))
+        // A conversation has no swipe.
+        // Each direction runs exactly the one action the user configured (Settings → Reading),
+        // with an undo toast as the net. A swipe *rightwards* reveals the leading edge, so that
+        // edge carries `swipeSettings.right`; the trailing edge carries `.left`. Mark read/unread
+        // and flag moved to the context menu, which is where the other row actions already live.
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if case .row(.flat(let message)) = entry { swipeButton(model.swipeSettings.right, message) }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if case .row(.flat(let message)) = entry { swipeButton(model.swipeSettings.left, message) }
         }
     }
 
     private func flatRow(_ message: FlatRow) -> some View {
         flatRowContent(message)
         .contentShape(Rectangle())
-        // Each direction runs exactly the one action the user configured (Settings → Reading),
-        // with an undo toast as the net. A swipe *rightwards* reveals the leading edge, so that
-        // edge carries `swipeSettings.right`; the trailing edge carries `.left`. Mark read/unread
-        // and flag moved to the context menu, which is where the other row actions already live.
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            swipeButton(model.swipeSettings.right, message)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            swipeButton(model.swipeSettings.left, message)
-        }
-        // Onto a folder in the pane (`docs/folder-pane.md`, rule 24).
-        .modifier(MessageDragSource(enabled: hasReadingPane) { dragPayload(for: .flat(row: message)) })
     }
 
     @ViewBuilder
@@ -221,7 +229,6 @@ extension ContentView {
         let unread = thread.unreadCount > 0
         return threadHeaderContent(thread, expanded: expanded, unread: unread)
             .contentShape(Rectangle())
-            .modifier(MessageDragSource(enabled: hasReadingPane) { dragPayload(for: .thread(row: thread)) })
     }
 
     @ViewBuilder

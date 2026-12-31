@@ -153,6 +153,14 @@ that same file.
   button, as in the folder pane) shows no highlight. Apply it to the row
   ([`sidebarRowHighlight`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/Mailcal.Sidebar.swift))
   and check a nested row on screen; no suite sees this.
+- **On the Mac, a SwiftUI `List` whose rows begin with a condition walks itself for every row.** Apple asks for a
+  constant number of views per element ([`ForEach`](https://developer.apple.com/documentation/swiftui/foreach)):
+  an `if` or `switch` outermost in a row makes it unknown, and the list then passes all the rows
+  before one to reach it, for each row, on every change. A mail list of 1,200 rows held the main
+  thread for two seconds per page, and again for each sync progress update. Put the condition inside a
+  stack, and what the list reads off the row (`swipeActions`, `itemProvider`, `listRowBackground`,
+  `tag`) outside it: a drag put on a view inside the stack is lost without a word. `LongListTests`
+  counts the reads and drags the rows. The list on iPhone and iPad does not walk.
 - **A SwiftUI `.clipped()` crops the drawing, not the hit testing.** A view slid out of its frame
   with `.offset` and clipped still takes every press, while the accessibility tree, `isHittable` and
   a screenshot all report the control underneath as working (the invitation card's day preview lay
