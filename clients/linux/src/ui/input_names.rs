@@ -14,6 +14,7 @@ impl fmt::Debug for AppInput {
             Self::RefreshCalendar => "RefreshCalendar",
             Self::PeriodicCalendarRefresh => "PeriodicCalendarRefresh",
             Self::SurfaceChanged(_) => "SurfaceChanged",
+            Self::ListFed(_) => "ListFed",
             Self::NetworkReachabilityChanged(_) => "NetworkReachabilityChanged",
             Self::CheckDeviceTimeZone => "CheckDeviceTimeZone",
             Self::NewerVersionInstalled(_) => "NewerVersionInstalled",

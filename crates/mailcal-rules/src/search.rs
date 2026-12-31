@@ -194,8 +194,8 @@ pub fn searched<'a, A: PartialEq>(
         .collect()
 }
 
-/// The order of two results: the newer first, never by relevance (rule 1), then by `key`, so
-/// the sequence is total and the same on every rebuild. A result without a date goes last.
+/// The order of two results: the newer first, never by relevance (rule 1), then by `key`
+/// descending, as every mail list breaks a tie. A result without a date goes last.
 pub fn search_order<K: Ord>(
     (at, key): (Option<UtcDateTime>, K),
     (other_at, other_key): (Option<UtcDateTime>, K),
@@ -203,7 +203,7 @@ pub fn search_order<K: Ord>(
     // `None` sorts below every date, so reversed it comes after them all.
     Reverse(at)
         .cmp(&Reverse(other_at))
-        .then_with(|| key.cmp(&other_key))
+        .then_with(|| other_key.cmp(&key))
 }
 
 /// The key of the folder `folders` tags with `role`, or `None`.

@@ -98,6 +98,7 @@ mod labels_submenu;
 mod launch;
 mod launcher_badge;
 mod linked_text;
+mod list_feed;
 mod list_view_menu;
 mod mail_actions;
 mod mail_actions_menu;
@@ -251,6 +252,8 @@ pub(crate) struct AppModel {
     device_zone: time_zone::DeviceZoneMonitor,
     primary: PrimaryView,
     snapshot: mailbox_snapshot::HeldSnapshot,
+    /// The wait for the core's list feed, where it offers one.
+    list_feed: Option<list_feed::FeedWait>,
     /// The conversations the user has opened inline. Host state, not the core's: it survives a
     /// snapshot refresh, so a background sync doesn't collapse a conversation being read.
     expanded_threads: HashSet<ThreadKey>,
@@ -373,6 +376,7 @@ pub(crate) struct AppModel {
 impl AppModel {
     fn dispatch(&self, intent: Intent) {
         if let Some(app) = &self.app {
+            self.snapshot.dispatched(&intent);
             app.dispatch(intent);
         }
     }

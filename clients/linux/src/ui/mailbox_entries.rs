@@ -248,6 +248,55 @@ pub(super) fn diff(old: &[Entry], new: &[Entry]) -> Edit {
     }
 }
 
+/// As [`diff`], keeping every entry both runs hold where rows come and go in several places at
+/// once: new mail on a full page of a fed list also takes the last row off, and [`diff`] would
+/// replace all that lies between. Each edit counts in the list as those before it left it.
+pub(super) fn edits(old: &[Entry], new: &[Entry]) -> Vec<Edit> {
+    let keys = |run: &'_ [Entry]| -> HashSet<String> {
+        run.iter().map(|entry| entry.key.clone()).collect()
+    };
+    let (was, is) = (keys(old), keys(new));
+    let kept_of_old = old
+        .iter()
+        .map(|entry| &entry.key)
+        .filter(|key| is.contains(*key));
+    let kept_of_new = new
+        .iter()
+        .map(|entry| &entry.key)
+        .filter(|key| was.contains(*key));
+    if !kept_of_old.eq(kept_of_new) {
+        // A row changed places among the others.
+        return vec![diff(old, new)];
+    }
+    let mut edits = Vec::new();
+    let (mut from, mut to) = (0, 0);
+    while edits.is_empty() || from < old.len() || to < new.len() {
+        let gone = old[from..]
+            .iter()
+            .take_while(|entry| !is.contains(&entry.key));
+        let come = new[to..]
+            .iter()
+            .take_while(|entry| !was.contains(&entry.key));
+        let mut edit = Edit {
+            position: to,
+            removed: gone.count(),
+            added: come.count(),
+            redraw: Vec::new(),
+        };
+        from += edit.removed;
+        to += edit.added;
+        while from < old.len() && to < new.len() && old[from].key == new[to].key {
+            if old[from] != new[to] {
+                edit.redraw.push(to);
+            }
+            from += 1;
+            to += 1;
+        }
+        edits.push(edit);
+    }
+    edits
+}
+
 #[cfg(test)]
 #[path = "mailbox_entries_tests.rs"]
 mod tests;

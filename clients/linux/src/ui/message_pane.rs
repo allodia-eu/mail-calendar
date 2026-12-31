@@ -10,7 +10,7 @@ use mailcal_bindings::QueuedRow;
 use super::{
     AppInput, AppModel,
     mailbox_empty::{MailboxNotice, shows_placeholder},
-    mailbox_list::MessageList,
+    mailbox_list::{ListIdentity, MessageList},
     outbox,
     selection_input::{selection_gesture, selection_keys, sync_list},
     timestamps::MailClock,
@@ -84,6 +84,7 @@ impl MessagePane {
     ) {
         // Whatever the rows did: the notice follows the reason and the folder, which a list that
         // stays empty can change under unchanged rows.
+        self.notice.fed(model.snapshot.fed_revision());
         self.notice.render(&model.snapshot);
         let shown = if model.snapshot.showing_outbox {
             // One pane, two lists. The Outbox holds no stored mail, so the message list is
@@ -97,11 +98,13 @@ impl MessagePane {
             "outbox"
         } else {
             self.rendered_outbox = None;
-            self.messages.render_searching(
+            self.messages.render_list(
                 &model.snapshot,
                 &model.expanded_threads,
                 clock,
-                model.search.query(),
+                ListIdentity::of(&model.snapshot, model.search.query())
+                    .reopened(model.snapshot.reopened()),
+                model.snapshot.is_fed(),
             );
             if shows_placeholder(&model.snapshot) {
                 "empty"

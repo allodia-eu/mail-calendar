@@ -47,6 +47,9 @@ class MailcalApplication : Application() {
         /// SQLite/IMAP handles); a process started for the worker has none, and builds a headless
         /// one. Opened by `MainActivity.connect`. See docs/background-sync.md.
         internal val interactiveCore = InteractiveCore<MailcalApp>()
+
+        /// Reads that core's list feed, for whichever activity there is.
+        internal val listFeedReader = ListFeedReader()
     }
 }
 

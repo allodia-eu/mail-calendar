@@ -19,7 +19,7 @@ pub use crate::{
     helpers::export_file_name,
     invitations_fallback::ReplyPrompt,
     invitations_rsvp::InvitationResponse,
-    list_feed::{FeedUpdate, FolderPane, ListFeedMode, ListUpdate, Seen},
+    list_feed::{FeedUpdate, FolderPane, ListFeedMode, ListName, ListUpdate, Seen},
     mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome},
     prefetch::default_prefetch_size_limit,
     protocol::{

@@ -29,7 +29,7 @@ use super::{
     AppInput, AppModel,
     mailbox::{RowMenus, ThreadKey},
     mailbox_empty::footer_data,
-    mailbox_entries::{Edit, Entry, Kind, diff, flatten},
+    mailbox_entries::{Edit, Entry, Kind, diff, edits, flatten},
     mailbox_row::Row,
     message_move::MoveContext,
     selection::SelectMode,
@@ -47,6 +47,8 @@ pub(super) struct ListIdentity {
     threaded: bool,
     drafts: bool,
     search: String,
+    /// How often the list feed brought a list that was opened again.
+    reopened: u64,
 }
 
 impl ListIdentity {
@@ -57,7 +59,12 @@ impl ListIdentity {
             threaded: matches!(snapshot.mode, mailcal_bindings::ViewMode::Threaded),
             drafts: snapshot.showing_drafts,
             search: search.trim().to_owned(),
+            reopened: 0,
         }
+    }
+
+    pub(super) fn reopened(self, reopened: u64) -> Self {
+        Self { reopened, ..self }
     }
 }
 
@@ -265,21 +272,27 @@ impl MessageList {
         expanded: &HashSet<ThreadKey>,
         clock: &MailClock,
     ) {
-        self.render_searching(snapshot, expanded, clock, "");
+        self.render_list(
+            snapshot,
+            expanded,
+            clock,
+            ListIdentity::of(snapshot, ""),
+            false,
+        );
     }
 
-    /// As `render`, for the list a search of `search` shows. Another folder, account,
-    /// grouping or search is another list, which starts at its top; the same one, grown by a page
-    /// or changed by a sync, keeps where the reader is.
-    pub(super) fn render_searching(
+    /// As `render`, for the list `identity` names. Another folder, account, grouping or search is
+    /// another list, which starts at its top; the same one, grown by a page or changed by a sync,
+    /// keeps where the reader is. `fed` says that the rows are the list feed's.
+    pub(super) fn render_list(
         &self,
         snapshot: &MailboxListSnapshot,
         expanded: &HashSet<ThreadKey>,
         clock: &MailClock,
-        search: &str,
+        identity: ListIdentity,
+        fed: bool,
     ) {
         let next = flatten(snapshot, expanded, clock, footer_data(snapshot));
-        let identity = ListIdentity::of(snapshot, search);
         let moved = self
             .identity
             .borrow()
@@ -294,7 +307,7 @@ impl MessageList {
         // their objects, which take the new entries, so GTK keeps the widgets built for them and
         // each is only rebound. Emptying the model first, or splicing new objects over the old,
         // would tear every widget down for the next list to build again.
-        self.apply(next.entries, moved);
+        self.apply(next.entries, moved, fed);
         self.owners.replace(next.owners);
         self.loaded.set(snapshot.rows.len());
         if moved {
@@ -314,39 +327,45 @@ impl MessageList {
 
     /// Empties the list, for the pane's other list to take its place.
     pub(super) fn clear(&self) {
-        self.apply(Vec::new(), false);
+        self.apply(Vec::new(), false, false);
         self.owners.borrow_mut().clear();
         self.loaded.set(0);
     }
 
-    /// Splices the model once, then redraws the entries that kept their place and changed.
-    /// Splices the model once, then redraws the entries that kept their place and changed.
+    /// Splices the model once, or once for each place a `fed` list changed in, then redraws the
+    /// entries that kept their place and changed.
     ///
     /// With `replace`, every position both lists hold is redrawn and only the difference in
     /// length is spliced, whatever the entries' keys say.
-    fn apply(&self, next: Vec<Entry>, replace: bool) {
-        let edit = if replace {
+    fn apply(&self, next: Vec<Entry>, replace: bool, fed: bool) {
+        let edits = if replace {
             let common = self.held.borrow().len().min(next.len());
-            Edit {
+            vec![Edit {
                 position: common,
                 removed: self.held.borrow().len() - common,
                 added: next.len() - common,
                 redraw: (0..common).collect(),
-            }
+            }]
+        } else if fed {
+            edits(&self.held.borrow(), &next)
         } else {
-            diff(&self.held.borrow(), &next)
+            vec![diff(&self.held.borrow(), &next)]
         };
-        if edit.removed > 0 || edit.added > 0 || replace {
+        let moves_rows = |edit: &&Edit| edit.removed > 0 || edit.added > 0;
+        let spliced = edits.iter().any(|edit| moves_rows(&edit));
+        if spliced || replace {
             self.lead.set(None);
         }
-        if edit.removed > 0 || edit.added > 0 {
-            let added: Vec<BoxedAnyObject> = next[edit.position..edit.position + edit.added]
-                .iter()
-                .map(|entry| BoxedAnyObject::new(entry.clone()))
-                .collect();
+        if spliced {
             self.drawing.set(true);
-            self.store
-                .splice(to_u32(edit.position), to_u32(edit.removed), &added);
+            for edit in edits.iter().filter(moves_rows) {
+                let added: Vec<BoxedAnyObject> = next[edit.position..edit.position + edit.added]
+                    .iter()
+                    .map(|entry| BoxedAnyObject::new(entry.clone()))
+                    .collect();
+                self.store
+                    .splice(to_u32(edit.position), to_u32(edit.removed), &added);
+            }
             self.drawing.set(false);
             // GTK moved the selected positions with the rows; what was drawn moves the same way.
             self.drawn.replace(self.selection.selection());
@@ -354,7 +373,8 @@ impl MessageList {
         // A row that changed is updated where it stands: its object takes the new entry and the
         // widget bound to it, if any, draws it. Replacing the item instead would take the
         // keyboard focus and an open menu with the widget.
-        let live: HashMap<usize, Rc<Row>> = if edit.redraw.is_empty() {
+        let redraw: Vec<usize> = edits.into_iter().flat_map(|edit| edit.redraw).collect();
+        let live: HashMap<usize, Rc<Row>> = if redraw.is_empty() {
             HashMap::new()
         } else {
             self.rows
@@ -363,7 +383,7 @@ impl MessageList {
                 .filter_map(|row| Some((row.position()?, Rc::clone(row))))
                 .collect()
         };
-        for &position in &edit.redraw {
+        for position in redraw {
             let Some(held) = self
                 .store
                 .item(to_u32(position))

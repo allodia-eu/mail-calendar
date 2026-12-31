@@ -31,7 +31,7 @@ mod pane;
 mod read;
 
 pub use mode::ListFeedMode;
-pub use out::{FeedUpdate, ListUpdate, Seen};
+pub use out::{FeedUpdate, ListName, ListUpdate, Seen};
 pub use pane::FolderPane;
 
 /// How long after a failed read the next one is, when nothing changes before that.
@@ -137,6 +137,11 @@ impl ListFeed {
 }
 
 impl<P: Provider> App<P> {
+    /// Whether [`list_feed_next`](Self::list_feed_next) answers in this core.
+    pub fn offers_list_feed(&self) -> bool {
+        self.list_feed.mode == ListFeedMode::Drawn
+    }
+
     /// Waits until the list on screen or the folder pane is not what a host that has `seen`
     /// holds, and returns what it lacks. `None` at once when no host is to draw from the feed.
     ///
@@ -146,7 +151,7 @@ impl<P: Provider> App<P> {
     /// ([`Intent::SelectFolder`](crate::Intent::SelectFolder),
     /// [`Intent::ShowMore`](crate::Intent::ShowMore)); their answer comes from here.
     pub async fn list_feed_next(&self, seen: Seen) -> Option<FeedUpdate> {
-        if self.list_feed.mode != ListFeedMode::Drawn {
+        if !self.offers_list_feed() {
             return None;
         }
         loop {
@@ -167,10 +172,12 @@ impl<P: Provider> App<P> {
     /// Whether a host draws the list on screen from the feed, which then owns what is done to a
     /// selection in it.
     pub(crate) fn draws_from_feed(&self) -> bool {
-        self.list_feed.mode == ListFeedMode::Drawn && self.feeds(&self.asked())
+        self.offers_list_feed() && self.feeds(&self.asked())
     }
 }
 
+#[cfg(test)]
+mod answer_tests;
 #[cfg(test)]
 pub(crate) mod host_fake;
 #[cfg(test)]

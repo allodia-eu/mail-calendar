@@ -10,6 +10,7 @@ package eu.allodia.mailcal
 import android.os.SystemClock
 import android.util.Log
 import uniffi.mailcal_bindings.Intent
+import uniffi.mailcal_bindings.ListName
 import uniffi.mailcal_bindings.SendStatus
 import uniffi.mailcal_bindings.SnapshotRow
 
@@ -33,6 +34,10 @@ private var lastRenderLog: RenderLogSample? = null
 
 internal fun MainActivity.showMore() {
     val instance = app ?: return
+    if (mailbox.fed.rows != null) {
+        if (mailbox.fed.asksForMore()) instance.dispatch(Intent.ShowMore)
+        return
+    }
     if (loadMorePending || rows.size.toULong() >= totalRows) return
     loadMorePending = true
     instance.dispatch(Intent.ShowMore)
@@ -41,17 +46,29 @@ internal fun MainActivity.showMore() {
 internal fun MainActivity.reload() {
     val instance = app ?: return
     val snapshot = instance.mailboxList()
-    rows = snapshot.rows
-    totalRows = snapshot.total
+    mailbox.fed.onScreen = ListName(
+        selectedAccount = snapshot.selectedAccount,
+        selected = snapshot.selected,
+        showingOutbox = snapshot.showingOutbox,
+        mode = snapshot.mode,
+    )
+    if (!drawFedRows()) {
+        rows = snapshot.rows
+        totalRows = snapshot.total
+        emptyReason = snapshot.emptyReason
+    }
     loadMorePending = false
     mode = snapshot.mode
-    accounts = snapshot.accounts
+    // The feed's drawer, once it has sent one, is the newer of the two.
+    if (mailbox.fed.seen.pane == null) {
+        accounts = snapshot.accounts
+        accountFolders = snapshot.accountFolders
+        unifiedUnread = snapshot.unifiedUnread
+    }
     // Nothing on that message can be done once its account is gone: archive, delete and reply
     // would each name an account the core no longer has.
     if (outlivedItsAccount(openedMessage, snapshot.accounts.map { it.id })) closeOpenedMessage()
     selectedAccount = snapshot.selectedAccount
-    accountFolders = snapshot.accountFolders
-    unifiedUnread = snapshot.unifiedUnread
     outbox = snapshot.outbox
     showingOutbox = snapshot.showingOutbox
     drafts.showingDrafts = snapshot.showingDrafts
@@ -62,7 +79,6 @@ internal fun MainActivity.reload() {
     mailbox.search.followCore(instance.searchInForce())
     // An open label picker reads what its rows carry again.
     labels.signals += 1
-    emptyReason = snapshot.emptyReason
     moreOnServer = snapshot.moreOnServer
     listView = snapshot.listView
     listMenu = snapshot.listMenu

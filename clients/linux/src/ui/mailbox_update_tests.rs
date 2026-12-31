@@ -12,7 +12,12 @@ use mailcal_bindings::MailboxListSnapshot;
 use super::thread_tests::{
     flat, present, pump_until, rendered, row_at, row_showing, shown, snapshot, spin,
 };
-use crate::ui::{AppInput, mailbox_list::MessageList, mailbox_row::Row, timestamps::MailClock};
+use crate::ui::{
+    AppInput,
+    mailbox_list::{ListIdentity, MessageList},
+    mailbox_row::Row,
+    timestamps::MailClock,
+};
 
 /// Every position in the model's store, as the object it holds.
 fn items(list: &MessageList) -> Vec<gtk::glib::Object> {
@@ -312,6 +317,65 @@ pub(super) fn another_folder_starts_at_the_top_and_the_same_one_keeps_its_place(
         "another folder starts at its top, not at {}",
         adjustment.value()
     );
+    std::mem::forget(window);
+}
+
+/// A window with other rows around the reader's does not move them; the same folder opened again
+/// starts at its top.
+pub(super) fn a_fed_list_moves_only_when_it_is_opened_again() {
+    let page = |range: std::ops::Range<usize>| {
+        snapshot(
+            range
+                .map(|index| flat(&format!("row {index}"), "a@example.test", false))
+                .collect(),
+        )
+    };
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let list = MessageList::new(&sender);
+    let clock = MailClock::new("UTC", true);
+    let none = std::collections::HashSet::new();
+    let draw = |page: &MailboxListSnapshot, reopened| {
+        let identity = ListIdentity::of(page, "").reopened(reopened);
+        list.render_list(page, &none, &clock, identity, true);
+    };
+    draw(&page(0..2000), 1);
+    let (window, scroll) = present(&list, 600);
+    pump_until(|| !list.realised().is_empty());
+    let adjustment = scroll.vadjustment();
+    pump_until(|| adjustment.upper() > adjustment.page_size() * 2.0);
+    let deep = adjustment.upper() / 2.0;
+    adjustment.set_value(deep);
+    pump_until(|| (adjustment.value() - deep).abs() < 1.0);
+
+    // As above, the jump ends in a correction of its own.
+    settle(&list, &adjustment);
+    // Where on screen the row that says `text` stands.
+    let stands = |text: &str| {
+        let bounds = row_showing(&list, text).widget().compute_bounds(&scroll);
+        bounds.expect("the row is in the scroller").y()
+    };
+    let reading = (0..2000)
+        .map(|index| format!("row {index}"))
+        .find(|text| {
+            let mut drawn = list.realised().into_iter();
+            drawn.any(|row| shown(&row).contains(text)) && (100.0..500.0).contains(&stands(text))
+        })
+        .expect("a row in view");
+    let before = stands(&reading);
+    let objects = items(&list);
+    // One row off the top and one on at the end.
+    draw(&page(1..2001), 1);
+    settle(&list, &adjustment);
+    assert_eq!(items(&list)[..1999], objects[1..], "the rows between stay");
+    let after = stands(&reading);
+    assert!(
+        (after - before).abs() < 1.0,
+        "{reading:?} moved on screen from {before} to {after}"
+    );
+
+    draw(&page(1..2001), 2);
+    pump_until(|| adjustment.value() < 1.0);
+    assert!(adjustment.value() < 1.0, "at {}", adjustment.value());
     std::mem::forget(window);
 }
 

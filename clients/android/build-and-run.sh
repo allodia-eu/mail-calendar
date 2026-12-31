@@ -161,6 +161,8 @@ if [[ -n "${MAILCAL_SHOWCASE:-}" ]]; then
     echo "    \"$ADB\" shell cmd locale set-app-locales $PKG --locales ''"
   fi
 fi
+# Whether the core offers the list feed (docs/list-feed.md), on any launch.
+[[ -n "${MAILCAL_LIST_FEED:-}" ]] && START_EXTRAS+=(-e MAILCAL_LIST_FEED "$MAILCAL_LIST_FEED")
 # Which light/dark appearance to come up in, for a screenshot or a UI check that must not depend on
 # how the device happens to be set. Independent of the two above, so it applies to any launch.
 if [[ -n "${MAILCAL_APPEARANCE:-}" ]]; then

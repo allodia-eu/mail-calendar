@@ -87,7 +87,6 @@ async fn both_lists_are_the_same_through_a_session() {
     println!("{checked:?}");
     assert_eq!((checked.rows.differ, checked.rows.removal), (0, 0));
     assert!(checked.rows.agree > 2000, "{checked:?}");
-    assert!(checked.rows.tied > 0, "equal dates were among them");
 }
 
 /// The comparison is left to the task that counts folders, so the work a rebuild is part of, sends

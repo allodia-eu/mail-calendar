@@ -14,14 +14,13 @@
 //! and `tests_live_mailbox`.
 
 use std::{
-    cmp::Reverse,
     collections::{HashMap, HashSet},
     sync::{Arc, atomic::Ordering},
 };
 
 use engine_api::{AccountId, MailListRow, Message, Provider, SyncCommit, ThreadId};
 use mailcal_rules::{ListView, search_scope_menu};
-use mailcal_viewmodel::{AccountMessage, AccountRow, attach_labels, view};
+use mailcal_viewmodel::{AccountMessage, AccountRow, attach_labels, newest_first, view};
 
 use crate::{
     App, CachedRows,
@@ -146,14 +145,7 @@ impl<P: Provider> App<P> {
                 members.push(Arc::new(row));
             }
         }
-        rows.sort_by(|a, b| {
-            Reverse(a.mail.date_utc)
-                .cmp(&Reverse(b.mail.date_utc))
-                .then_with(|| {
-                    (a.account.as_str(), a.mail.key.as_str())
-                        .cmp(&(b.account.as_str(), b.mail.key.as_str()))
-                })
-        });
+        rows.sort_by(|a, b| newest_first(a, b));
         if rows.len() > cached.window {
             rows.truncate(cached.window);
             cached.cut = true;

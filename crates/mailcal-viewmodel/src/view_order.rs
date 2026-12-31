@@ -1,12 +1,16 @@
 //! The mailbox list's rows in the order the person chose (`docs/list-view.md`).
 //!
 //! A chosen order is the engine's [`MailOrder`]: the store cuts the window in it and the list is
-//! drawn in it, so a row never moves between the read and the screen. Newest on top keeps the
-//! list's own order (`view_rows`), which every other list shares.
+//! drawn in it, so a row never moves between the read and the screen. Newest on top is the order
+//! of every other list too.
+//!
+//! **Rows the order leaves equal run by account and then by key, both descending**, because the
+//! engine reads its pages so and a page cannot be put in another order without the next one. A
+//! conversation stands where the message that places it does ([`placing`]).
 
-use std::cmp::{Ordering, Reverse};
+use std::cmp::Ordering;
 
-use engine_api::{MailOrder, MailSortKey, Ranked, SortDirection};
+use engine_api::{MailListRow, MailOrder, MailSortKey, Ranked, SortDirection};
 use mailcal_rules::list_view::{ListSort, ListSortDirection, ListSortKey};
 
 use crate::view::AccountMessage;
@@ -30,14 +34,15 @@ pub fn mail_order(sort: ListSort) -> MailOrder {
     }
 }
 
-/// Two messages in `sort`'s order, `Less` first. Total: ties end on `(account, key)`.
+/// Two messages newest first, `Less` first, undated last.
+#[must_use]
+pub fn newest_first(a: &MailListRow, b: &MailListRow) -> Ordering {
+    MailOrder::newest_first().compare(ranked(a), ranked(b))
+}
+
+/// Two messages in `sort`'s order, `Less` first.
 pub(crate) fn compare(sort: ListSort, a: &AccountMessage, b: &AccountMessage) -> Ordering {
-    if sort == ListSort::default() {
-        return Reverse(a.row.mail.date_utc)
-            .cmp(&Reverse(b.row.mail.date_utc))
-            .then_with(|| (a.account(), a.key()).cmp(&(b.account(), b.key())));
-    }
-    mail_order(sort).compare(ranked(a), ranked(b))
+    mail_order(sort).compare(ranked(&a.row), ranked(&b.row))
 }
 
 /// The member that places a conversation, whatever the sort: its latest in-scope one, which is
@@ -48,35 +53,13 @@ pub(crate) fn placing<'a>(members: &[&'a AccountMessage]) -> Option<&'a AccountM
         .iter()
         .copied()
         .filter(|item| item.in_scope)
-        .min_by(|a, b| compare(ListSort::default(), a, b))
+        .min_by(|a, b| newest_first(&a.row, &b.row))
 }
 
-/// Two conversations by the members that place them ([`placing`]), in `sort`'s order. By date,
-/// equal dates are `Equal`: the caller breaks them on the conversation's own key.
-pub(crate) fn compare_placed(sort: ListSort, a: &AccountMessage, b: &AccountMessage) -> Ordering {
-    if sort.key != ListSortKey::Date {
-        return compare(sort, a, b);
-    }
-    let dates = match sort.direction {
-        ListSortDirection::Descending => {
-            Reverse(a.row.mail.date_utc).cmp(&Reverse(b.row.mail.date_utc))
-        }
-        // Undated last in either direction.
-        ListSortDirection::Ascending => match (a.row.mail.date_utc, b.row.mail.date_utc) {
-            (Some(a), Some(b)) => a.cmp(&b),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        },
-    };
-    // Equal dates are left to the caller, which breaks them on the conversation's own key.
-    dates
-}
-
-fn ranked(item: &AccountMessage) -> Ranked<'_, str> {
+fn ranked(row: &MailListRow) -> Ranked<'_, str> {
     Ranked {
-        row: &item.row.mail,
-        account: &item.row.account,
+        row: &row.mail,
+        account: &row.account,
         scope: "",
     }
 }

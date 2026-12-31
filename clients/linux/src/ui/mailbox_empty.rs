@@ -88,6 +88,11 @@ impl MailboxNotice {
         }
     }
 
+    /// Takes which revision of the list feed the rows are, if they are the feed's.
+    pub(super) fn fed(&self, revision: Option<u64>) {
+        self.more_rows.fed(revision);
+    }
+
     /// Draws the notice the snapshot calls for, or takes it away.
     pub(super) fn render(&mut self, snapshot: &MailboxListSnapshot) {
         self.more_rows.render(snapshot);

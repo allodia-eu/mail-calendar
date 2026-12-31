@@ -371,7 +371,7 @@ fn threaded_order_is_stable_across_rebuilds_when_threads_tie_on_latest_activity(
         );
     }
     // And that order is the tiebreak, not chance.
-    assert_eq!(first, ["t1", "t2", "t3", "t4", "t5", "t6"]);
+    assert_eq!(first, ["t6", "t5", "t4", "t3", "t2", "t1"]);
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn conversation_members_order_is_independent_of_the_supplied_order_when_instants
         "tied conversation members must order the same whatever order they arrive in",
     );
     // Newest first, then the `(account, key)` tiebreak among the two tied members.
-    assert_eq!(forward, ["m3", "m1", "m2"]);
+    assert_eq!(forward, ["m3", "m2", "m1"]);
 }
 
 #[test]

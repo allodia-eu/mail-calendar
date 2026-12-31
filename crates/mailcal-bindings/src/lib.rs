@@ -59,6 +59,7 @@ mod app_calendar_pane;
 mod app_contacts;
 mod app_display;
 mod app_folders;
+mod app_list_feed;
 mod app_month;
 mod app_notices;
 mod app_preferences;
@@ -163,6 +164,7 @@ mod talk_offer;
 mod command_bar;
 mod meeting_editor;
 mod records_invitation;
+mod records_list_feed;
 mod records_meeting;
 mod records_recurrence;
 mod records_repeat_summary;
@@ -213,6 +215,7 @@ pub use allodia_subscription_card::{
 pub use allodia_sync::{AllodiaAccountKind, AllodiaAccountOffer, AllodiaAccountSyncMode};
 pub use analytics::{AnalyticsConsent, DeviceClass, DeviceInfo, Platform, analytics_available};
 pub use app_display::stored_appearance;
+pub use app_list_feed::ListFeed;
 pub use app_month::{calendar_event_swatch, calendar_palette};
 pub use app_sender_name::sender_label;
 pub use app_server_change::{AccountServerChange, ServerChange};
@@ -322,6 +325,7 @@ pub use records_event_detail::{EventAttendee, EventDetail};
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };
+pub use records_list_feed::*;
 pub use records_meeting::*;
 pub use records_notices::{
     Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot,

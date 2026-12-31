@@ -108,6 +108,9 @@ impl SimpleComponent for AppWindow {
         if let Self::Open(model) = self
             && let Some(app) = &model.app
         {
+            if let Some(feed) = &mut model.list_feed {
+                feed.stop();
+            }
             closing::store_what_is_unsaved(app);
         }
     }
@@ -189,6 +192,10 @@ impl AppModel {
                 timezone_input.emit(AppInput::CheckDeviceTimeZone);
                 gtk::glib::ControlFlow::Continue
             });
+        let snapshot = super::mailbox_snapshot::HeldSnapshot::new(snapshot);
+        let list_feed = app
+            .as_deref()
+            .and_then(|app| super::list_feed::FeedWait::begin(app, &snapshot, input));
         let mut model = Self {
             app,
             secrets,
@@ -200,7 +207,8 @@ impl AppModel {
             _device_timezone_timer: device_timezone_timer,
             device_zone: time_zone::DeviceZoneMonitor::new(mailcal_bindings::device_time_zone()),
             primary: PrimaryView::Mail,
-            snapshot: super::mailbox_snapshot::HeldSnapshot::new(snapshot),
+            snapshot,
+            list_feed,
             bar_answer: super::row_menu::BarAnswer::default(),
             expanded_threads: HashSet::new(),
             selection: Selection::default(),

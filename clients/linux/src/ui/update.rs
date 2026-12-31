@@ -57,7 +57,10 @@ impl AppModel {
                 if collect_new_mail {
                     sender.input_sender().emit(AppInput::CollectNewMail);
                     // After the pull, so the rows this snapshot brought are the ones searched.
-                    self.retry_notified_message();
+                    // Not while the rows are still those of the list the click left.
+                    if !self.snapshot.is_fed() {
+                        self.retry_notified_message();
+                    }
                 }
                 // The list is a snapshot and the detail is a pull, so refreshing the rows leaves
                 // the pane beside them showing what the person held before the save that
@@ -74,6 +77,7 @@ impl AppModel {
                     switch_trace::updated();
                 }
             }
+            AppInput::ListFed(update) => self.list_fed(*update, sender.input_sender()),
             AppInput::NetworkReachabilityChanged(reachable) => {
                 self.dispatch(Intent::ReportNetworkReachable { reachable });
             }
