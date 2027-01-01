@@ -201,7 +201,9 @@ fn only_what_describes_the_refresh_token_is_stored() {
     assert!(!text.contains("s3cret"), "{text}");
     let stored: Value = serde_json::from_str(&text).expect("JSON");
     let entry = &stored[account("alice").as_str()];
-    let names: Vec<_> = entry["state"].as_object().expect("state").keys().collect();
+    let mut names: Vec<_> = entry["state"].as_object().expect("state").keys().collect();
+    // Another crate in the build may have a JSON object keep the order it was written in.
+    names.sort_unstable();
     let mut expected = STORED.to_vec();
     expected.sort_unstable();
     assert_eq!(names, expected);
