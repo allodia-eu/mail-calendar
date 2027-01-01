@@ -112,6 +112,9 @@ A first save has no previous file: one that is cut off can leave a damaged file,
 as none. [`vault-kill.sh`](../scripts/dev/vault-kill.sh) checks both on a device, on a vault of the check's own: the
 app is killed, never the device's Keystore or its kernel.
 
+Linux relies on `oo7` in a Flatpak or Snap, whose keyring file is replaced by a rename; `secret_kill_tests.rs` checks
+that file with a key of the test's own. Elsewhere the desktop's keyring service does the writing, which no check covers.
+
 Two locks, never confused:
 
 - **The store lock** is the host's. It covers one operation, `change` included, against every thread and process
