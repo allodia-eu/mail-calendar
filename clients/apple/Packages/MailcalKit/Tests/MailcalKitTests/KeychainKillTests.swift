@@ -60,13 +60,17 @@ extension ComposerStagingTests { struct KeychainKillTests {
             if first { try keychain.delete("record") }
             try Data().write(to: log)
             // Across one write and a little more: it takes 3 to 20 ms.
-            let delay = Duration.microseconds(kill * 300 + run * 75)
-            let killer = Task { try await killWriter(log, after: delay) }
+            let delay = UInt32(kill * 300 + run * 75)
             await #expect(processExitsWith: .signal(SIGKILL)) {
-                [path = path as String, log = log as URL, next = next as Int, first = first as Bool] in
+                [path = path as String, log = log as URL, next = next as Int, first = first as Bool,
+                    delay = delay as UInt32] in
+                endWriter(after: childLimit) {
+                    fputs("the writer was still running after \(childLimit / 1_000_000) seconds\n", stderr)
+                    _exit(EXIT_FAILURE)
+                }
                 let keychain = try fileKeychain(path)
                 let log = try FileHandle(forWritingTo: log)
-                try log.write(contentsOf: withUnsafeBytes(of: getpid()) { Data($0) })
+                endWriter(after: delay) { Darwin.kill(getpid(), SIGKILL) }
                 for write in next... {
                     try log.write(contentsOf: Data([1]))
                     _ = try keychain.write("record", value(write))
@@ -74,10 +78,9 @@ extension ComposerStagingTests { struct KeychainKillTests {
                     while first { pause() }
                 }
             }
-            try await killer.value
 
             // One mark before each write and one after it: an odd count is a kill inside one.
-            let marks = try Data(contentsOf: log).count - MemoryLayout<pid_t>.size
+            let marks = try Data(contentsOf: log).count
             let last = next + (marks + 1) / 2 - 1
             let before = first ? nil : value(last - 1)
             let stored = try keychain.read("record")
@@ -96,17 +99,18 @@ extension ComposerStagingTests { struct KeychainKillTests {
     }
 } }
 
-/// Kills the process that puts its id at the start of `log`, `delay` later.
-private func killWriter(_ log: URL, after delay: Duration) async throws {
-    for _ in 0..<30_000 {
-        let written = try Data(contentsOf: log)
-        if written.count >= MemoryLayout<pid_t>.size {
-            try await Task.sleep(for: delay)
-            kill(written.withUnsafeBytes { $0.loadUnaligned(as: pid_t.self) }, SIGKILL)
-            return
-        }
-        try await Task.sleep(for: .milliseconds(1))
+/// The longest a child may take, in microseconds, whatever the keychain does.
+private let childLimit: UInt32 = 20_000_000
+
+/// Ends the child it is called in, `delay` microseconds later.
+///
+/// ⚠️ On a thread of the child's own, never from a task in the parent: the parent reads what a child
+/// reports with a blocking call on one of Swift's few task threads, until that child ends. With as
+/// many children as there are such threads, a task that should end them never runs.
+private func endWriter(after delay: UInt32, _ end: @escaping @Sendable () -> Void) {
+    Thread.detachNewThread {
+        usleep(delay)
+        end()
     }
-    Issue.record("the writer did not start")
 }
 #endif
