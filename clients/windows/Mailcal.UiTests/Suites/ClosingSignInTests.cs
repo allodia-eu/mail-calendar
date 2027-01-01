@@ -30,7 +30,7 @@ public sealed class ClosingSignInTests
     }
 
     private static bool IsStored(string space, RenewingServer server, int nth) =>
-        StoredAccounts.Config(space, server.AccountId(Email))?.Contains(RenewingServer.Token(nth), StringComparison.Ordinal) == true;
+        StoredAccounts.Stored(space, server.AccountId(Email))?.Contains(RenewingServer.Token(nth), StringComparison.Ordinal) == true;
 
     private static void WaitBeingStored(RenewingApp renewing, RenewingServer server)
     {

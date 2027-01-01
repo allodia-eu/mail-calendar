@@ -13,9 +13,9 @@ namespace Allodia.Mailcal.Services;
 /// <summary>Reads and writes the configured accounts in the Windows Credential Manager.</summary>
 internal static class CredentialStore
 {
-    // The reading release and the writing one differ by this constant alone. It moves only once a
-    // release that reads slots is the released version (docs/credential-record.md, section 4).
-    private const CredentialRelease Release = CredentialRelease.Reading;
+    // Every account is kept in slots. The reading release differs by this constant alone, and has to be
+    // the released version before this one ships (docs/credential-record.md, section 4).
+    private const CredentialRelease Release = CredentialRelease.Writing;
 
     // The production namespace, under which the developer's real accounts live. A debug harness run
     // swaps it once at startup (UseDevNamespace) so its adds, removes and token rotations land in an

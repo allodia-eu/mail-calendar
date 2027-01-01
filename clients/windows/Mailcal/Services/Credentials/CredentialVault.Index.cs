@@ -125,6 +125,17 @@ internal sealed partial class CredentialVault
     // whole, and the listing lacks its order, so it is left alone even if it could be read by now.
     private void RepairIndexes() => UpdateIndexes(keepsRefused: true);
 
+    // The order goes into the new index before an account leaves the old one: the reading release writes
+    // the old index without the accounts that moved, and the new one only where it finds one. The accounts
+    // move even if this is refused: what a kill can then cost is the order.
+    private void IndexBeforeMigrating()
+    {
+        if (release == CredentialRelease.Writing)
+        {
+            RepairIndexes();
+        }
+    }
+
     // Rewrites both indexes from the listing. The accounts do not depend on it, so a refusal is only
     // logged: what the operation stored or erased stands.
     private void UpdateIndexes(bool keepsRefused = false)

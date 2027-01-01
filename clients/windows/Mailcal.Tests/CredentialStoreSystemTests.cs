@@ -129,6 +129,28 @@ public sealed class CredentialStoreSystemTests : IDisposable
     }
 
     [Fact(Skip = WindowsOnly, SkipUnless = nameof(OnWindows))]
+    public async Task AProcessKilledAnywhereInAMigrationLeavesTheAccount()
+    {
+        // The new index, two chunks of the copy, the two of the old entry, then the old index: six changes.
+        for (var change = 0; change < 7; change++)
+        {
+            var prefix = $"{_prefix}{change}:";
+            var old = System.Text.Encoding.UTF8.GetBytes(Config("old", 3000));
+            Real.Write($"{prefix}account:{Id}", old[..2048]);
+            Real.Write($"{prefix}account:{Id}:1", old[2048..]);
+            Real.Write($"{prefix}account-index", System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[] { Id }));
+            using var child = StartChild(prefix, $"migrate:{change}");
+            await child.Reached();
+            child.Kill();
+            Assert.Equal(change < 4, Real.Read($"{prefix}account:{Id}") is not null);
+            Assert.Equal(change < 6, Real.Read($"{prefix}account-index") is not null);
+            Assert.Equal([Config("old", 3000)], Open(prefix, CredentialRelease.Reading).Configs());
+            Open(prefix, CredentialRelease.Writing).Save(Id, Config("new", 3000));
+            Assert.Equal([Config("new", 3000)], Open(prefix, CredentialRelease.Reading).Configs());
+        }
+    }
+
+    [Fact(Skip = WindowsOnly, SkipUnless = nameof(OnWindows))]
     public async Task TwoProcessesWritingAtOnceAndKilledLeaveAWholeValue()
     {
         Open(_prefix, CredentialRelease.Writing).Save(Id, Config("0", 5000));
@@ -159,10 +181,18 @@ public sealed class CredentialStoreSystemTests : IDisposable
         }
         using var reached = new EventWaitHandle(false, EventResetMode.ManualReset, ready);
         var parts = work.Split(':');
-        if (parts[0] == "stop")
+        if (parts[0] is "stop" or "migrate")
         {
             var stops = new StopsAt(Real, int.Parse(parts[1], CultureInfo.InvariantCulture), reached);
-            Open(prefix, CredentialRelease.Writing, stops).Save(Id, Config("new", 5000));
+            var stopping = Open(prefix, CredentialRelease.Writing, stops);
+            if (parts[0] == "stop")
+            {
+                stopping.Save(Id, Config("new", 5000));
+            }
+            else
+            {
+                stopping.Configs();
+            }
             stops.Stop();
         }
         var vault = Open(prefix, CredentialRelease.Writing);
