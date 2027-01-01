@@ -10,60 +10,113 @@ use super::{
     rotating_token_endpoint, tokens, wait_until, with_token,
 };
 
-/// A token endpoint that says when it was asked, and answers a moment later with a new token.
-fn slow_token_endpoint() -> (String, mpsc::Receiver<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-    let url = format!("http://{}/token", listener.local_addr().expect("bound"));
-    let (asked, was_asked) = mpsc::channel();
-    std::thread::spawn(move || {
-        for (at, stream) in listener.incoming().enumerate() {
-            let Ok(mut stream) = stream else { continue };
-            let _ = read_request(&mut stream);
-            let _ = asked.send(());
-            std::thread::sleep(Duration::from_millis(400));
-            let body = format!(
-                r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"renewed-{at}"}}"#
-            );
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
-                 Connection: close\r\n\r\n{body}",
-                body.len()
-            );
-        }
-    });
-    (url, was_asked)
+/// A token endpoint that says which refresh token it was asked with, and answers with a new one a
+/// moment after it is told to.
+struct HeldEndpoint {
+    url: String,
+    asked: mpsc::Receiver<String>,
+    answer: mpsc::Sender<()>,
+}
+
+impl HeldEndpoint {
+    fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let url = format!("http://{}/token", listener.local_addr().expect("bound"));
+        let (asks, asked) = mpsc::channel();
+        let (answer, told) = mpsc::channel();
+        std::thread::spawn(move || {
+            for (at, stream) in listener.incoming().enumerate() {
+                let Ok(mut stream) = stream else { continue };
+                let request = read_request(&mut stream);
+                let token = request.split("refresh_token=").nth(1).unwrap_or_default();
+                let token = token.split('&').next().unwrap_or_default().trim();
+                if asks.send(token.to_owned()).is_err() || told.recv().is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+                let body = format!(
+                    r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"renewed-{at}"}}"#
+                );
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+                     Connection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        Self { url, asked, answer }
+    }
+
+    fn answers_the_next(&self) {
+        self.answer.send(()).expect("the endpoint is there");
+    }
+
+    fn was_asked_with(&self) -> String {
+        let asked = self.asked.recv_timeout(Duration::from_secs(10));
+        asked.expect("the endpoint is asked")
+    }
+
+    /// A core on `device` whose sign-in was renewed once, and is being renewed again.
+    fn renewing(&self, device: &Device, config: &str, id: &str) -> Arc<MailcalApp> {
+        self.answers_the_next();
+        let app = device.worker(config);
+        assert_eq!(self.was_asked_with(), "original-refresh");
+        let source = tokens(&app, id);
+        source.seed_access_token("expired".to_owned(), time::OffsetDateTime::UNIX_EPOCH);
+        app.runtime
+            .spawn(async move { source.access_token().await });
+        assert_eq!(self.was_asked_with(), "renewed-0");
+        assert_eq!(device.stored_token(id), "renewed-0");
+        app
+    }
 }
 
 /// The server has spent the old token by the time it answers, so whoever ends the app waits for the
 /// answer and for the host's store to have it.
 #[test]
 fn every_end_waits_for_the_renewal_under_way() {
-    type End = fn(Arc<MailcalApp>);
+    type End = fn(&Arc<MailcalApp>);
     let ends: [(&str, End); 3] = [
         ("closing", |app| assert!(app.store_unsaved_sign_ins())),
-        ("dropped", drop),
         ("passed", |app| drop(app.run_background_sync(1))),
+        ("released", |_| ()),
     ];
     for (name, end) in ends {
-        let (endpoint, was_asked) = slow_token_endpoint();
-        let (config, id) = account(&format!("renewal-{name}"), endpoint);
+        let endpoint = HeldEndpoint::new();
+        let (config, id) = account(&format!("renewal-{name}"), endpoint.url.clone());
         let device = Device::new(&format!("renewal-{name}"));
-        let app = device.worker(&config);
-        was_asked.try_recv().expect("the dial asked for a token");
-        let source = tokens(&app, &id);
-        source.seed_access_token("expired".to_owned(), time::OffsetDateTime::UNIX_EPOCH);
-        app.runtime
-            .spawn(async move { source.access_token().await });
-        was_asked
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the source asks for the next");
-        assert_eq!(device.stored_token(&id), "renewed-0", "{name}: too soon");
+        let app = endpoint.renewing(&device, &config, &id);
 
-        end(app);
+        endpoint.answers_the_next();
+        end(&app);
+        if name == "released" {
+            // A thread of the app's own can hold it a moment longer, and the core then ends there.
+            super::gone(app);
+        }
 
         assert_eq!(device.stored_token(&id), "renewed-1", "{name}");
     }
+}
+
+/// The wait has an end. What was not answered by then is asked for again at the next launch, with
+/// the same refresh token.
+#[test]
+fn a_renewal_cut_off_by_the_end_of_the_core_is_made_again_at_the_next_launch() {
+    let endpoint = HeldEndpoint::new();
+    let (config, id) = account("renewal-cut-off", endpoint.url.clone());
+    let device = Device::new("renewal-cut-off");
+    let app = endpoint.renewing(&device, &config, &id);
+    super::gone(app);
+    assert_eq!(device.stored_token(&id), "renewed-0");
+
+    // The one nobody waits for any more, and the next launch's.
+    endpoint.answers_the_next();
+    endpoint.answers_the_next();
+    let _next = device.worker(&with_token(&config, "renewed-0"));
+
+    assert_eq!(endpoint.was_asked_with(), "renewed-0");
+    assert_eq!(device.stored_token(&id), "renewed-2");
 }
 
 /// Consent to a calendar at Microsoft brings a wider grant, and a refresh asked for too soon after
