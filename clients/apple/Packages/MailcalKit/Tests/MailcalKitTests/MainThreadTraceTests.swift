@@ -23,7 +23,9 @@ final class MainThreadTraceTests: XCTestCase {
         defer { thread.cancel() }
         try await Task.sleep(for: .milliseconds(200))
         collected.clear()
-        blockThisThread(for: 0.6)
+        // Twice the hold asserted: the watcher's own sleep runs long on a busy machine, and the part
+        // of a hold before its next block was sent is not counted.
+        blockThisThread(for: 1)
         try await Task.sleep(for: .milliseconds(200))
         let held = collected.lines.compactMap { Int($0.split(separator: " ")[3]) }.max() ?? 0
         XCTAssertGreaterThanOrEqual(held, 500, "\(collected.lines)")
