@@ -8,13 +8,16 @@
 // such a sign-in. A JMAP account at it is planted beside the canned harness account, with a client
 // registered for it there and a refresh token the server never issued, so the launch's refresh is
 // refused by the server itself. The person is asked only at the third refusal, an hour or more after
-// the first (docs/provider-oauth.md rule 12), so two earlier ones are written into the preferences
-// before the launch and its own is the third. A launch without them has met one refusal, and the
-// second suite here asserts that it says nothing. The press hands the server's login
-// page to the OS, which the suites' launch holds back (MAILCAL_NO_EXTERNAL_OPEN); nothing comes back
-// from it, and the case ends the sign-in with the account page's Cancel.
+// the first (docs/provider-oauth.md rule 12), so two earlier ones are written before the launch into
+// the file that remembers them (docs/credential-record.md, "The state file"), and its own is the
+// third. A launch without them has met one refusal, and the second suite here asserts that it says
+// nothing. The press hands the server's login page to the OS, which the suites' launch holds back
+// (MAILCAL_NO_EXTERNAL_OPEN); nothing comes back from it, and the case ends the sign-in with the
+// account page's Cancel.
 
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using Allodia.Mailcal.UiTests.Driver;
 using Xunit;
@@ -33,6 +36,8 @@ public class RefusedSignInHarnessApp : HarnessApp
 
     private const string Server = "http://localhost:28081";
 
+    private const string RefreshToken = "sw1.never-issued-by-this-server";
+
     /// <summary>How often the sign-in was refused before this launch: the last time a minute after the
     /// first, two hours ago.</summary>
     private protected virtual int RefusedBefore => 2;
@@ -40,7 +45,7 @@ public class RefusedSignInHarnessApp : HarnessApp
     /// <summary>When this launch was made, for reading its part of the log.</summary>
     internal DateTimeOffset LaunchedAt { get; private set; }
 
-    private static string PrefsFile => Path.Combine(DataDir.Store("stalwart"), "preferences.toml");
+    private static string RefreshStateFile => Path.Combine(DataDir.Store("stalwart"), "sign-in-refresh.json");
 
     private protected override App Launch()
     {
@@ -60,27 +65,23 @@ public class RefusedSignInHarnessApp : HarnessApp
     /// whatever an earlier run left. The app is not running.</summary>
     private static void StoreRefusals(int count)
     {
-        var table = $"[sign_in_refusals.\"{StoredAs}\"]";
-        var kept = new List<string>();
-        var inTable = false;
-        foreach (var line in File.Exists(PrefsFile) ? File.ReadAllLines(PrefsFile) : [])
-        {
-            if (line.TrimStart().StartsWith('['))
-            {
-                inTable = line.Trim() == table;
-            }
-            if (!inTable)
-            {
-                kept.Add(line);
-            }
-        }
+        var accounts = File.Exists(RefreshStateFile) ? JsonNode.Parse(File.ReadAllText(RefreshStateFile))!.AsObject() : [];
+        accounts.Remove(StoredAs);
         if (count > 0)
         {
             var first = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeSeconds();
-            kept.AddRange(["", table, $"count = {count}", $"first_at = {first}", $"last_at = {first + 60}"]);
+            accounts[StoredAs] = new JsonObject
+            {
+                // An entry speaks only of the refresh token it was written about.
+                ["token_sha256"] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(RefreshToken))),
+                ["state"] = new JsonObject
+                {
+                    ["refusals"] = new JsonObject { ["count"] = count, ["first"] = first, ["last"] = first + 60 },
+                },
+            };
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(PrefsFile)!);
-        File.WriteAllLines(PrefsFile, kept);
+        Directory.CreateDirectory(Path.GetDirectoryName(RefreshStateFile)!);
+        File.WriteAllText(RefreshStateFile, accounts.ToJsonString());
     }
 
     /// <summary>A client the sign-in server knows, registered as the app registers one (RFC 7591),
@@ -117,7 +118,7 @@ public class RefusedSignInHarnessApp : HarnessApp
         client_id = "{clientId}"
         issuer = "{Server}"
         redirect_uri = "{Redirect}"
-        refresh_token = "sw1.never-issued-by-this-server"
+        refresh_token = "{RefreshToken}"
         resource = "https://localhost:28081/.well-known/jmap"
         scopes = [{string.Join(", ", Scopes.Select(scope => $"\"{scope}\""))}]
         signed_in_as = "{Harness.Alice}"
@@ -140,7 +141,7 @@ public sealed class NoticeSignInRefusedOnceTests(OnceRefusedSignInHarnessApp har
         app.RowsList();
         Assert.True(
             App.Eventually(
-                () => AppLog.Session(harness.LaunchedAt).Contains("the server REFUSED the stored refresh token", StringComparison.Ordinal),
+                () => AppLog.Session(harness.LaunchedAt).Contains("the server REFUSED to renew the sign-in", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(45)),
             "the sign-in server refused the planted account's refresh token");
         Assert.True(app.WaitNotice(App.NoticeWords("notice_signin_expired", Harness.Alice), TimeSpan.FromSeconds(10)) is null,
