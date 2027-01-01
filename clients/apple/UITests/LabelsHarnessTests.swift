@@ -75,8 +75,7 @@ final class LabelsHarnessTests: XCTestCase {
         XCTAssertTrue(made.selected, "the label made is not on the message")
         try app.activate(made)
         try app.settle()
-        // Each opening costs a long press, which on an iPad waits out a running animation: three
-        // in all, the label putting back being the picker test's.
+        // Opened three times in all; putting the label back is the picker test's.
         try openSubmenu(app)
         let off = try app.wait(.button(name), timeout: 10, "the submenu does not list \(name)")
         XCTAssertFalse(off.selected, "the pick did not take the label off")

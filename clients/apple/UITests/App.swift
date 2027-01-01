@@ -192,13 +192,21 @@ final class App {
     /// A finger on the element, once the screen has stopped moving: a frame read mid-animation aims
     /// the touch where the element was.
     func tap(_ element: Element, at offset: CGVector = CGVector(dx: 0.5, dy: 0.5)) throws {
-        try settle(quietMs: Self.beforeActing, capMs: Self.capBeforeActing)
-        try point(current(element), at: offset).tap()
+        try touch { try point(current(element), at: offset).tap() }
     }
 
     func longPress(_ element: Element, duration: TimeInterval = 1.2) throws {
+        try touch { try point(current(element)).press(forDuration: duration) }
+    }
+
+    /// Sends a touch between two waits for a still screen, the agent's in place of XCUITest's
+    /// (`withoutAnimationWait`): the first so that a frame `send` reads is where the element is,
+    /// the second, for the full quiet time, so that what the test reads next is what the touch led
+    /// to, which a busy simulator can be slow to start drawing.
+    private func touch(_ send: () throws -> Void) throws {
         try settle(quietMs: Self.beforeActing, capMs: Self.capBeforeActing)
-        try point(current(element)).press(forDuration: duration)
+        try withoutAnimationWait(send)
+        try settle(capMs: Self.capBeforeActing)
     }
 
     /// How long the screen has to have been still before an action. Short, because `settle` also
@@ -256,21 +264,28 @@ final class App {
     }
 
     /// Sends keys once the screen is still, as the agent measures it, and not after XCUITest's own
-    /// wait for animations: XCUITest makes that wait before and after every key and gives it up
-    /// only after 60 s ("App animations complete notification not received"). An iPad screen now
-    /// and then never reports its animations ended, and one address typed into it a key at a time
-    /// then took most of an hour. A key goes to whatever holds focus, so the agent's wait, capped
-    /// at `capBeforeKey`, is all it needs; a touch keeps XCUITest's, since where it lands is the
-    /// question.
-    ///
-    /// `idleAnimationWaitEnabled` is XCUIApplication's switch for that wait, private: where an
-    /// Xcode lacks it, keys wait as XCUITest does.
+    /// wait for animations (`withoutAnimationWait`), which it makes before and after every key.
     private func fromKeyboard(_ send: () -> Void) throws {
         try settle(quietMs: Self.beforeActing, capMs: Self.capBeforeKey)
+        withoutAnimationWait(send)
+    }
+
+    /// Runs `send` without XCUITest's wait for the app's animations to end, for a caller that has
+    /// waited with `settle`.
+    ///
+    /// XCUITest counts UIKit's animations as they start and stop, makes that wait before and after
+    /// every event, and gives it up only after 60 s ("App animations complete notification not
+    /// received"). On an iPad a list row can be dragged as well as held: a long press starts the
+    /// drag's lift, paused, and when the context menu takes the press UIKit never ends it. It moves
+    /// nothing, and every later event would wait two minutes for it.
+    ///
+    /// `idleAnimationWaitEnabled` is XCUIApplication's switch for that wait, private: where an
+    /// Xcode lacks it, input waits as XCUITest does.
+    private func withoutAnimationWait(_ send: () throws -> Void) rethrows {
         let switchable = input.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
         if switchable { input.setValue(false, forKey: "idleAnimationWaitEnabled") }
         defer { if switchable { input.setValue(true, forKey: "idleAnimationWaitEnabled") } }
-        send()
+        try send()
     }
 
     /// The longest a key waits for a screen that keeps moving.

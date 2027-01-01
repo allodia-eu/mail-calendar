@@ -54,6 +54,22 @@ import UIKit
         }
     }
 
+    /// A menu that is closing covers the screen, modal, with nothing left in it.
+    @Test func aScreenBehindAnEmptyModalViewIsBlank() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        window.isHidden = false
+        let title = UIView(frame: window.bounds)
+        title.isAccessibilityElement = true
+        title.accessibilityLabel = "Contacts"
+        window.addSubview(title)
+        #expect(!AgentTree.isBlank([window]))
+
+        let menu = UIView(frame: window.bounds)
+        menu.accessibilityViewIsModal = true
+        window.addSubview(menu)
+        #expect(AgentTree.isBlank([window]))
+    }
+
     @Test func anAnimationThatNeverEndsIsNotMotion() {
         func animation(_ configure: (CABasicAnimation) -> Void) -> CABasicAnimation {
             let animation = CABasicAnimation(keyPath: "opacity")
@@ -69,6 +85,8 @@ import UIKit
         #expect(AgentMotion.forever(animation { $0.repeatDuration = .infinity }))
         // A system material tracking another layer.
         #expect(AgentMotion.forever(animation { $0.duration = .infinity }))
+        // The one UIKit leaves on an iPad after a list row's context menu has opened.
+        #expect(AgentMotion.forever(animation { $0.speed = 0 }))
     }
 }
 #endif

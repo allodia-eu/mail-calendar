@@ -6,7 +6,9 @@
 // Animation has nothing running that will end, and no list is still being dragged or coasting.
 //
 // An animation that repeats for ever (a caret's blink, a spinner) is no motion to wait out: it would
-// keep the app from ever settling. A capped `settle` names what was still moving.
+// keep the app from ever settling. Nor is a paused one, which moves nothing and which waiting does
+// not end: on an iPad, UIKit leaves a drag's lift paused once a list row's context menu has opened.
+// A capped `settle` names what was still moving.
 //
 // iOS only. The Mac's `settle` compares the tree alone, as before: an AppKit window is not
 // layer-backed throughout, and nothing has measured what its layers would make `settle` do.
@@ -53,10 +55,11 @@ enum AgentMotion {
 
     /// An animation that never ends. Core Animation's "for ever" is spelt three ways: an infinite
     /// repeat, the largest finite float as the repeat, which the caret's blink uses, and an
-    /// infinite duration, which a system material keeps on its view while it is shown.
+    /// infinite duration, which a system material keeps on its view while it is shown. A paused one
+    /// has no speed, and does not end either until something resumes it.
     static func forever(_ animation: CAAnimation) -> Bool {
         let never = CFTimeInterval(Float.greatestFiniteMagnitude)
-        return animation.repeatCount >= .greatestFiniteMagnitude
+        return animation.speed == 0 || animation.repeatCount >= .greatestFiniteMagnitude
             || animation.repeatDuration >= never || animation.duration >= never
     }
 }

@@ -125,6 +125,18 @@ enum AgentTree {
         return true
     }
 
+    /// Whether nothing under `roots` that is on screen says anything. No screen of the app is
+    /// blank, but one is for a moment after an item of a menu is tapped on iOS: the closing menu
+    /// is empty and still modal, so all that is behind it is out of reach.
+    static func isBlank(_ roots: [NSObject]) -> Bool {
+        roots.allSatisfy { root in
+            walk(root) { object, _ in
+                let node = AgentNode(object)
+                return !node.showing || (node.texts.isEmpty && node.identifier == nil)
+            }
+        }
+    }
+
     static func windows() -> [String: Any] {
         ["windows": AgentPlatform.windows().map { window in
             var facts = AgentPlatform.windowFacts(window)
