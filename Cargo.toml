@@ -367,7 +367,7 @@ log = { version = "0.4", features = ["std"] }
 libc = "0.2"
 # The Windows half of the same record: a vectored exception handler, which is what a native fault
 # arrives as there. Features are chosen per-crate, because they decide what is compiled.
-windows-sys = "0.61"
+windows-sys = "0.101"
 # Concurrency combinators (`join_all`) so the app drives every folder/account sync at
 # once rather than serially on one core.
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
@@ -419,7 +419,7 @@ encoding_rs = "0.8"
 # Streaming pull-parser for the Mozilla autoconfig XML (mailcal-autodetect). Pinned to the
 # minor version provider-caldav already locks, so it adds no new transitive crates; it does
 # not expand custom entities, so hostile config files can't balloon in memory.
-quick-xml = "0.42"
+quick-xml = "0.43"
 # Mozilla's Public Suffix List, compiled in — derives a provider's registrable ("base")
 # domain from an MX hostname for the autodetect MX fallback. No platform exposes a PSL API,
 # and a stale list only ever costs a missed/extra HTTPS probe, never a trust decision.
