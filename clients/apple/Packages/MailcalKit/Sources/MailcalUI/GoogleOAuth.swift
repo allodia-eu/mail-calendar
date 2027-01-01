@@ -103,7 +103,7 @@ final class GoogleSignIn: NSObject, GoogleBrowserFlow, ASWebAuthenticationPresen
         return try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: url,
-                callbackURLScheme: scheme
+                callback: .customScheme(scheme)
             ) { @Sendable callbackURL, error in
                 if let callbackURL {
                     logBrowserSignIn("google", "the browser came back with the redirect")

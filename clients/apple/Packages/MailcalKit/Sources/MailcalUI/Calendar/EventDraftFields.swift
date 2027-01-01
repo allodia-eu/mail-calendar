@@ -22,7 +22,8 @@ struct EventCalendarHeader: View {
             } label: {
                 label
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
             .fixedSize()
             .accessibilityLabel(L10n.event_pick_calendar())
             .accessibilityIdentifier("event-calendar")

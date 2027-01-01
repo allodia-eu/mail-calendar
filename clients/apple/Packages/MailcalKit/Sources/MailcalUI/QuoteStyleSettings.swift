@@ -109,7 +109,7 @@ private struct QuoteStyleExample: View {
                     .fill(Color.secondary.opacity(0.4))
                     .frame(height: 1)
                 ForEach(example.headers, id: \.label) { header in
-                    (Text("\(header.label): ").bold() + Text(header.value))
+                    Text("\(Text("\(header.label): ").bold())\(header.value)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

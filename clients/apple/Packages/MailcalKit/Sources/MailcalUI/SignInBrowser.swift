@@ -80,7 +80,7 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
 
     private func present(_ url: URL, scheme: String, returns: Bool) {
         let session = ASWebAuthenticationSession(
-            url: url, callbackURLScheme: scheme
+            url: url, callback: .customScheme(scheme)
         ) { @Sendable callbackURL, error in
             let closedByPerson = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
             let callback = callbackURL?.absoluteString

@@ -263,7 +263,8 @@ struct CommandOverflowRow: View {
         } label: {
             Image(systemName: "ellipsis")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(L10n.a11y_more_actions())

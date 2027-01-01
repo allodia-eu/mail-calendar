@@ -52,7 +52,8 @@ struct EventTimeField: View {
             } label: {
                 Image(systemName: "chevron.down")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(L10n.event_time_choices(field: label))

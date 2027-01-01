@@ -51,7 +51,8 @@ final class AgentComposerBridge: AgentHostUi {
             // Bring the app forward: a draft the user cannot see is not the review step this
             // whole design is built around. `ignoringOtherApps` because the request came from
             // another process, the assistant is frontmost, and without it the window would
-            // merely bounce in the Dock.
+            // merely bounce in the Dock. `activate()` does not replace it: that call is cooperative,
+            // and the assistant's app does not yield.
             NSApplication.shared.activate(ignoringOtherApps: true)
             #endif
         }

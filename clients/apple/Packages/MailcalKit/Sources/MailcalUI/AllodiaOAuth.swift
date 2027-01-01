@@ -56,7 +56,7 @@ final class AllodiaPage: NSObject, ASWebAuthenticationPresentationContextProvidi
         guard let parsed = URL(string: url) else { return }
         let session = ASWebAuthenticationSession(
             url: parsed,
-            callbackURLScheme: AllodiaOAuthConfig.callbackScheme
+            callback: .customScheme(AllodiaOAuthConfig.callbackScheme)
         ) { @Sendable _, _ in }
         session.presentationContextProvider = self
         session.prefersEphemeralWebBrowserSession = false

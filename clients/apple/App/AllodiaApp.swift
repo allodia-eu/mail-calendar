@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         logAppleLifecycle("app finished launching")
         NSApp.setActivationPolicy(.regular)
+        // Not `activate()`: it is cooperative, and leaves a copy started from a terminal behind the
+        // app in front.
         NSApp.activate(ignoringOtherApps: true)
     }
 

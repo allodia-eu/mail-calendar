@@ -65,7 +65,7 @@ final class MicrosoftSignIn: NSObject, ASWebAuthenticationPresentationContextPro
         return try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: url,
-                callbackURLScheme: MicrosoftOAuthConfig.callbackScheme
+                callback: .customScheme(MicrosoftOAuthConfig.callbackScheme)
             ) { @Sendable callbackURL, error in
                 if let callbackURL {
                     logBrowserSignIn("microsoft", "the browser came back with the redirect")

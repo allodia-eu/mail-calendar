@@ -32,8 +32,8 @@ final class CalendarBlockLabel {
         title = block.title
         self.size = size
         color = block.text
-        time = context.resolve(Text(block.time).font(.system(size: size)).foregroundColor(block.text))
-        range = context.resolve(Text(block.range).font(.system(size: size)).foregroundColor(block.text))
+        time = context.resolve(Text(block.time).font(.system(size: size)).foregroundStyle(block.text))
+        range = context.resolve(Text(block.range).font(.system(size: size)).foregroundStyle(block.text))
         glyphs = cornerGlyphs(block, size: size).map { context.resolve($0) }
         glyphWidth = glyphs?.measure(in: unbounded).width ?? 0
         rangeWidth = range.measure(in: unbounded).width
@@ -57,7 +57,7 @@ final class CalendarBlockLabel {
     }
 
     private func titleText(_ text: String) -> Text {
-        Text(text).font(.system(size: size, weight: .semibold)).foregroundColor(color)
+        Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
     }
 }
 
@@ -85,6 +85,6 @@ func cornerGlyphs(_ block: CalendarBlockPaint, size: CGFloat) -> Text? {
     let names = (block.hasConference ? ["video"] : []) + (block.repeats ? ["repeat"] : [])
     guard !names.isEmpty else { return nil }
     var glyphs = Text(Image(systemName: names[0]))
-    for name in names.dropFirst() { glyphs = glyphs + Text(" ") + Text(Image(systemName: name)) }
-    return glyphs.font(.system(size: size * 0.85)).foregroundColor(block.text)
+    for name in names.dropFirst() { glyphs = Text("\(glyphs) \(Text(Image(systemName: name)))") }
+    return glyphs.font(.system(size: size * 0.85)).foregroundStyle(block.text)
 }

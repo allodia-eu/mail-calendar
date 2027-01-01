@@ -96,12 +96,14 @@ struct AccountPageView: View {
             model.accountPageState.failure = nil
             alert = failure
         }
-        .alert(item: $alert) { alert in
-            Alert(
-                title: Text(alert.title),
-                message: Text(alert.detail),
-                dismissButton: .cancel(Text(L10n.action_close()))
-            )
+        .alert(
+            alert?.title ?? "",
+            isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } }),
+            presenting: alert
+        ) { _ in
+            Button(L10n.action_close(), role: .cancel) {}
+        } message: { alert in
+            Text(alert.detail)
         }
     }
 
