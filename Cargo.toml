@@ -317,6 +317,9 @@ engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-eng
 engine-html = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
 # The one host-selected TLS policy shared across IMAP/CalDAV/JMAP/Graph.
 engine-tls = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c", features = ["tls-native-certs"] }
+# The refresh of a stored OAuth grant: when it is due, what is recorded before the token goes out,
+# and when a person has to sign in again. The engine has a host depend on it beside `engine-api`.
+engine-oauth = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
 # Concrete provider adapters the account layer connects. IMAP first; CalDAV for calendar.
 provider-imap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
 provider-caldav = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }

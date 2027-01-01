@@ -41,8 +41,8 @@ pub use ai::{AiEndpoint, AiPreferences};
 pub use behavior::{MessageGrouping, QuoteStyle, SwipeAction};
 pub use dav_ids::respell_stored_dav_ids;
 pub use display::{CalendarPrefs, DefaultCalendar};
-pub(crate) use file::replace_file;
 pub use file::{load_preferences, preferences_path, save_preferences};
+pub(crate) use file::{replace_file, replace_file_flushed};
 pub use label_attrs::LabelAttrs;
 pub use mailcal_rules::{
     Appearance, CalendarLayout, DEFAULT_VISIBLE_HOURS, MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS,

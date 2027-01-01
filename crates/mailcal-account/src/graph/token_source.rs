@@ -25,11 +25,15 @@ use crate::{AccountError, MicrosoftConfig};
 
 mod credential;
 mod failure;
+mod grant_store;
 mod refresh;
+mod refresh_state;
 mod retry;
 mod shared;
 mod sink;
 
+pub use grant_store::{SignInRecord, SignInStore};
+pub use refresh_state::RefreshStates;
 pub use shared::{SignInCredential, SignInNumber};
 pub use sink::{RefusedGrant, TokenSink};
 

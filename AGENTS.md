@@ -112,7 +112,8 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
   Exceptions with a reason: `mailcal-account` builds the concrete providers the facade has the host
-  hand in;
+  hand in, and keeps OAuth grants through `engine-oauth`, which the engine has a host depend on
+  directly;
   `mailcal-rules` reads the engine's I/O-free crates directly, so that a rule needs no runtime and
   no facade and builds for `wasm32-unknown-unknown` (`cargo xtask check-rules-crate`; its one
   optional extra is `uniffi`, off by default, for the types native clients draw); and

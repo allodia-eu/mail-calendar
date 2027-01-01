@@ -128,9 +128,9 @@ pub use google::{
     on_gmail_mail_route_change,
 };
 pub use graph::{
-    GraphTokenSource, RefusedGrant, SignInCredential, SignInNumber, TokenSink,
-    connect_graph_calendar_provider, connect_graph_contact_providers, connect_graph_folder,
-    connect_graph_mail_providers, google_affiliation, graph_affiliation,
+    GraphTokenSource, RefreshStates, RefusedGrant, SignInCredential, SignInNumber, SignInRecord,
+    SignInStore, TokenSink, connect_graph_calendar_provider, connect_graph_contact_providers,
+    connect_graph_folder, connect_graph_mail_providers, google_affiliation, graph_affiliation,
 };
 pub use imap::{
     ImapConnections, connect_imap_mailbox, connect_imap_watcher, connect_mail_providers,
