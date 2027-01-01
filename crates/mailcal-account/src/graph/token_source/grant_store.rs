@@ -7,7 +7,10 @@
 //! | Access token and its times | memory |
 //! | Requests sent, refusals, waits | [`RefreshStates`] |
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::{
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use engine_core::ids::AccountId;
@@ -23,6 +26,9 @@ use super::{
     refresh_state::{RefreshState, RefreshStates},
 };
 use crate::account_log_handle;
+
+/// How long after it was issued a refused access token is not replaced: the engine's own pause.
+const ALMOST_NEW: Duration = Duration::from_mins(2);
 
 /// One sign-in's record as it is now, and the right to refresh it: one for every source of that
 /// sign-in in this process, whichever core each belongs to.
@@ -161,7 +167,7 @@ impl SignInRecord {
         let state = RefreshState::of(&members);
         if self.access_works(&members) || !state.was_turned_down() {
             GrantStanding::Renews
-        } else if state.refusals().are_enough() {
+        } else if state.asks() {
             // Not whenever the engine would ask: it does for a day of other errors too, which no
             // new sign-in may mend, and from then on at the first refusal.
             GrantStanding::Over
@@ -170,10 +176,17 @@ impl SignInRecord {
         }
     }
 
-    /// Whether the last attempts to renew it have left something to wait for, or to ask about.
-    pub(super) fn has_tried_in_vain(&self) -> bool {
-        self.members()
-            .is_some_and(|members| RefreshState::of(&members).has_tried_in_vain())
+    /// Whether `token` is the access token there is, and was issued under [`ALMOST_NEW`] ago.
+    pub(super) fn is_almost_new(&self, token: &Secret) -> bool {
+        self.members().is_some_and(|members| {
+            let issued = members.get("obtained_at").and_then(Value::as_u64);
+            let age = issued.and_then(|at| {
+                let now = self.clock.now();
+                now.since(Timestamp::from_unix(at))
+            });
+            members.get("access_token").and_then(Value::as_str) == Some(token.expose())
+                && age.is_some_and(|age| age < ALMOST_NEW)
+        })
     }
 
     /// Whether the provider refused the grant and has not renewed it since.
@@ -189,7 +202,7 @@ impl SignInRecord {
     }
 
     /// How long the access token is still good for.
-    pub(super) fn access_left(&self) -> Option<std::time::Duration> {
+    pub(super) fn access_left(&self) -> Option<Duration> {
         let expires_at = self.members()?.get("expires_at")?.as_u64()?;
         Timestamp::from_unix(expires_at).since(self.clock.now())
     }
@@ -312,8 +325,14 @@ impl GrantStore for SignInStore {
             let Change::Write(next) = decide(seen.as_deref()) else {
                 return Ok(());
             };
-            let parts = Parts::of(&next)?;
+            let mut parts = Parts::of(&next)?;
             let before = seen.as_deref().map(Parts::of).transpose()?;
+            if let Some(before) = &before {
+                parts.state.go_on_from(&before.state);
+            }
+            // A record the engine could not read back stays as the engine wrote it.
+            let marked = extended(Some(&next), |members| parts.state.mark(members));
+            let next = marked.unwrap_or(next);
             let rotated = before.is_none_or(|it| it.token.expose() != parts.token.expose());
             // The host first: a process that ends after this leaves state for the old token, which
             // is dropped. Memory last: a caller that gives up here asks again, and the host is then

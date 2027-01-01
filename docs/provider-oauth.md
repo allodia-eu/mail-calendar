@@ -423,9 +423,10 @@ capturing the redirect), because that is inherently platform-specific.
       shows as one that cannot be reached, since a new sign-in may not mend it.
     - **What counts at the mail server** (`GrantRefusals`): refusals within ten minutes of each
       other are one, a pass that reached something is none, and a token the server accepts forgets
-      them; a renewal does not, since each of these tokens is one. A refused token is replaced once
-      it is two minutes old. An account that did not connect is dialled again by itself after ten
-      minutes, also once the person has been asked.
+      them; a renewal does not, since each of these tokens is one. A refused token is replaced
+      once it is two minutes old. Until then it stays the account's token, which its other servers
+      accept: one server's refusal keeps nothing else waiting. An account that did not connect is
+      dialled again by itself after ten minutes, also once the person has been asked.
     - **Until then the account waits to connect**: its cached mail stays, it shows as one that
       cannot be reached, and nothing queued for it is tried, "Send now" included, so no change is
       given up for it. Trying to send marks the account at once, so its notice says why.
@@ -438,8 +439,10 @@ capturing the redirect), because that is inherently platform-specific.
     - **Both counts outlive a restart**, with the times of the first and the last refusal: the
       provider's in the state file ([`credential-record.md`](credential-record.md)), the mail
       server's in the preferences (`sign_in_refusals`). A first refusal in the future, after the
-      clock was set back, starts its hour again. The hour is the wall clock's, so a clock set
-      forward can bring the question early, but never before the third refusal.
+      clock was set back, starts its hour again. The engine forgets its count a week after the
+      last refusal; a question once asked stands all the same, until a renewal or a new sign-in.
+      The hour is the wall clock's, so a clock set forward can bring the question early, but never
+      before the third refusal.
     - **The waits outlive a restart too, and the access token does not**, since it is never stored.
       So an account opened during a wait has no token until it ends: for up to two minutes after a
       recovery from a lost answer, ten after a refusal, and an hour where the provider asked to be

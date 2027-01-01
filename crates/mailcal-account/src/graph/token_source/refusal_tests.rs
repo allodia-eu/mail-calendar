@@ -170,6 +170,40 @@ async fn three_refusals_over_an_hour_ask_across_restarts_and_a_renewal_takes_it_
     assert_eq!(hits.load(Ordering::SeqCst), 4);
 }
 
+/// The engine forgets its count of refusals a week after the last. The question stands all the
+/// same, across launches, until a renewal answers it or the person signs in again.
+#[tokio::test]
+async fn a_question_stands_however_long_the_app_stayed_closed() {
+    let answer = Arc::new(Mutex::new(REFUSED));
+    let (endpoint, _) = endpoint_saying(&answer);
+    let device = Device::with(endpoint);
+    let (source, _) = device.launch("rt");
+    for wait in [2 * MINUTE, HOUR, 8 * 24 * HOUR] {
+        source.access_token().await.unwrap_err();
+        device.clock.pass(wait);
+    }
+    drop(source);
+
+    for _ in 0..2 {
+        let (source, told) = device.launch("rt");
+        let err = source.access_token().await.unwrap_err();
+        assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
+        assert_eq!(source.sign_in_credential().standing(), GrantStanding::Over);
+        assert!(told.needed());
+        device.clock.pass(8 * 24 * HOUR);
+    }
+
+    *answer.lock().unwrap() = "";
+    let (source, told) = device.launch("rt");
+    assert_eq!(source.access_token().await.unwrap(), "AT");
+    assert_eq!(told.renewed(), [true]);
+    // Nothing of it is left for the next refusal to add to.
+    *answer.lock().unwrap() = REFUSED;
+    device.clock.pass(2 * HOUR);
+    assert!(waits(&source.access_token().await.unwrap_err()));
+    assert_eq!(source.sign_in_credential().standing(), GrantStanding::Waits);
+}
+
 /// The engine would have the person sign in again after a day of errors, and then at the first
 /// refusal. A new sign-in may mend neither, so the account has trouble connecting.
 #[tokio::test]
@@ -350,6 +384,42 @@ async fn a_new_token_a_server_refuses_is_not_replaced_for_two_minutes() {
     assert_eq!(hits.load(Ordering::SeqCst), 2);
     source.replace(&refused, &request).await.unwrap_err();
     assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
+/// One server's refusal of a new token says nothing about the others, which go on with it at once.
+/// Nobody accepting it, it is renewed at the first refusal after two minutes, and only the
+/// provider's own refusals ask the person.
+#[tokio::test]
+async fn a_token_one_server_refuses_is_still_the_one_for_the_others() {
+    let answer = Arc::new(Mutex::new(""));
+    let (endpoint, hits) = endpoint_saying(&answer);
+    let device = Device::with(endpoint);
+    let (source, told) = device.launch("rt");
+    let refusing = Origin::new("imaps", "imap.example.net", 993);
+    let accepting = Origin::new("https", "dav.example.net", 443);
+    let login = CredentialRequest::new(CredentialProtocol::Imap, &refusing);
+    let other = CredentialRequest::new(CredentialProtocol::Http, &accepting);
+    for renewals in 1..=3 {
+        let refused = source.credential(&login).await.unwrap();
+        for _ in 0..3 {
+            assert!(source.replace(&refused, &login).await.unwrap().is_none());
+            source.credential(&other).await.expect("the token there is");
+        }
+        assert_eq!(hits.load(Ordering::SeqCst), renewals);
+
+        device.clock.pass(2 * MINUTE);
+        // The endpoint answers the same token again, so there is no other to present.
+        assert!(source.replace(&refused, &login).await.unwrap().is_none());
+    }
+    assert!(!told.needed());
+
+    *answer.lock().unwrap() = REFUSED;
+    let refused = source.credential(&login).await.unwrap();
+    for (wait, asked) in [(2 * MINUTE, false), (2 * MINUTE, false), (HOUR, true)] {
+        device.clock.pass(wait);
+        source.replace(&refused, &login).await.unwrap_err();
+        assert_eq!(told.needed(), asked);
+    }
 }
 
 /// A token in the last quarter of its life is handed out while the next is fetched. A process about

@@ -562,7 +562,11 @@ of one in three places (`grant_store.rs` and `refresh_state.rs` in `mailcal-acco
 |---|---|
 | `refresh_token` | The account's document, in the host's store |
 | `access_token`, `obtained_at`, `expires_at`, `access_refused`, `generation` | Memory |
-| `sending`, `refusals`, `recovered_at`, `not_before`, `failing_since`, `notice` | `sign-in-refresh.json`, in the data directory |
+| `sending`, `refusals`, `recovered_at`, `not_before`, `failing_since`, `notice`, `asked` | `sign-in-refresh.json`, in the data directory |
+
+`asked` is this app's own member, which a reader that does not know it keeps: the provider's refusals were enough to ask
+the person, and the grant has not been renewed since. `refusals` is forgotten a week after the last one, and `notice` is
+also set for errors that ask nobody here.
 
 Every token source for one sign-in shares these parts and one guard over them, in whichever core it is.
 

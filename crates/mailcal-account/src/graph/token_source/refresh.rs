@@ -53,21 +53,21 @@ impl GraphTokenSource {
         &self,
         refused: &Secret,
     ) -> Result<Option<String>, AccountError> {
+        // Not for the engine to hear: it would keep the token from every server until it may be
+        // renewed, and the others accept it (its `oauth.md`, "One token for every server").
+        if self.credential.record().is_almost_new(refused) {
+            log::info!(
+                "oauth: {} [{}]: a server refused an access token that is almost new; not renewing \
+                 it again yet",
+                self.host.provider,
+                crate::account_log_handle(self.account.as_str()),
+            );
+            return Ok(None);
+        }
         let answer = self.grant.access_token_refused(refused).await;
         self.host.tell().await;
         match answer {
             Ok(token) => Ok(Some(exposed(&token)).filter(|token| token != refused.expose())),
-            // The server refuses what the grant brings, which is that server's to answer for. With
-            // a renewal that did not work in between, it is the provider's.
-            Err(GrantError::Waiting { .. }) if !self.credential.record().has_tried_in_vain() => {
-                log::info!(
-                    "oauth: {} [{}]: a server refused an access token that is almost new; not \
-                     renewing it again yet",
-                    self.host.provider,
-                    crate::account_log_handle(self.account.as_str()),
-                );
-                Ok(None)
-            }
             Err(err) => Err(self.without_a_token(&err)),
         }
     }

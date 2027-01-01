@@ -37,16 +37,20 @@ const RECOVERED_AT: &str = "recovered_at";
 const FAILING_SINCE: &str = "failing_since";
 /// Set once the engine would ask the person to sign in again.
 const NOTICE: &str = "notice";
+/// Set once the refusals were enough to ask the person, until the grant is renewed: the engine
+/// forgets the count after a week. This app's own member, which the engine carries along.
+const ASKED: &str = "asked";
 
 /// The members of a grant's record that are stored here. Every other one is a secret, describes
 /// the access token, which is in memory only, or means nothing in another process.
-const STORED: [&str; 6] = [
+const STORED: [&str; 7] = [
     SENDING,
     REFUSALS,
     RECOVERED_AT,
     "not_before",
     FAILING_SINCE,
     NOTICE,
+    ASKED,
 ];
 
 /// The refresh state of every account of one data directory.
@@ -262,11 +266,6 @@ impl RefreshState {
         self.0.is_empty()
     }
 
-    /// Whether it says more than that the sign-in recovered.
-    pub(super) fn has_tried_in_vain(&self) -> bool {
-        self.0.keys().any(|name| name != RECOVERED_AT)
-    }
-
     /// Whether the issuer answered the last request with an error. A request that is out, or that
     /// it asked to have later, says nothing of the kind.
     pub(super) fn was_turned_down(&self) -> bool {
@@ -283,6 +282,31 @@ impl RefreshState {
             first_at: number("first").unwrap_or_default(),
             last_at: number("last").unwrap_or_default(),
         }
+    }
+
+    /// Whether the person is to be asked to sign in again, for refusals of the grant alone.
+    pub(super) fn asks(&self) -> bool {
+        self.0.contains_key(ASKED) || self.refusals().are_enough()
+    }
+
+    /// Marks it as asking if it does, or if `before`, which it follows, did and the grant was not
+    /// renewed in between.
+    pub(super) fn go_on_from(&mut self, before: &Self) {
+        if self.was_turned_down() && (self.asks() || before.asks()) {
+            self.0.insert(ASKED.to_owned(), true.into());
+        } else {
+            self.0.remove(ASKED);
+        }
+    }
+
+    /// Has the `members` of its record say whether it asks.
+    pub(super) fn mark(&self, members: &mut Map<String, Value>) {
+        members.remove(ASKED);
+        members.extend(
+            self.0
+                .get_key_value(ASKED)
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
     }
 
     /// Adds it to the `members` of a record. What is not stored here is not taken from the file
