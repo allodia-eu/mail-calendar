@@ -28,9 +28,10 @@ class ListFeedReaderTest {
             return updates.receiveCatching().getOrNull()
         }
 
+        // Says so before it ends the wait, so a caller's stop is always told ahead of the reader's.
         override fun stop() {
-            updates.close()
             events.trySend("$name stop")
+            updates.close()
         }
 
         override fun close() {
