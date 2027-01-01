@@ -473,6 +473,9 @@ MAILCAL_OFFLINE=1    scripts/dev/boot.sh iphone    # Apple: reads as offline, ba
 # Apple: a locked Keychain at launch. Any of read, list, write and delete, separated by commas; with
 # MAILCAL_KEYCHAIN_ANSWERS_ONCE=<path>, only until that file exists, so Retry can then succeed.
 MAILCAL_KEYCHAIN_FAILS=read,list scripts/dev/boot.sh iphone --account stalwart-stored
+# Apple: the app killed while it writes a Keychain item, over and over, on a connected device or a
+# sandboxed Mac build (MAILCAL_KEYCHAIN_KILL; the script's header says how to install one first).
+scripts/dev/keychain-kill.sh
 # Windows: a Credential Manager that will not list; `unlisted-once` lets Retry through.
 MAILCAL_FAKE_KEYSTORE=unlisted scripts/dev/boot.sh windows --account first-run
 MAILCAL_OPEN_SUBJECT="HTML message with a remote image" scripts/dev/boot.sh linux  # open by exact subject
