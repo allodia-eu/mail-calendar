@@ -476,6 +476,9 @@ MAILCAL_KEYCHAIN_FAILS=read,list scripts/dev/boot.sh iphone --account stalwart-s
 # Apple: the app killed while it writes a Keychain item, over and over, on a connected device or a
 # sandboxed Mac build (MAILCAL_KEYCHAIN_KILL; the script's header says how to install one first).
 scripts/dev/keychain-kill.sh
+# Android: the app killed while it writes to an account vault, over and over, on a connected device
+# (MAILCAL_VAULT_KILL; the script's header says how to install a build for it first).
+scripts/dev/vault-kill.sh
 # Windows: a Credential Manager that will not list; `unlisted-once` lets Retry through.
 MAILCAL_FAKE_KEYSTORE=unlisted scripts/dev/boot.sh windows --account first-run
 MAILCAL_OPEN_SUBJECT="HTML message with a remote image" scripts/dev/boot.sh linux  # open by exact subject

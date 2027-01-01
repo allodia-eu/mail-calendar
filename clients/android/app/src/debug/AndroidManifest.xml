@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- DEBUG-only manifest additions (merged only into debug builds): a broadcast receiver that
-     triggers a one-time background sync for live testing. Not present in release builds. -->
+     triggers a one-time background sync for live testing, and the check
+     that kills the app while it writes to the vault (VaultKillCheck.kt). Not present in release builds. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <receiver
@@ -11,4 +12,9 @@
             </intent-filter>
         </receiver>
     </application>
+    <!-- In full: the merger expands a short name of a component only, not of this. -->
+    <instrumentation
+        android:name="eu.allodia.mailcal.VaultKillCheck"
+        android:targetPackage="${applicationId}"
+        android:targetProcesses="${applicationId}:vault-kill" />
 </manifest>
