@@ -574,7 +574,7 @@ androidComponents {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
 
@@ -586,8 +586,8 @@ dependencies {
     // drawn with `painterResource`, which is what Google recommends in its place. The old subset
     // also dictated some glyphs: the Archive folder used to draw a *calendar* because the subset
     // had no archive icon. Adding an icon now means adding one XML, not a dependency.
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     // AppCompat backports the per-app language override (AppCompatDelegate.setApplicationLocales)
     // below API 33; MainActivity extends AppCompatActivity so the picker can apply locales.
@@ -597,7 +597,7 @@ dependencies {
     // Keystore-sealed AccountVault. That release wrote them through androidx.security-crypto, which
     // is deprecated as a whole and can overwrite what it opens; only the tests still use it, to
     // write the store that is read.
-    implementation("com.google.crypto.tink:tink-android:1.8.0")
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
 
     // UniFFI's generated Kotlin bindings call into the cdylib through JNA. The @aar
     // variant bundles JNA's own native libraries for Android (libjnidispatch.so per ABI).
@@ -626,7 +626,7 @@ dependencies {
     // ⚠️ **`playImplementation`, never `implementation`.** This is the one dependency the `foss`
     // APK must not carry, and scoping it to the flavour is what keeps it out of that APK's
     // dependency graph rather than merely unused in it.
-    "playImplementation"("com.android.billingclient:billing-ktx:9.1.0")
+    "playImplementation"("com.android.billingclient:billing-ktx:9.2.1")
 
     // ---- Tests -------------------------------------------------------------------------------
     // The client's tests run on the JVM (`./gradlew :app:test`), never on a device: Robolectric

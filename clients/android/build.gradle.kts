@@ -9,5 +9,5 @@ plugins {
     // The Compose compiler is a plugin of its own, and its version is the Kotlin version: it puts
     // its own kotlin-gradle-plugin on the build classpath, which outranks the older one AGP depends
     // on (`./gradlew buildEnvironment` shows the resolution).
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
 }
