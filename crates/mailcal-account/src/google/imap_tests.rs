@@ -83,7 +83,7 @@ fn a_failure_that_may_pass_is_tried_again_and_counts_no_refusal() {
 /// A token source of its own, as each sign-in builds: signing in again builds a new one
 /// beside the old one, which stays alive until the account's old providers are replaced.
 fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
-    use mailcal_oauth::{GOOGLE_SCOPES, OAuthClient, OAuthProviderConfig};
+    use mailcal_oauth::{GOOGLE_SCOPES, OAuthProviderConfig};
 
     let provider = OAuthProviderConfig::google(
         "google-client",
@@ -92,13 +92,14 @@ fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
         GOOGLE_SCOPES,
     );
     crate::GraphTokenSource::from_parts(
-        OAuthClient::new(provider).unwrap(),
+        &provider,
         engine_core::ids::AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
         "alice@gmail.com",
         crate::SignInCredential::new("refresh".to_owned()),
         None,
         "google",
     )
+    .unwrap()
 }
 
 /// Signing in again replaces the account's providers only after the new ones have connected,

@@ -15,7 +15,7 @@ pub use crate::{
     contacts_write::ContactTarget,
     display_settings::DisplaySettings,
     draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importance::*, moved::*},
-    grant_refusals::GrantRefusals,
+    grant_refusals::{AccountGrant, GrantRefusals},
     helpers::export_file_name,
     invitations_fallback::ReplyPrompt,
     invitations_rsvp::InvitationResponse,

@@ -19,23 +19,34 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::SignInNumber;
-use crate::preferences::{replace_file, replace_file_flushed};
+use crate::{
+    Refusals,
+    preferences::{replace_file, replace_file_flushed},
+};
 
 /// The file's name, in the app data directory.
 const FILE_NAME: &str = "sign-in-refresh.json";
 
 /// Set while a request that presented the refresh token has no known answer.
 const SENDING: &str = "sending";
+/// How often the grant was refused since it last worked, and when.
+const REFUSALS: &str = "refusals";
+/// When a request was answered after one that was not. The next waits two minutes.
+const RECOVERED_AT: &str = "recovered_at";
+/// Since when the issuer has answered with errors that are not about the grant.
+const FAILING_SINCE: &str = "failing_since";
+/// Set once the engine would ask the person to sign in again.
+const NOTICE: &str = "notice";
 
 /// The members of a grant's record that are stored here. Every other one is a secret, describes
 /// the access token, which is in memory only, or means nothing in another process.
 const STORED: [&str; 6] = [
     SENDING,
-    "refusals",
-    "recovered_at",
+    REFUSALS,
+    RECOVERED_AT,
     "not_before",
-    "failing_since",
-    "notice",
+    FAILING_SINCE,
+    NOTICE,
 ];
 
 /// The refresh state of every account of one data directory.
@@ -179,6 +190,32 @@ impl RefreshStates {
     }
 }
 
+#[cfg(feature = "test-support")]
+impl RefreshStates {
+    /// Notes that the provider refused `account`'s refresh token `token` `count` times, the first
+    /// at `first` and the last at `last`, in seconds since the Unix epoch.
+    ///
+    /// # Panics
+    ///
+    /// The file could not be written.
+    pub fn refused_before(
+        &self,
+        account: &AccountId,
+        token: &Secret,
+        count: u32,
+        times: (i64, i64),
+    ) {
+        let (first, last) = times;
+        let refusals = serde_json::json!({ "count": count, "first": first, "last": last });
+        let entry = Entry {
+            token_sha256: Fingerprint::of(token),
+            state: RefreshState([(REFUSALS.to_owned(), refusals)].into_iter().collect()),
+        };
+        let _writing = self.writers();
+        self.change(account, Some(entry)).expect("stored");
+    }
+}
+
 /// The file.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -219,6 +256,33 @@ impl RefreshState {
             Some((name.to_owned(), value.clone()))
         });
         Self(stored.collect())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether it says more than that the sign-in recovered.
+    pub(super) fn has_tried_in_vain(&self) -> bool {
+        self.0.keys().any(|name| name != RECOVERED_AT)
+    }
+
+    /// Whether the issuer answered the last request with an error. A request that is out, or that
+    /// it asked to have later, says nothing of the kind.
+    pub(super) fn was_turned_down(&self) -> bool {
+        [REFUSALS, FAILING_SINCE, NOTICE]
+            .into_iter()
+            .any(|name| self.0.contains_key(name))
+    }
+
+    /// The refusals of the grant.
+    pub(super) fn refusals(&self) -> Refusals {
+        let number = |name: &str| self.0.get(REFUSALS)?.get(name)?.as_i64();
+        Refusals {
+            count: number("count").map_or(0, |count| count.try_into().unwrap_or(u32::MAX)),
+            first_at: number("first").unwrap_or_default(),
+            last_at: number("last").unwrap_or_default(),
+        }
     }
 
     /// Adds it to the `members` of a record. What is not stored here is not taken from the file

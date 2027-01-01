@@ -7,7 +7,7 @@ use engine_provider::WatchEvent;
 
 use super::*;
 use crate::{
-    graph::test_support::{ratcheting_token_endpoint, source_at},
+    graph::test_support::{ratcheting_token_endpoint, source_with_a_token},
     jmap::fake_server::{FakeJmap, SHARED},
     load_jmap_str,
 };
@@ -77,7 +77,7 @@ async fn every_connect_presents_the_token_current_then() {
     let server = FakeJmap::start();
     server.stream(MAIL_CHANGED);
     let (endpoint, minted) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let config = oauth_account(server.url());
 
     let mut first = connect_jmap_watcher(&config, Some(&tokens), None)

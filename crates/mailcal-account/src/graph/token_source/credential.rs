@@ -31,9 +31,8 @@ impl CredentialSource for GraphTokenSource {
     }
 
     /// Refreshes even when the cached token has not reached its stated expiry, because the
-    /// server has just refused it, and answers no replacement when that was refused too a moment
-    /// ago (`REPLACE_EVERY`). Anything but a token is never replaced: this source never
-    /// answers one. A refresh that answers the refused token again is no replacement, since
+    /// server has just refused it. Anything but a token is never replaced: this source never
+    /// answers one. Nor is a token under two minutes old, or one the refresh answers again, since
     /// presenting it again would only be refused again.
     async fn replace(
         &self,
@@ -44,13 +43,10 @@ impl CredentialSource for GraphTokenSource {
             return Ok(None);
         };
         let token = self
-            .access_token_replacing(refused.expose())
+            .access_token_replacing(refused)
             .await
             .map_err(|err| failure(&err))?;
-        if token == refused.expose() {
-            return Ok(None);
-        }
-        Ok(Some(Credential::bearer_for(self.username.clone(), token)))
+        Ok(token.map(|token| Credential::bearer_for(self.username.clone(), token)))
     }
 }
 

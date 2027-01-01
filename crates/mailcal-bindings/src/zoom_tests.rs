@@ -18,8 +18,8 @@ use crate::{
     SignInBrowserEnd, ZoomAccount, ZoomFailure, ZoomSection,
     account_page::browser::{Began, Pending, Start, Target},
     tests::{
-        ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle,
-        refused_twice_before, temp_data_dir, wait_until,
+        ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
+        wait_until,
     },
 };
 
@@ -300,29 +300,14 @@ fn a_rotated_refresh_token_is_stored_over_the_old_one() {
     assert_eq!(stored.email, "alice@example.com");
 }
 
-/// One refusal says nothing: the grant stays as it is, and there is no notice.
-#[test]
-fn a_grant_refused_once_is_not_ended() {
-    let (app, store) = booted("zoom-refused-once", Vec::new());
-    let (sink, id, sign_in) = connected(&app, "alice");
-    let refused = app
-        .runtime
-        .block_on(|| async { sink.sign_in_refused(&id, sign_in).await });
-
-    assert!(!refused.ask);
-    assert!(store.persisted.lock().unwrap().is_empty());
-    assert!(zoom_notices(&app).is_empty());
-}
-
 /// A grant Zoom refused often enough is stored as ended, and its notice says whose it is; a
 /// renewal after all takes both back.
 #[test]
 fn a_refused_grant_is_stored_as_ended() {
-    let dir = refused_twice_before("zoom-refused-grant", "alice@example.com@zoom.us");
-    let (app, store) = booted_in(&dir, Vec::new());
+    let (app, store) = booted("zoom-refused-grant", Vec::new());
     let (sink, id, sign_in) = connected(&app, "alice");
     app.runtime
-        .block_on(|| async { sink.sign_in_refused(&id, sign_in).await });
+        .block_on(|| async { sink.sign_in_needed(&id, sign_in).await });
 
     let stored =
         |at: usize| mailcal_account::load_zoom_str(&store.persisted.lock().unwrap()[at].1).unwrap();

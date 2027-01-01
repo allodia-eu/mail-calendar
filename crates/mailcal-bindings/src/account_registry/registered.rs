@@ -35,6 +35,12 @@ impl Registered {
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
+
+    /// Starts it on the access token its sign-in minted.
+    #[cfg(test)]
+    pub(crate) fn seed_access_token(&self, token: String, expires_at: time::OffsetDateTime) {
+        self.live.seed_access_token(token, expires_at);
+    }
 }
 
 impl Drop for Registered {
@@ -138,6 +144,9 @@ impl AccountRegistry {
     /// later of two with one id is the one there is.
     pub(crate) fn register_stored(&self, id: &str, opened: OpenedAccount) {
         let OpenedAccount { stored, live, .. } = self.with_stored_dav_starts(id, opened);
+        if let SignIn::Grant(credential) = &live.sign_in {
+            self.accounts.restored(id, credential);
+        }
         let mut entries = self.entries();
         entries.install(id, stored, live.sign_in.clone());
         self.live().insert(id.to_owned(), live);
@@ -162,9 +171,12 @@ impl AccountRegistry {
     pub(crate) fn remove(&self, id: &str) {
         self.forget_answers(id);
         self.forget_dav_starts(id);
-        let mut entries = self.entries();
-        entries.forget(id);
-        self.live().remove(id);
+        {
+            let mut entries = self.entries();
+            entries.forget(id);
+            self.live().remove(id);
+        }
+        self.accounts.forget_renewals(id);
     }
 
     /// `id` as the host's store has to hold it, or `None` for an account that is not registered or
@@ -215,6 +227,11 @@ impl AccountRegistry {
         let sign_in = trial.sign_in.number();
         let before = entries.sign_ins.get(id).map(SignIn::number);
         let gone = before.filter(|&before| before != sign_in);
+        // Before anything else can find it here. One that keeps the account's sign-in says nothing
+        // new about that.
+        if let SignIn::Grant(credential) = &trial.sign_in {
+            self.accounts.signed_in(id, credential);
+        }
         entries.install(id, stored, trial.sign_in);
         entries.given_up.remove(id);
         entries.trials.retain(|one| {

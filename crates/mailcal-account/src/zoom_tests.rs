@@ -5,7 +5,7 @@ use engine_provider::MeetingKey;
 use super::{AccountZoom, ZoomConfig, address_at, load_zoom_str};
 use crate::{
     Secret,
-    graph::token_source::test_support::{mock_token_endpoint, source_at},
+    graph::token_source::test_support::{mock_token_endpoint, source_at, source_with_a_token},
     http_fake::{self, Reply},
     tls::tls_with,
 };
@@ -82,7 +82,7 @@ async fn a_meeting_presents_the_current_token_and_replaces_a_refused_one() {
     let (endpoint, minted) = mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
     let (base, received) = http_fake::serve(http_fake::refused_then(made));
     let zoom = AccountZoom {
-        tokens: source_at(endpoint, None),
+        tokens: source_with_a_token(endpoint).await,
         tls: tls_with(&[]).unwrap(),
         base,
     };

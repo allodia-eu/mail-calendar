@@ -14,6 +14,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
+    time::Duration,
 };
 
 use super::signin_refused_tests::wait_for;
@@ -21,7 +22,7 @@ use crate::{
     LogLevel, MailcalApp,
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle,
-        refused_twice_before, temp_data_dir,
+        refused_before, temp_data_dir, wait_until,
     },
     tests_credential_ordering::{read_request, rotating_account},
 };
@@ -34,6 +35,9 @@ const REFUSED_FOR_NOW: (&str, &str) = (
     "400 Bad Request",
     r#"{"error":"invalid_grant","error_description":"try later","temporary":true}"#,
 );
+
+/// The request arrives, and the connection closes.
+const NO_ANSWER: (&str, &str) = ("", "");
 
 type Answer = (&'static str, &'static str);
 
@@ -57,6 +61,9 @@ impl TokenEndpoint {
                 let _ = read_request(&mut stream);
                 seen.fetch_add(1, Ordering::SeqCst);
                 let (status, body) = *says.lock().unwrap();
+                if status.is_empty() {
+                    continue;
+                }
                 let _ = stream.write_all(
                     format!(
                         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\
@@ -157,67 +164,50 @@ fn asks_after_launch(app: &MailcalApp, id: &str) -> bool {
     app.connectivity().signin_expired_accounts.contains(&id)
 }
 
-/// The refusals are counted across launches: the count is what is stored, and so is when the
-/// first one was.
+/// The stored refresh token of every account here.
+const TOKEN: &str = "original-refresh";
+
+/// The refusals are counted across launches, and the launch after the one that asked says so
+/// again, from its own first try.
 #[test]
 fn the_third_refusal_in_over_an_hour_asks_whichever_launch_it_falls_in() {
     let endpoint = TokenEndpoint::answering(REFUSED);
     let (config, id) = rotating_account("refused-thrice", endpoint.url.clone());
-    let dir = temp_data_dir("refused-thrice");
-    for launch_number in 1..=2 {
-        let app = launch(&dir, config.clone(), true);
-        assert!(
-            !asks_after_launch(&app, id.as_str()),
-            "launch {launch_number} asked"
-        );
+    let dir = refused_before("refused-thrice", id.as_str(), TOKEN, 1);
+    let app = launch(&dir, config.clone(), true);
+    assert!(!asks_after_launch(&app, id.as_str()), "the second asked");
+    quit(app);
+
+    let dir = refused_before("refused-thrice-after", id.as_str(), TOKEN, 2);
+    for (asked, headless) in [(2, true), (3, false)] {
+        let app = launch(&dir, config.clone(), headless);
+        assert!(asks_after_launch(&app, id.as_str()), "the third asks");
+        assert_eq!(endpoint.asked(), asked, "one try a launch");
+        assert_eq!(app.connectivity().signin_expired_accounts.len(), 1);
         quit(app);
     }
-    // Both were a moment ago; the first is put two hours back.
-    let stored = mailcal_account::preferences_path(&dir);
-    let mut prefs = mailcal_account::load_preferences(&stored);
-    let refusals = prefs
-        .sign_in_refusals
-        .get_mut(id.as_str())
-        .expect("stored refusals");
-    assert_eq!(refusals.grant.count, 2);
-    refusals.grant.first_at -= 2 * 60 * 60;
-    mailcal_account::save_preferences(&stored, &prefs).expect("stored");
-
-    let app = launch(&dir, config, false);
-    assert!(asks_after_launch(&app, id.as_str()), "the third asks");
-    assert_eq!(endpoint.asked(), 3);
 }
 
 /// The refusal that is one too many can come while the app is open, from the token source trying
 /// again by itself: no dial and no sync is there to say it, so it is said as it is answered.
 #[test]
 fn the_last_refusal_needed_asks_in_the_session_it_falls_in() {
-    let endpoint = TokenEndpoint::answering(REFUSED);
+    let endpoint = TokenEndpoint::answering(NO_ANSWER);
     let (config, id) = rotating_account("refused-meanwhile", endpoint.url.clone());
-    let dir = refused_twice_before("refused-meanwhile", id.as_str());
-    let stored = mailcal_account::preferences_path(&dir);
-    let mut prefs = mailcal_account::load_preferences(&stored);
-    let refusals = prefs.sign_in_refusals.get_mut(id.as_str()).unwrap();
-    refusals.grant.count = 1;
-    mailcal_account::save_preferences(&stored, &prefs).expect("stored");
-
+    let dir = refused_before("refused-meanwhile", id.as_str(), TOKEN, 2);
     let app = launch(&dir, config, false);
-    let account = id;
-    let id = account.as_str().to_owned();
-    assert!(!asks_after_launch(&app, &id), "the second does not ask");
+    let id = id.as_str().to_owned();
+    assert!(!asks_after_launch(&app, &id), "a lost answer is no refusal");
     wait_for("the account to wait for a retry", || {
         app.disconnected.lock().unwrap().contains(&id)
     });
 
-    let sign_in = app.registry.sign_in(&id);
-    let sink = crate::token_sink::token_sink(&app.credential_store);
-    let refused = app
-        .runtime
-        .block_on(|| async { sink.sign_in_refused(&account, sign_in).await });
-    assert!(refused.ask);
-    wait_for("the person to be asked", || {
+    *endpoint.answer.lock().unwrap() = REFUSED;
+    // The source asks again after five seconds.
+    let asked = wait_until(Duration::from_secs(20), || {
         app.connectivity().signin_expired_accounts == [id.clone()]
     });
+    assert!(asked, "the third refusal asked nobody");
     assert!(app.connectivity().unreachable_accounts.is_empty());
     // Taken out just after the ask; left in, a Refresh presents the refused grant for nothing.
     wait_for("the account to leave the retry queue", || {
@@ -225,28 +215,36 @@ fn the_last_refusal_needed_asks_in_the_session_it_falls_in() {
     });
 }
 
-/// Any successful renewal forgets the refusals before it.
+/// Two refusals of the grant and two of the tokens it brings, over more than an hour, are not
+/// three of either: nobody is asked. The third of the grant asks, once.
 #[test]
-fn a_renewal_forgets_the_refusals_before_it() {
+fn refusals_by_the_provider_and_by_the_server_are_not_added_up() {
     let endpoint = TokenEndpoint::answering(REFUSED);
-    let (config, id) = rotating_account("renewed", endpoint.url.clone());
-    let dir = temp_data_dir("renewed");
-    let refusals_after = |app: Arc<MailcalApp>| {
-        quit(app);
-        mailcal_account::load_preferences(mailcal_account::preferences_path(&dir))
+    let (config, id) = rotating_account("refused-by-both", endpoint.url.clone());
+    for (grants, asks) in [(1, false), (2, true)] {
+        let dir = refused_before("refused-by-both", id.as_str(), TOKEN, grants);
+        let mut prefs = mailcal_account::Preferences::default();
+        let now = time::OffsetDateTime::now_utc();
+        let refusals = mailcal_account::SignInRefusals::default()
+            .and_a_token(now - time::Duration::hours(2))
+            .and_a_token(now - time::Duration::hours(1));
+        prefs
             .sign_in_refusals
-            .get(id.as_str())
-            .map(|refusals| refusals.grant.count)
-    };
-    let app = launch(&dir, config.clone(), true);
-    assert_eq!(refusals_after(app), Some(1));
+            .insert(id.as_str().to_owned(), refusals);
+        mailcal_account::save_preferences(mailcal_account::preferences_path(&dir), &prefs)
+            .expect("stored");
 
-    *endpoint.answer.lock().unwrap() = (
-        "200 OK",
-        r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#,
-    );
-    let app = launch(&dir, config, true);
-    assert_eq!(refusals_after(app), None);
+        let app = launch(&dir, config.clone(), false);
+        assert_eq!(
+            asks_after_launch(&app, id.as_str()),
+            asks,
+            "{grants} before"
+        );
+        quit(app);
+        let stored = mailcal_account::load_preferences(mailcal_account::preferences_path(&dir));
+        let tokens = stored.sign_in_refusals[id.as_str()].tokens.count;
+        assert_eq!(tokens, 2, "the provider's refusal counted as the server's");
+    }
 }
 
 /// Once it is asked about, the account no longer reads as one that cannot be reached, and a token
@@ -255,7 +253,7 @@ fn a_renewal_forgets_the_refusals_before_it() {
 fn a_grant_renewed_after_all_withdraws_the_question() {
     let endpoint = TokenEndpoint::answering(REFUSED);
     let (config, id) = rotating_account("renewed-after-all", endpoint.url.clone());
-    let dir = refused_twice_before("renewed-after-all", id.as_str());
+    let dir = refused_before("renewed-after-all", id.as_str(), TOKEN, 2);
     let app = launch(&dir, config, false);
     let id = id.as_str().to_owned();
     assert!(asks_after_launch(&app, &id));
@@ -265,8 +263,13 @@ fn a_grant_renewed_after_all_withdraws_the_question() {
         "a Refresh presents the refused grant for nothing"
     );
 
+    // What the source's own try an hour later leaves, and tells.
     let account = engine_api::AccountId::try_from(id.as_str()).unwrap();
     let sign_in = app.registry.sign_in(&id);
+    app.registry.tokens(&id).seed_access_token(
+        "AT".to_owned(),
+        time::OffsetDateTime::now_utc() + time::Duration::hours(1),
+    );
     let sink = crate::token_sink::token_sink(&app.credential_store);
     app.runtime
         .block_on(|| async { sink.sign_in_renewed(&account, sign_in, true).await });
@@ -310,7 +313,7 @@ fn a_server_that_keeps_refusing_tokens_just_minted_is_asked_about_in_the_end() {
     let stored = mailcal_account::preferences_path(&dir);
     let mut prefs = mailcal_account::load_preferences(&stored);
     let refusals = prefs.sign_in_refusals.get_mut(&id).unwrap();
-    assert_eq!((refusals.tokens.count, refusals.grant.count), (1, 0));
+    assert_eq!(refusals.tokens.count, 1);
     refusals.tokens.count = 2;
     refusals.tokens.first_at -= 60 * 60;
     refusals.tokens.last_at -= 30 * 60;

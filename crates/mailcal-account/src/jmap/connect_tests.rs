@@ -17,7 +17,7 @@ use crate::{
     InsecureCause,
     graph::test_support::{
         dead_grant_token_endpoint, flaky_token_endpoint, ratcheting_token_endpoint,
-        refused_token_endpoint, source_at,
+        refused_token_endpoint, source_at, source_with_a_token,
     },
     imap_credentials::NO_TOKEN_SOURCE,
     jmap::{
@@ -72,7 +72,7 @@ fn presented(server: &FakeJmap) -> Vec<String> {
 async fn an_oauth_account_presents_its_current_token_and_after_a_refusal_the_replacement() {
     let server = FakeJmap::start();
     let (endpoint, minted) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let provider =
         connect_jmap_calendar_provider(&oauth_account(server.url()), Some(&tokens), None)
             .await
@@ -145,7 +145,7 @@ async fn an_unreachable_token_endpoint_fails_the_connect_without_a_refused_sign_
 async fn a_refused_replacement_is_an_authentication_failure_after_one_refresh() {
     let server = FakeJmap::start();
     let (endpoint, minted) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let provider =
         connect_jmap_calendar_provider(&oauth_account(server.url()), Some(&tokens), None)
             .await
@@ -172,7 +172,7 @@ async fn a_refused_replacement_is_an_authentication_failure_after_one_refresh() 
 async fn the_contact_book_stays_bound_after_a_replaced_token() {
     let server = FakeJmap::start();
     let (endpoint, _) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let providers =
         connect_jmap_contact_providers(&oauth_account(server.url()), Some(&tokens), None)
             .await
@@ -196,7 +196,7 @@ async fn the_contact_book_stays_bound_after_a_replaced_token() {
 async fn a_shared_mailbox_stays_bound_after_a_replaced_token() {
     let server = FakeJmap::start();
     let (endpoint, _) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let shared = SharedAccountId::try_from(SHARED).unwrap();
     let provider =
         connect_jmap_calendar_provider(&oauth_account(server.url()), Some(&tokens), Some(&shared))

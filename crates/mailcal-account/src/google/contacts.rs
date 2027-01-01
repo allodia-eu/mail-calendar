@@ -110,7 +110,7 @@ pub async fn connect_google_contact_providers(
 mod tests {
     use engine_core::{ids::AccountId, sync::SyncScope};
     use engine_provider::{Provider, WriteGuard};
-    use mailcal_oauth::{GOOGLE_SCOPES, OAuthClient, OAuthProviderConfig};
+    use mailcal_oauth::{GOOGLE_SCOPES, OAuthProviderConfig};
 
     use super::*;
 
@@ -122,13 +122,14 @@ mod tests {
             GOOGLE_SCOPES,
         );
         GraphTokenSource::from_parts(
-            OAuthClient::new(provider).unwrap(),
+            &provider,
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
             crate::SignInCredential::new("refresh".to_owned()),
             None,
             "google",
         )
+        .unwrap()
     }
 
     fn provider(

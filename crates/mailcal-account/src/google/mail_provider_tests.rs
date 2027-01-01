@@ -29,7 +29,9 @@ use super::super::{
 };
 use crate::{
     GmailKeywordNaming, GraphTokenSource,
-    graph::test_support::{mock_token_endpoint, refused_token_endpoint, source_at},
+    graph::test_support::{
+        mock_token_endpoint, refused_token_endpoint, source_at, source_with_a_token,
+    },
     http_fake::{self, Reply},
     tls::tls_with,
 };
@@ -145,7 +147,8 @@ async fn an_imap_side_signing_in_as_another_account_fails_the_read() {
 /// replaced once and the request sent again, on the same client.
 #[tokio::test]
 async fn each_request_presents_the_current_token_and_a_refused_one_is_replaced() {
-    let (tokens, minted) = tokens(vec![http_fake::minted(1), http_fake::minted(2)]);
+    let (endpoint, minted) = mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
+    let tokens = source_with_a_token(endpoint).await;
     let (base, received) = http_fake::serve(vec![
         Reply::RefusedBearer,
         Reply::Json(LABELS.to_owned()),

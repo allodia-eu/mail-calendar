@@ -23,6 +23,8 @@ impl MailcalApp {
     /// and every removed one erased, for the host's log; what is not goes with the process, and its
     /// account asks to be signed in again at the next launch.
     ///
+    /// A renewal still under way is waited for too, within the same two seconds.
+    ///
     /// A host calls it where it calls [`Self::finish_saving_settings`], after that:
     ///
     /// - **macOS, Linux and Windows**: as the app quits, on the thread it quits on, since nothing
@@ -32,7 +34,7 @@ impl MailcalApp {
     /// - **Android**: in the activity's `onStop`, off the main thread. Nobody waits for it.
     ///
     /// Nearly always nothing is unsaved: then it returns at once, and the store is not asked. It
-    /// asks no server. A person who declined to have a sign-in stored
+    /// begins no request to a server. A person who declined to have a sign-in stored
     /// ([`CredentialStoreError::Declined`](crate::CredentialStoreError::Declined)) is asked once
     /// more by each call. Once they decline one, no other that was declined is offered in that
     /// call.
@@ -40,9 +42,33 @@ impl MailcalApp {
     /// Safe to call twice, also at the same time. After it returns the core may be dropped or go on
     /// being used, whatever it answered: a store that had not answered yet is waited for by nobody.
     pub fn store_unsaved_sign_ins(&self) -> bool {
-        self.credential_store
-            .store_refused_within(Offer::Everything, LONGEST_WAIT)
+        self.finish_sign_ins(Offer::Everything)
     }
+}
+
+impl MailcalApp {
+    /// Waits for the renewals under way, whose refresh token may be spent by now, then stores what
+    /// is unsaved of `offer`, for no longer than [`LONGEST_WAIT`] in all. Answers whether every
+    /// sign-in is stored.
+    pub(crate) fn finish_sign_ins(&self, offer: Offer) -> bool {
+        let now = Instant::now();
+        let until = now + LONGEST_WAIT;
+        self.finish_renewals(now + for_renewals(LONGEST_WAIT));
+        let left = until.saturating_duration_since(Instant::now());
+        self.credential_store.store_refused_within(offer, left)
+    }
+
+    pub(crate) fn finish_renewals(&self, until: Instant) {
+        let registry = &self.registry;
+        self.runtime
+            .block_on(|| async move { registry.finish_renewals(until).await });
+    }
+}
+
+/// What renewals under way may take of `limit`: one that hangs leaves the store time to take what
+/// it refused before.
+fn for_renewals(limit: Duration) -> Duration {
+    limit * 3 / 4
 }
 
 impl CredentialWrites {
@@ -65,10 +91,13 @@ impl CredentialWrites {
         answered && self.documents().every_refused(Offer::Everything).is_empty()
     }
 
-    /// [`Self::store_refused_within`] as a core ends, by the time this answers. Asks nobody again
-    /// what they declined, and waits no more for a store that has not answered since somebody last
-    /// stopped waiting for it.
-    pub(crate) fn store_refused_at_the_end(self: &Arc<Self>) -> Instant {
+    /// [`Self::store_refused_within`] as a core ends, by the time this answers, after `finish`,
+    /// which is given that time. Asks nobody again what they declined, and waits no more for a
+    /// store that has not answered since somebody last stopped waiting for it.
+    pub(crate) fn store_refused_at_the_end(
+        self: &Arc<Self>,
+        finish: impl FnOnce(Instant),
+    ) -> Instant {
         let now = Instant::now();
         let given_up =
             self.given_up.load(Ordering::Relaxed) && !self.documents().changes().none_by(now);
@@ -77,8 +106,11 @@ impl CredentialWrites {
         } else {
             LONGEST_WAIT
         };
-        self.store_refused_within(Offer::NotDeclined, limit);
-        now + limit
+        let until = now + limit;
+        finish(now + for_renewals(limit));
+        let left = until.saturating_duration_since(Instant::now());
+        self.store_refused_within(Offer::NotDeclined, left);
+        until
     }
 
     /// Offers the store what it refused, once, on a thread of its own, which drops `until_ended`

@@ -328,8 +328,8 @@ pub struct Preferences {
     /// [`Preferences::set_folder_depth`].
     #[serde(default)]
     pub deeper_folders: BTreeMap<String, BTreeMap<String, SyncDepth>>,
-    /// How often each account's stored sign-in was refused since it last worked, by account id;
-    /// an account whose sign-in works has no entry (`docs/provider-oauth.md` rule 12).
+    /// How often each account's server refused its stored sign-in since it last worked, by account
+    /// id; an account whose sign-in works has no entry (`docs/provider-oauth.md` rule 12).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sign_in_refusals: BTreeMap<String, SignInRefusals>,
     /// The searches the person ran recently, newest first (`docs/search.md`, rule 11).

@@ -61,6 +61,11 @@ impl Live {
         }
     }
 
+    /// What the account's adapters mint access tokens from, to be used without a lock held.
+    pub(super) fn source(&self) -> Option<Arc<GraphTokenSource>> {
+        self.tokens.clone()
+    }
+
     /// What the account's adapters mint access tokens from.
     #[cfg(test)]
     pub(crate) fn tokens(&self) -> Option<&Arc<GraphTokenSource>> {

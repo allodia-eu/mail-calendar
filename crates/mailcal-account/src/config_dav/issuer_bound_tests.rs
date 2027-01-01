@@ -8,7 +8,7 @@ use engine_provider::{
 };
 
 use super::IssuerBound;
-use crate::graph::test_support::{ratcheting_token_endpoint, source_at};
+use crate::graph::test_support::{ratcheting_token_endpoint, source_at, source_with_a_token};
 
 fn bound(tokens: &Arc<crate::GraphTokenSource>, listed: &[&str]) -> IssuerBound {
     IssuerBound {
@@ -30,7 +30,7 @@ fn token(credential: &Credential) -> &str {
 #[tokio::test]
 async fn the_calendar_and_the_mailbox_share_the_accounts_source_and_its_refresh() {
     let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let calendar = bound(&tokens, &[]);
     let dav = Origin::new("https", "dav.example.net", 443);
     let imap = Origin::new("imaps", "imap.example.net", 993);

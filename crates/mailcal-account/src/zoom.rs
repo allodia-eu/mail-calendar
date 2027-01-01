@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use engine_api::{Conference, ConferenceService, MeetingRequest, MeetingService};
 use engine_provider::{Credential, CredentialSource, FixedCredential, ProviderResult};
 use engine_tls::TlsClientConfig;
-use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
+use mailcal_oauth::OAuthProviderConfig;
 use provider_zoom::ZoomMeetings;
 use serde::Deserialize;
 
@@ -122,17 +122,16 @@ pub fn zoom_token_source(
     let account = config
         .account_id()
         .map_err(|err| AccountError::Zoom(err.to_string()))?;
-    let oauth = OAuthClient::new(config.provider_config())
-        .map_err(|err| AccountError::Zoom(err.to_string()))?;
-    Ok(GraphTokenSource::from_parts(
-        oauth,
+    GraphTokenSource::from_parts(
+        &config.provider_config(),
         account,
         &config.email,
         credential
             .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
         sink,
         "zoom",
-    ))
+    )
+    .map_err(AccountError::Zoom)
 }
 
 /// The address Zoom names the user of `access_token` by, asked once at sign-in, before the

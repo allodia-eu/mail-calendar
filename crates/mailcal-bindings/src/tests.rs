@@ -108,18 +108,17 @@ pub(crate) fn temp_data_dir(name: &str) -> std::path::PathBuf {
     path
 }
 
-/// A data directory whose preferences say `id`'s grant was refused twice, two hours ago: the next
-/// refusal is the one to ask about.
-pub(crate) fn refused_twice_before(name: &str, id: &str) -> std::path::PathBuf {
+/// A data directory that says `id`'s provider refused its refresh token `token` `times`, the first
+/// two hours ago and the last an hour ago: a third is the one to ask about.
+pub(crate) fn refused_before(name: &str, id: &str, token: &str, times: u32) -> std::path::PathBuf {
     let dir = temp_data_dir(name);
-    let mut prefs = mailcal_account::Preferences::default();
-    let before = time::OffsetDateTime::now_utc() - time::Duration::hours(2);
-    let refusals = mailcal_account::SignInRefusals::default()
-        .and_the_grant(before)
-        .and_the_grant(before);
-    prefs.sign_in_refusals.insert(id.to_owned(), refusals);
-    mailcal_account::save_preferences(mailcal_account::preferences_path(&dir), &prefs)
-        .expect("stored");
+    let before = (time::OffsetDateTime::now_utc() - time::Duration::hours(2)).unix_timestamp();
+    mailcal_account::RefreshStates::of(&dir).refused_before(
+        &engine_api::AccountId::try_from(id).expect("an account id"),
+        &engine_provider::Secret::new(token),
+        times,
+        (before, before + 60 * 60),
+    );
     dir
 }
 

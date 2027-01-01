@@ -1,5 +1,5 @@
-//! What a token source makes of a refresh token the server refused: the host decides whether the
-//! person is asked, every caller hears the same, and the token is tried again until it is taken.
+//! What an account whose sign-in cannot be renewed hears, and when its host is told to ask the
+//! person: the engine's schedule as this app reads it, on a clock the test moves.
 
 use std::sync::{
     Mutex,
@@ -7,146 +7,119 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
+use engine_provider::{
+    Credential, CredentialProtocol, CredentialRequest, CredentialSource, Origin,
+};
 use mailcal_oauth::GrantedScopes;
+use tempfile::TempDir;
 
 use super::{
-    failure::{FailureKind, MAYBE_PROCESSED_COOLDOWN},
     test_support::{
-        dead_grant_token_endpoint, source_at, source_sharing, token_endpoint, unique_account,
+        HandClock, dead_grant_token_endpoint, flaky_token_endpoint, form_value, source_at,
+        source_sharing, token_endpoint, unique_account,
     },
     *,
 };
 use crate::http_fake::Reply;
 
-/// Waits, and does not ask.
-const WAITS: RefusedGrant = RefusedGrant {
-    ask: false,
-    next_try: Duration::minutes(1),
-};
+const REFUSED: &str = r#"{"error":"invalid_grant"}"#;
+const MINUTE: u64 = 60;
+const HOUR: u64 = 60 * MINUTE;
 
-/// A host that answers every refusal alike, and what it was told.
-struct Host {
-    answer: RefusedGrant,
-    refused: AtomicUsize,
+/// What a host was told.
+#[derive(Default)]
+struct Told {
+    rotated: Mutex<Vec<String>>,
     needed: AtomicUsize,
     renewed: Mutex<Vec<bool>>,
 }
 
-impl Host {
-    fn answering(answer: RefusedGrant) -> Arc<Self> {
-        Arc::new(Self {
-            answer,
-            refused: AtomicUsize::new(0),
-            needed: AtomicUsize::new(0),
-            renewed: Mutex::default(),
-        })
+impl Told {
+    fn needed(&self) -> bool {
+        self.needed.load(Ordering::SeqCst) > 0
     }
 
-    fn sink(self: &Arc<Self>) -> Arc<dyn TokenSink> {
-        Arc::clone(self) as Arc<dyn TokenSink>
+    fn renewed(&self) -> Vec<bool> {
+        self.renewed.lock().unwrap().clone()
     }
 }
 
 #[async_trait]
-impl TokenSink for Host {
-    async fn refresh_token_rotated(&self, _: &AccountId, _: SignInNumber, _: &str) {}
+impl TokenSink for Told {
+    async fn refresh_token_rotated(&self, _: &AccountId, _: SignInNumber, token: &str) {
+        self.rotated.lock().unwrap().push(token.to_owned());
+    }
 
     async fn scopes_granted(&self, _: &AccountId, _: SignInNumber, _: &GrantedScopes) {}
-
-    async fn sign_in_refused(&self, _: &AccountId, _: SignInNumber) -> RefusedGrant {
-        self.refused.fetch_add(1, Ordering::SeqCst);
-        self.answer
-    }
 
     async fn sign_in_needed(&self, _: &AccountId, _: SignInNumber) {
         self.needed.fetch_add(1, Ordering::SeqCst);
     }
 
-    async fn sign_in_renewed(&self, _: &AccountId, _: SignInNumber, was_refused: bool) {
-        self.renewed.lock().unwrap().push(was_refused);
+    async fn sign_in_renewed(&self, _: &AccountId, _: SignInNumber, had_none: bool) {
+        self.renewed.lock().unwrap().push(had_none);
     }
 }
 
-/// A token endpoint answering `400` with `body`, and how often it was asked.
-fn refusing_with(body: &'static str) -> (String, Arc<AtomicUsize>) {
-    token_endpoint(move |_| Reply::Status("400 Bad Request", body.to_owned()))
+/// One account on one device, across its launches.
+struct Device {
+    dir: TempDir,
+    clock: Arc<HandClock>,
+    account: AccountId,
+    endpoint: String,
 }
 
-/// One refusal is counted once however many callers it is served to, and each of them hears what
-/// the host decided: asked, or waiting.
-#[tokio::test]
-async fn a_refusal_is_told_once_and_every_caller_hears_what_the_host_decided() {
-    for ask in [false, true] {
-        let answer = RefusedGrant { ask, ..WAITS };
-        let host = Host::answering(answer);
-        let (endpoint, hits) = dead_grant_token_endpoint();
-        let source = source_at(endpoint, Some(host.sink()));
-
-        for _ in 0..4 {
-            let err = source.access_token().await.unwrap_err();
-            assert_eq!(
-                matches!(err, AccountError::SigninRejected(_)),
-                ask,
-                "{err:?}"
-            );
+impl Device {
+    fn with(endpoint: String) -> Self {
+        Self {
+            dir: TempDir::new().expect("a directory"),
+            clock: HandClock::new(),
+            account: unique_account(),
+            endpoint,
         }
+    }
 
-        assert_eq!(hits.load(Ordering::SeqCst), 1, "asked the server again");
-        assert_eq!(host.refused.load(Ordering::SeqCst), 1, "counted again");
-        assert_eq!(
-            source.last_failure(),
-            Some((
-                FailureKind::Refused(answer),
-                answer.next_try.whole_seconds()
-            )),
+    /// The account as a launch opens it, stored with `token`.
+    fn launch(&self, token: &str) -> (Arc<GraphTokenSource>, Arc<Told>) {
+        let credential = SignInCredential::on_clock(token.to_owned(), self.clock.clone());
+        credential.restored(Some(&RefreshStates::of(self.dir.path())), &self.account);
+        self.open(credential)
+    }
+
+    /// One core over `credential`.
+    fn open(&self, credential: SignInCredential) -> (Arc<GraphTokenSource>, Arc<Told>) {
+        let told = Arc::new(Told::default());
+        let (account, sink) = (
+            self.account.clone(),
+            Arc::clone(&told) as Arc<dyn TokenSink>,
         );
+        let source = source_sharing(credential, account, self.endpoint.clone(), Some(sink));
+        (source, told)
+    }
+
+    /// Lets `seconds` pass, for the schedule and for the task that asks again by itself.
+    async fn pass(&self, seconds: u64) {
+        // The task has to be asleep before the clock is moved past its wait.
+        tokio::task::yield_now().await;
+        self.clock.pass(seconds);
+        tokio::time::pause();
+        tokio::time::advance(std::time::Duration::from_secs(seconds + 2)).await;
+        tokio::time::resume();
     }
 }
 
-/// Neither a refusal the server calls temporary nor one of the scopes says anything about the
-/// grant, so the host is not told and the account waits as after any refresh that did not work.
-#[tokio::test]
-async fn a_passing_refusal_and_a_refused_scope_are_not_refusals_of_the_grant() {
-    for body in [
-        r#"{"error":"invalid_grant","temporary":true}"#,
-        r#"{"error":"invalid_scope"}"#,
-        r#"{"error":"invalid_client"}"#,
-    ] {
-        let host = Host::answering(RefusedGrant::NOW);
-        let (endpoint, _hits) = refusing_with(body);
-        let source = source_at(endpoint, Some(host.sink()));
-
-        let err = source.access_token().await.unwrap_err();
-
-        assert!(matches!(err, AccountError::Graph(_)), "{body}: {err:?}");
-        assert_eq!(host.refused.load(Ordering::SeqCst), 0, "{body}");
-        assert_eq!(
-            source.last_failure().map(|(_, seconds)| seconds),
-            Some(MAYBE_PROCESSED_COOLDOWN.whole_seconds()),
-        );
-    }
+/// A token endpoint answering what `answer` holds: an error body, or a token when it is empty.
+fn endpoint_saying(answer: &Arc<Mutex<&'static str>>) -> (String, Arc<AtomicUsize>) {
+    let answer = Arc::clone(answer);
+    token_endpoint(move |_| match *answer.lock().unwrap() {
+        "" => Reply::Json(
+            r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#.to_owned(),
+        ),
+        error => Reply::Status("400 Bad Request", error.to_owned()),
+    })
 }
 
-/// With no host to count refusals, the person making the sign-in is told.
-#[tokio::test]
-async fn a_refusal_nobody_counts_is_said_at_once() {
-    let (endpoint, _hits) = dead_grant_token_endpoint();
-    let source = source_at(endpoint, None);
-    let err = source.access_token().await.unwrap_err();
-    assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
-}
-
-/// Lets `wait` pass, for the pause after a failure and for the task that tries again after it.
-async fn pass(source: &GraphTokenSource, wait: Duration) {
-    // The task has to be asleep before the clock is moved past its wait.
-    tokio::task::yield_now().await;
-    source.backdate_failure(wait);
-    tokio::time::pause();
-    tokio::time::advance(wait.unsigned_abs() + std::time::Duration::from_secs(2)).await;
-    tokio::time::resume();
-}
-
-/// Waits for `done`, which the task that tries again brings about over the network.
+/// Waits for `done`, which a task brings about over the network.
 async fn eventually(done: impl Fn() -> bool, what: &str) {
     let waited = tokio::time::timeout(std::time::Duration::from_secs(20), async {
         while !done() {
@@ -156,131 +129,297 @@ async fn eventually(done: impl Fn() -> bool, what: &str) {
     waited.await.unwrap_or_else(|_| panic!("{what}"));
 }
 
-/// A token endpoint answering `400` with `body` the first `times` and a token after that.
-fn refusing_for(times: usize, body: &'static str) -> (String, Arc<AtomicUsize>) {
-    let mut asked = 0;
-    token_endpoint(move |_| {
-        asked += 1;
-        if asked <= times {
-            Reply::Status("400 Bad Request", body.to_owned())
-        } else {
-            Reply::Json(
-                r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#.to_owned(),
-            )
-        }
-    })
+fn waits(err: &AccountError) -> bool {
+    matches!(err, AccountError::Graph(_))
 }
 
-/// The refused token is tried again with nobody asking for it, and the renewal is told. One the
-/// server refused for now is too, a minute later: that is the refusal it expects to take back.
+/// Three refusals over an hour ask the person, two before a restart and one after it. A launch then
+/// knows at once, tries once all the same, and a renewal takes the question back.
 #[tokio::test]
-async fn a_refused_token_is_tried_again_by_itself_and_its_renewal_is_told() {
-    for (body, wait) in [
-        (r#"{"error":"invalid_grant"}"#, WAITS.next_try),
-        (
-            r#"{"error":"invalid_grant","temporary":true}"#,
-            MAYBE_PROCESSED_COOLDOWN,
-        ),
+async fn three_refusals_over_an_hour_ask_across_restarts_and_a_renewal_takes_it_back() {
+    let answer = Arc::new(Mutex::new(REFUSED));
+    let (endpoint, hits) = endpoint_saying(&answer);
+    let device = Device::with(endpoint);
+
+    let (source, told) = device.launch("rt");
+    assert!(waits(&source.access_token().await.unwrap_err()));
+    device.clock.pass(2 * MINUTE);
+    assert!(waits(&source.access_token().await.unwrap_err()));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    assert_eq!(source.sign_in_credential().standing(), GrantStanding::Waits);
+    assert!(!told.needed());
+    drop(source);
+
+    device.clock.pass(HOUR);
+    let (source, told) = device.launch("rt");
+    let err = source.access_token().await.unwrap_err();
+    assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
+    assert!(told.needed());
+    drop(source);
+
+    *answer.lock().unwrap() = "";
+    device.clock.pass(MINUTE);
+    let (source, told) = device.launch("rt");
+    assert_eq!(source.sign_in_credential().standing(), GrantStanding::Over);
+    assert_eq!(source.access_token().await.unwrap(), "AT");
+    assert_eq!(
+        source.sign_in_credential().standing(),
+        GrantStanding::Renews
+    );
+    assert_eq!((told.needed(), told.renewed()), (false, vec![true]));
+    assert_eq!(hits.load(Ordering::SeqCst), 4);
+}
+
+/// The engine would have the person sign in again after a day of errors, and then at the first
+/// refusal. A new sign-in may mend neither, so the account has trouble connecting.
+#[tokio::test]
+async fn a_day_of_errors_and_one_refusal_after_it_ask_nobody() {
+    let answer = Arc::new(Mutex::new(r#"{"error":"invalid_client"}"#));
+    let (endpoint, _) = endpoint_saying(&answer);
+    let device = Device::with(endpoint);
+    let (source, told) = device.launch("rt");
+    for _ in 0..26 {
+        assert!(waits(&source.access_token().await.unwrap_err()));
+        device.clock.pass(HOUR);
+    }
+    *answer.lock().unwrap() = REFUSED;
+    let err = source.access_token().await.unwrap_err();
+    assert!(waits(&err), "{err:?}");
+    assert_eq!(source.sign_in_credential().standing(), GrantStanding::Waits);
+    assert!(!told.needed());
+}
+
+/// Nobody is asked while the access token there is still works.
+#[tokio::test]
+async fn refusals_ask_nobody_while_an_access_token_works() {
+    let (endpoint, hits) = dead_grant_token_endpoint();
+    let device = Device::with(endpoint);
+    let (source, told) = device.launch("rt");
+    source.seed_access_token(
+        "AT-OLD".to_owned(),
+        OffsetDateTime::now_utc() + time::Duration::hours(10),
+    );
+    device.clock.pass(8 * HOUR);
+    for _ in 0..4 {
+        assert_eq!(source.access_token().await.unwrap(), "AT-OLD");
+        source.finish().await;
+        device.clock.pass(25 * MINUTE);
+    }
+    assert!(hits.load(Ordering::SeqCst) >= 3);
+    assert_eq!(
+        source.sign_in_credential().standing(),
+        GrantStanding::Renews
+    );
+    assert!(!told.needed());
+
+    device.clock.pass(HOUR);
+    let err = source.access_token().await.unwrap_err();
+    assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
+    assert!(told.needed());
+}
+
+/// Whoever is signing in hears of a refusal at once: no account has the sign-in yet, so there is
+/// nothing to wait with.
+#[tokio::test]
+async fn a_refusal_of_a_sign_in_being_tried_is_said_at_once() {
+    let (endpoint, _) = dead_grant_token_endpoint();
+    let source = source_at(endpoint, None);
+    let err = source.access_token().await.unwrap_err();
+    assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
+}
+
+/// A request without an answer may have been processed. The same refresh token is presented again,
+/// seconds later and after a restart, and it counts as no refusal.
+#[tokio::test]
+async fn a_lost_answer_is_asked_for_again_with_the_same_token_and_is_no_refusal() {
+    let presented = Arc::new(Mutex::new(Vec::new()));
+    let (seen, mut asked) = (Arc::clone(&presented), 0);
+    let (endpoint, _) = token_endpoint(move |request| {
+        let token = form_value(&request.body, "refresh_token").unwrap_or_default();
+        seen.lock().unwrap().push(token);
+        asked += 1;
+        // The engine repeats an unanswered request at once, before its first wait.
+        if asked <= 2 {
+            Reply::HangUp
+        } else {
+            Reply::Json(
+                r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"rt-2"}"#
+                    .to_owned(),
+            )
+        }
+    });
+    let device = Device::with(endpoint);
+    let (source, told) = device.launch("rt-1");
+    assert!(waits(&source.access_token().await.unwrap_err()));
+    let credential = source.sign_in_credential();
+    assert_eq!(credential.standing(), GrantStanding::Renews);
+    assert!(!credential.record().was_refused());
+    drop(source);
+    assert!(!told.needed());
+
+    device.clock.pass(20);
+    let (source, told) = device.launch("rt-1");
+    assert_eq!(source.access_token().await.unwrap(), "AT");
+    assert_eq!(*presented.lock().unwrap(), ["rt-1"; 3]);
+    assert_eq!(*told.rotated.lock().unwrap(), ["rt-2"]);
+}
+
+/// Whatever keeps an account without a token, it is asked for again with nobody asking for it, and
+/// the host is told that it was without one.
+#[tokio::test]
+async fn a_token_is_asked_for_again_by_itself_and_the_renewal_is_told() {
+    for (error, wait) in [
+        (REFUSED, MINUTE),
+        (r#"{"error":"invalid_grant","temporary":true}"#, MINUTE),
+        (r#"{"error":"invalid_client"}"#, 10 * MINUTE),
     ] {
-        let host = Host::answering(WAITS);
-        let (endpoint, hits) = refusing_for(1, body);
-        let source = source_at(endpoint, Some(host.sink()));
-        assert!(source.access_token().await.is_err());
-        assert_eq!(hits.load(Ordering::SeqCst), 1, "{body}");
+        let answer = Arc::new(Mutex::new(error));
+        let (endpoint, hits) = endpoint_saying(&answer);
+        let device = Device::with(endpoint);
+        let (source, told) = device.launch("rt");
+        assert!(waits(&source.access_token().await.unwrap_err()), "{error}");
+        *answer.lock().unwrap() = "";
 
-        pass(&source, wait).await;
-        eventually(
-            || !host.renewed.lock().unwrap().is_empty(),
-            "the token was never tried again",
-        )
-        .await;
+        device.pass(wait).await;
+        eventually(|| !told.renewed().is_empty(), "it was never asked for").await;
 
-        assert_eq!(*host.renewed.lock().unwrap(), [true], "{body}");
+        assert_eq!(told.renewed(), [true], "{error}");
         assert_eq!(source.access_token().await.unwrap(), "AT");
-        assert!(source.last_failure().is_none());
+        assert_eq!(hits.load(Ordering::SeqCst), 2, "{error}");
     }
 }
 
-/// Two cores of one process share a sign-in, and the refusal that is one too many answers a
-/// request of only one of them. The other hears that the person is asked at its own next try, or
-/// it would go on showing an account that waits.
+/// Two cores share a sign-in, and the last refusal answers a request of only one of them. The other
+/// hears of the question at its own next try.
 #[tokio::test]
 async fn a_core_hears_of_the_question_another_ones_refusal_raised() {
-    let (endpoint, hits) = refusing_with(r#"{"error":"invalid_grant"}"#);
-    let credential = SignInCredential::new("initial-refresh".to_owned());
-    let account = unique_account();
-    let [waiting, asking] = [
-        Host::answering(WAITS),
-        Host::answering(RefusedGrant {
-            ask: true,
-            next_try: Duration::minutes(10),
-        }),
-    ];
-    let [first, second] = [&waiting, &asking].map(|host| {
-        source_sharing(
-            credential.clone(),
-            account.clone(),
-            endpoint.clone(),
-            Some(host.sink()),
-        )
-    });
+    let (endpoint, _) = dead_grant_token_endpoint();
+    let device = Device::with(endpoint);
+    let (first, waiting) = device.launch("rt");
+    let (second, asking) = device.open(first.sign_in_credential());
     assert!(first.access_token().await.is_err());
-    first.backdate_failure(WAITS.next_try);
+    device.clock.pass(MINUTE);
     assert!(second.access_token().await.is_err());
-    assert_eq!(asking.refused.load(Ordering::SeqCst), 1);
+    device.clock.pass(HOUR);
+    assert!(second.access_token().await.is_err());
+    assert!(asking.needed());
+    assert!(!waiting.needed());
 
-    pass(&first, Duration::seconds(60)).await;
-    eventually(
-        || waiting.needed.load(Ordering::SeqCst) == 1,
-        "the first core was never told",
-    )
-    .await;
-    assert_eq!(hits.load(Ordering::SeqCst), 2, "the pause was not kept");
-    assert_eq!(waiting.refused.load(Ordering::SeqCst), 1, "counted twice");
+    device.pass(MINUTE).await;
+    eventually(|| waiting.needed(), "the first core was never told").await;
 }
 
-/// Every refresh that works is told, so what the host counted before it can go; one that follows
-/// no refusal says so.
+/// A device without a network says nothing about the sign-in: nothing is counted, and the launch's
+/// own try is still to come.
 #[tokio::test]
-async fn an_ordinary_renewal_says_nothing_was_refused() {
-    let host = Host::answering(WAITS);
-    let (endpoint, _hits) = token_endpoint(|_| {
-        Reply::Json(r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#.to_owned())
-    });
-    let source = source_at(endpoint, Some(host.sink()));
-    source.access_token().await.unwrap();
-    assert_eq!(*host.renewed.lock().unwrap(), [false]);
+async fn without_a_network_nothing_is_counted_and_no_task_is_left_asking() {
+    let device = Device::with(super::test_support::refused_token_endpoint());
+    let (source, told) = device.launch("rt");
+    assert!(waits(&source.access_token().await.unwrap_err()));
+    assert_eq!(
+        source.sign_in_credential().standing(),
+        GrantStanding::Renews
+    );
+    assert!(!source.retrying.load(Ordering::SeqCst));
+    assert!(!source.started.load(Ordering::SeqCst));
+    assert!(!told.needed());
 }
 
-/// A failure timed later than now, by a clock that has since been put back, holds nothing off.
+/// A server that refuses a new token is not helped by a newer one, for two minutes; and with the
+/// grant refused in between, the refusal is the provider's.
 #[tokio::test]
-async fn a_failure_in_the_future_is_over() {
-    let host = Host::answering(WAITS);
-    let (endpoint, hits) = dead_grant_token_endpoint();
-    let source = source_at(endpoint, Some(host.sink()));
-    assert!(source.access_token().await.is_err());
+async fn a_new_token_a_server_refuses_is_not_replaced_for_two_minutes() {
+    let answer = Arc::new(Mutex::new(""));
+    let (endpoint, hits) = endpoint_saying(&answer);
+    let device = Device::with(endpoint);
+    let (source, _) = device.launch("rt");
+    let origin = Origin::new("imaps", "imap.example.net", 993);
+    let request = CredentialRequest::new(CredentialProtocol::Imap, &origin);
+    let refused = Credential::bearer_for("a@example.net", source.access_token().await.unwrap());
 
-    source.backdate_failure(-Duration::hours(3));
-    assert!(source.access_token().await.is_err());
+    assert!(source.replace(&refused, &request).await.unwrap().is_none());
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        source.sign_in_credential().standing(),
+        GrantStanding::Renews
+    );
 
+    *answer.lock().unwrap() = REFUSED;
+    device.clock.pass(2 * MINUTE + 1);
+    source.replace(&refused, &request).await.unwrap_err();
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    source.replace(&refused, &request).await.unwrap_err();
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 }
 
-/// Seeding the access token of a new sign-in ends the wait after a refusal: a person who has just
-/// signed in does not go on looking at a mailbox that is not connected.
+/// A token in the last quarter of its life is handed out while the next is fetched. A process about
+/// to end waits for that, and the host has the new refresh token by then.
 #[tokio::test]
-async fn seeding_a_fresh_sign_in_clears_a_remembered_refusal() {
+async fn a_process_about_to_end_waits_for_the_renewal_behind_its_back() {
+    let (endpoint, hits) = super::test_support::ratcheting_token_endpoint("rt-1");
+    let device = Device::with(endpoint);
+    let (source, told) = device.launch("rt-1");
+    source.finish().await;
+    assert_eq!(hits.load(Ordering::SeqCst), 0, "finishing begins nothing");
+    source.access_token().await.unwrap();
+    device.clock.pass(50 * MINUTE);
+
+    assert_eq!(source.access_token().await.unwrap(), "AT-1");
+    source.finish().await;
+
+    assert_eq!(*told.rotated.lock().unwrap(), ["rotated-1", "rotated-2"]);
+    assert_eq!(told.renewed(), [false, false]);
+    assert_eq!(source.access_token().await.unwrap(), "AT-2");
+}
+
+/// The process ended with the request out. The next launch has that on file, presents the same
+/// token and waits out nothing.
+#[tokio::test]
+async fn a_request_cut_off_by_the_end_of_the_process_is_made_again_at_the_next_launch() {
+    let (endpoint, hits) = flaky_token_endpoint(0);
+    let device = Device::with(endpoint);
+    let now = engine_oauth::Clock::now(&*device.clock).as_unix();
+    let states = RefreshStates::of(device.dir.path());
+    let cut_off = SignInNumber::next();
+    states.keep(&device.account, cut_off);
+    let sending = serde_json::json!({ "sending": { "tries": 1, "last": now } });
+    let state = refresh_state::RefreshState::of(sending.as_object().unwrap());
+    let token = Secret::new("rt");
+    states
+        .store(&device.account, cut_off, &token, state)
+        .unwrap();
+
+    device.clock.pass(5);
+    let (source, told) = device.launch("rt");
+    assert_eq!(source.access_token().await.unwrap(), "AT-OK");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    assert!(!told.needed());
+}
+
+/// Nothing of a sign-in before it holds off one a person has just completed.
+#[tokio::test]
+async fn a_new_sign_in_starts_with_nothing_known() {
     let (endpoint, hits) = dead_grant_token_endpoint();
-    let source = source_at(endpoint, None);
+    let device = Device::with(endpoint);
+    let (source, _) = device.launch("rt");
     assert!(source.access_token().await.is_err());
-    assert!(source.last_failure().is_some());
 
     source.seed_access_token(
         "AT-FRESH".to_owned(),
-        OffsetDateTime::now_utc() + Duration::hours(1),
+        OffsetDateTime::now_utc() + time::Duration::hours(1),
     );
-
     assert_eq!(source.access_token().await.unwrap(), "AT-FRESH");
+    // A refresh this soon could answer the grant as it was before the consent.
+    let minted = Secret::new("AT-FRESH");
+    assert_eq!(source.access_token_replacing(&minted).await.unwrap(), None);
     assert_eq!(hits.load(Ordering::SeqCst), 1, "nothing needs renewing yet");
-    assert!(source.last_failure().is_none());
+
+    // The same token given again: some providers do.
+    let (source, _) = device.launch("rt");
+    assert!(source.access_token().await.is_err());
+    let again = SignInCredential::on_clock("rt".to_owned(), device.clock.clone());
+    again.signed_in(Some(&RefreshStates::of(device.dir.path())), &device.account);
+    assert!(!again.record().is_waiting());
+    let (next, _) = device.launch("rt");
+    assert!(!next.sign_in_credential().record().is_waiting());
 }

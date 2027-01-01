@@ -13,7 +13,7 @@ use crate::{
     BrowserSignInStage, Intent, LogLevel, MailcalApp, NoticeAction, SignInBrowserEnd,
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle,
-        refused_twice_before, temp_data_dir,
+        refused_before, temp_data_dir,
     },
 };
 
@@ -335,9 +335,13 @@ fn a_browser_left_without_returning_ends_the_sign_in_on_its_cap() {
 
 #[test]
 fn the_notice_it_answers_runs_while_it_is_out_and_says_when_it_did_not_work() {
-    let dir = refused_twice_before("browser-sign-in-notice", &signed_in_account().1);
+    let dir = refused_before(
+        "browser-sign-in-notice",
+        &signed_in_account().1,
+        "stored-refresh",
+        3,
+    );
     let (app, id) = booted_in(&dir);
-    app.registry.refusals().refused(&id);
     app.app
         .note_signin_expired(&engine_api::AccountId::try_from(id.as_str()).unwrap());
     let notice = |app: &MailcalApp| {

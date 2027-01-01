@@ -12,7 +12,7 @@ use engine_provider::MailboxEdit;
 use futures::StreamExt;
 
 use crate::{
-    graph::test_support::{mock_token_endpoint, source_at},
+    graph::test_support::{mock_token_endpoint, source_with_a_token},
     http_fake,
     jmap::{JmapAccountConfig, fake_server::FakeJmap},
     load_jmap_str,
@@ -96,7 +96,7 @@ scopes = ["offline_access"]
 async fn a_batch_read_without_a_provider_keeps_every_fact_for_each_message() {
     let server = FakeJmap::start();
     let (endpoint, _) = mock_token_endpoint(vec![http_fake::minted(1)]);
-    let tokens = source_at(endpoint, None);
+    let tokens = source_with_a_token(endpoint).await;
     let providers =
         crate::connect_jmap_mail_providers(&oauth_account(server.url()), Some(&tokens), None)
             .await

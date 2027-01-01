@@ -389,9 +389,13 @@ fn a_shared_store_follows_its_parents_grant_and_a_password_is_asked_about_at_onc
         true,
     );
     let store = registry.shared_children(parent).remove(0).id;
-    assert_eq!(registry.grant_of(parent).as_deref(), Some(parent));
-    assert_eq!(registry.grant_of(store.as_str()).as_deref(), Some(parent));
-    registry.refusals().refused(parent);
+    for id in [parent, store.as_str()] {
+        let grant = registry.grant_of(id).expect("a grant");
+        assert_eq!(
+            (grant.account.as_str(), grant.standing),
+            (parent, mailcal_account::GrantStanding::Renews)
+        );
+    }
     assert!(!registry.note_server_refusal(parent));
     assert!(!registry.note_server_refusal(store.as_str()));
 
@@ -413,19 +417,22 @@ fn a_shared_store_follows_its_parents_grant_and_a_password_is_asked_about_at_onc
 }
 
 /// What becomes of a sign-in the account does not have, one being tried or one replaced since,
-/// says nothing about the one it has: its refusal is answered at once and counted nowhere, and its
-/// renewal forgets nothing.
+/// says nothing about the one it has; and a renewal nobody waited for is no news.
 #[test]
-fn only_the_sign_in_an_account_has_is_counted() {
+fn only_what_becomes_of_the_sign_in_an_account_has_is_news() {
+    use crate::account_registry::grants::GrantNews::{Over, Renewed};
     let (id, registry) = oauth_jmap_account();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let hears = Arc::clone(&heard);
+    registry.on_grant_news(Box::new(move |_, news| hears.lock().unwrap().push(news)));
     let other = mailcal_account::SignInNumber::next();
-    assert!(registry.note_grant_refused(&id, other).ask);
-    assert!(!registry.refusals().any(id.as_str()));
+    registry.note_sign_in_needed(&id, other);
+    registry.note_grant_renewed(&id, other, true);
+    assert!(heard.lock().unwrap().is_empty());
 
     let own = registry.sign_in(id.as_str());
-    assert!(!registry.note_grant_refused(&id, own).ask);
-    registry.note_grant_renewed(&id, other, true);
-    assert!(registry.refusals().any(id.as_str()));
+    registry.note_sign_in_needed(&id, own);
     registry.note_grant_renewed(&id, own, true);
-    assert!(!registry.refusals().any(id.as_str()));
+    registry.note_grant_renewed(&id, own, false);
+    assert_eq!(*heard.lock().unwrap(), [Over, Renewed]);
 }
