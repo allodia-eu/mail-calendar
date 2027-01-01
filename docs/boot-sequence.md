@@ -349,7 +349,7 @@ The invariants above are held by the type system where possible, and by tests wh
 - `crates/mailcal-bindings/src/tests_credentials.rs`: the store is live before the first refresh can
   be; a failed add leaves no entry; a refusing store fails the add and reports the erase.
 - `crates/mailcal-account/src/graph/token_source/tests.rs`: one refresh per account however many
-  callers queue, on success *and* on failure, plus the dead-grant memo.
+  callers queue, on success *and* on failure.
 
 One thing deliberately has no test: that a module **outside** the registry cannot construct an
 `AccountDial`. `from_entry` is `pub(super)`, so such a module does not compile, and a test that does

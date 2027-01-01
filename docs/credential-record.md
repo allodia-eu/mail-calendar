@@ -31,7 +31,8 @@ A time is an integer: seconds since 1970-01-01T00:00:00Z, by the device's clock.
 
 A host that refreshes with its own code writes the first four only. It keeps its count of refusals and the time of
 the first in its own settings, never here, so that one count never has two owners. A host that hands its refresh to
-the library drops its count; the library starts at none, which can only make it ask later.
+the library drops its count; the library starts at none, which can only make it ask later. This app's count in the
+preferences is another one, of tokens a mail server refused ([`provider-oauth.md`](provider-oauth.md) rule 12).
 
 ### Serialisation
 
@@ -483,12 +484,13 @@ nothing else calls the port. The locks and the accounts they guard are the data 
 
   It returns at once, and does not ask the store, while nothing is unsaved. A document the store has not answered yet
   is unsaved too, as is one that waits for its turn: the call waits for those first and then offers what was refused,
-  all within two seconds. It asks no server, may be called twice, also at the same time, and leaves the core fit to be
+  all within two seconds. A renewal under way is waited for first, for a second and a half of them, so that one
+  that hangs leaves the store its time. It begins no request to a server, may be called twice, also at the same time, and leaves the core fit to be
   dropped or to go on being used. It answers whether every sign-in is stored and every removed one erased, for the
   host's log alone.
 - **A store that does not answer holds up no end of the app.** A call of the host cannot be broken off, so every
   attempt of this kind runs on a thread of its own. The closing call, the attempt after a pass and the release of a core
-  each wait for two seconds at most, and what is left then goes with the process. The release waits for the runtime's
+  each wait for two seconds at most, a renewal under way included, and what is left then goes with the process. The release waits for the runtime's
   threads within the same two seconds, since a renewal that is being stored holds one. It does not wait at all for a
   store that somebody has already given up on and that has still not answered, so closing the app and releasing its
   core after that take two seconds together. A pass that renews a token itself does wait for the store. One write that
@@ -548,8 +550,8 @@ functions live in `mailcal-account`, and `mailcal-bindings` only exports them:
 - `config_from_credential_record(bytes) -> Config(toml) | Newer | Unreadable`. A record without `host_data`, a
   document with one of those tables and no token to put in it, and a token with no table to go in are `Unreadable`.
 
-`AccountCredentialStore` keeps taking the TOML document until the shared crate refreshes. `persist` of a whole
-document must go then: it carries a token that the crate may since have replaced.
+`AccountCredentialStore` keeps taking the TOML document until a host stores whole records. `persist` of a whole
+document must go then: it carries a token that may since have been replaced.
 
 ### The state file
 
@@ -562,8 +564,7 @@ of one in three places (`grant_store.rs` and `refresh_state.rs` in `mailcal-acco
 | `access_token`, `obtained_at`, `expires_at`, `access_refused`, `generation` | Memory |
 | `sending`, `refusals`, `recovered_at`, `not_before`, `failing_since`, `notice` | `sign-in-refresh.json`, in the data directory |
 
-⚠️ **Nothing reads or writes the file yet**: token sources refresh with the core's own code, and refusals are counted
-in the preferences.
+Every token source for one sign-in shares these parts and one guard over them, in whichever core it is.
 
 **The file holds no secret.** It has account ids, as the preferences do, times and counts, and for each entry the
 SHA-256 of the refresh token it describes. Its rules:
@@ -577,9 +578,13 @@ SHA-256 of the refresh token it describes. Its rules:
 4. **After an answer with a new token, the host is told first and the file is written second.** A kill between the two
    leaves an entry for the old token, which rule 3 drops.
 5. **A file that is missing or cannot be read means that nothing is known**, never that somebody is signed out. So an
-   update starts without one, and an earlier release ignores it and finds the documents it always did.
+   update starts without one, and an earlier release ignores it and finds the documents it always did. The next write
+   replaces a file that cannot be read, and with it the entries of every other account: nothing is known about those
+   either.
 6. **Removing an account removes its entry, and so does a new sign-in.** Only the sign-in an account has writes its
    entry: an answer that arrives after either, or for a sign-in that is only being tried, changes memory alone.
+7. **The waits outlive a restart and the access token does not.** What that costs is in
+   [`provider-oauth.md`](provider-oauth.md) rule 12.
 
 **When the file cannot be written**, the request that was to be noted is not sent, and is tried later. A new token is
 the exception: the host has been told by then, and what the file says is about the token before it, so the renewal
@@ -592,8 +597,8 @@ Two promises of section 2 are weaker here:
   store takes it loses the token.
 - **The refresh guard is a lock of the process.** No host has a lock that two processes share for this, and the port to
   its store has no `read`, so a second process would present the token it read at its launch even if it had waited. The
-  lock of the state file is the process's too: of two writes at once, the later is kept whole. See "Several processes"
-  below.
+  lock of the state file is the process's too, and two processes write the same `.saving` file beside it, so what is
+  renamed over the file can be torn. It then reads as nothing known (rule 5 above). See "Several processes" below.
 
 ### Several cores in one process
 

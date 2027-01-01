@@ -89,15 +89,17 @@ capturing the redirect), because that is inherently platform-specific.
    bring the next token), `Underscoped` (`invalid_scope`: alive but narrower than this build
    needs), or `Indeterminate` (everything else, which says
    nothing about the grant at all: a `429`, a `5xx`, an answer that cannot be read, and any error
-   the server marks `temporary`, as Fastmail does, `invalid_grant` included). A mail account's
-   token source counts only `Dead`, and one of those is not yet a question to the person (rule 12);
-   the rest never change what anyone believes about a sign-in, or a bad afternoon at a provider
-   signs somebody out. This is the OAuth-layer twin of the mail side's `FailureClass::Authentication`, and it applies to
-   every provider at once because they all share this crate.
+   the server marks `temporary`, as Fastmail does, `invalid_grant` included). That is how the
+   Allodia account's refresh reads an answer. The grant of a mail or Zoom account is renewed by
+   the engine (`engine-oauth`), which draws the same line: only a refusal of the grant counts
+   towards a question to the person (rule 12), and the rest never change what anyone believes about
+   a sign-in, or a bad afternoon at a provider signs somebody out.
 
-   The core refreshes an access token before expiry (skew margin) and, when the provider
-   **rotates** the refresh token, re-persists the updated config through the same port, so the
-   stored token never goes stale. **One port serves every family** (Microsoft, Google, an OAuth
+   **An access token is renewed in the last quarter of its life**, behind the caller's back; a
+   caller waits for it only in the last minute, or when there is no token. A token that still works
+   is used until it expires, whatever a renewal was answered. When the provider **rotates** the
+   refresh token, the core re-persists the updated config through the same port, so the stored
+   token never goes stale. **One port serves every family** (Microsoft, Google, an OAuth
    JMAP account): there were three, with identical signatures and identical one-line
    implementations in every client, and three ports is what made forgetting one cheap.
 
@@ -122,53 +124,26 @@ capturing the redirect), because that is inherently platform-specific.
    `void`. Both now report, because a port that promises an answer above a store that cannot give
    one is the same unfalsifiable check one level down.
 
-   **Four rules make that safe against a server that treats a replayed refresh token as theft.**
-   Modern authorization servers (OAuth 2.1 / RFC 9700 refresh-token replay detection; Fastmail
-   answers `invalid_grant — ratchet or client_id mismatch`) do not merely reject a superseded
-   refresh token: they **revoke the entire grant**, so the account is dead and the user must sign
-   in again. Fastmail's own developer documentation (<https://www.fastmail.com/dev/>) states it
-   outright: the client *"MUST NOT try to use an old refresh token again; this will result in the
-   authorisation being revoked as a protection against leaked refresh tokens"*, and *"you cannot
-   share a refresh token between devices"*. Every rule below exists because that server, unlike
-   Microsoft and Google, gives no second chance:
-   - **One refresh at a time per account.** Every provider on an account shares one
+   **Four rules keep a grant alive at a server that rotates refresh tokens.** OAuth 2.1 and RFC 9700
+   let a server revoke the **entire grant** when a superseded refresh token is presented, and
+   Fastmail's developer documentation (<https://www.fastmail.com/dev/>) says that it does. The
+   person must then sign in again:
+   - **One request at a time per sign-in.** Every adapter of an account shares one
      `GraphTokenSource` (for JMAP that is mail, calendar *and* contacts) and they sync
-     concurrently. Without single-flight each one that finds the access token stale posts its own
-     refresh carrying the *same* refresh token, and the loser of that race is a replay. The
-     source therefore serializes refreshes and hands the winner's token to everyone waiting.
-   - **A refresh *failure* is shared with the waiting callers, not just a success.** This is the
-     half that serializing alone does not buy, and the half we shipped without. A waiter wakes,
-     re-checks the cache, finds nothing there (because the refresh it queued behind *failed*) and
-     goes on to post its own request presenting the same refresh token. The lock made the requests
-     sequential rather than concurrent; it did not make them stop. One failed refresh on a JMAP
-     account therefore produced **one replay per waiting provider**, measured at eight. So the
-     source remembers its last failure and hands *that* to callers arriving within its cool-down.
-     The pre-existing single-flight test could not see this: it asserted one request for eight
-     concurrent callers against a server that **answers**, and the bug lives on the path where the
-     server does not.
-   - **A failure is only retried with the same token when the request provably never left the
-     device.** `reqwest` reports "could not connect" and "the server answered and the response died"
-     as one error, and the two have opposite consequences: the first means no server saw the token,
-     the second means the token is spent and its replacement went down with that response.
-     `OAuthError::reach()` splits them into `NotSent` / `MaybeProcessed`, deliberately
-     **asymmetrically**: `NotSent` is claimed only where it is provable (`is_connect`: DNS, a
-     refused peer, a failed TLS handshake) and everything unclear is `MaybeProcessed`, because being
-     needlessly cautious costs a delay and being wrong the other way costs the account. A body that
-     dies after the status line has its own variant, `OAuthError::ResponseLost`, so this can never
-     collapse back into "transport". Each classification carries its own cool-down: seconds for
-     `NotSent` (its only job is collapsing the fan-out), a minute for `MaybeProcessed` (each attempt
-     into a failing network is another independent chance to spend the token and lose the answer, so
-     the goal is fewer rolls of the dice, not faster ones). Both stay **retryable** errors
-     (`ProviderError::retryable`, never `authentication`), so a dropped packet can never put a
-     re-authentication prompt in front of a user.
-
-     Two dependency assumptions here are pinned by tests that drive a real `reqwest` rather than
-     hand-built errors, because `reach()` reading `is_connect()` is a claim about a library version
-     and an assumption a test cannot falsify is a comment. The one that matters most is
-     Android's: a backgrounded app's uid loses network access while the **device** keeps its
-     network, so `getaddrinfo` fails with `EAI_NODATA`, 227 times in five days on one production
-     device. Every one of those must classify `NotSent`, or an account would park itself over
-     failures that never reached a network.
+     concurrently. However many ask, one request is out, and all take its result, a failure
+     included.
+   - **A lost answer is asked for again with the same refresh token.** A request that got no answer
+     may have been processed, and its replacement token lost with the answer. Presenting the same
+     token again is the only way to recover without a new sign-in: a server that forgives a repeat
+     does so for a short while, and at one that does not the grant has ended already. So it is
+     presented at once, then after 5, 15, 30, 60 and 300 seconds, and every fifteen minutes from
+     then on. A lost answer never counts as a refusal, and is never read as "the server did not
+     see it".
+   - **A request is noted before it is sent** ([`credential-record.md`](credential-record.md), "The
+     state file"), so a process that ends in between makes it again at its next launch. The end of a
+     background pass, the closing of the app and the release of a core wait for a request under way
+     and for the store to take its answer, within the two seconds they have for the store. One that
+     never left the device (no network, a name that does not resolve) is not noted and costs no wait.
    - **Every core that can refresh must be able to persist.** A rotation that no store receives
      is not "kept in memory": it is a **stored token the server has already moved past**, which
      is a live grenade on a ratcheting server. So **both** constructors take the store as a
@@ -212,8 +187,8 @@ capturing the redirect), because that is inherently platform-specific.
      fix**, and that is the part worth remembering: when the second source finally acquired the lock,
      its own state would still hold the token it read at boot, because the first refresh advanced a
      *different* core's state. It would wait politely and then present the spent token anyway. What
-     has to be shared is the **state**: the current refresh token, the cached access token, the
-     failure memo, and the single-flight over them, after which the second source finds a valid
+     has to be shared is the **state**: the current refresh token, the cached access token, what
+     is known about renewing them, and the guard over them, after which the second source finds a valid
      access token and never refreshes at all.
 
      That state is a `SignInCredential`, and every core over one data directory takes it from the
@@ -249,19 +224,13 @@ capturing the redirect), because that is inherently platform-specific.
    the first to lose an account, on a device where the Graph and Gmail accounts beside it kept
    refreshing perfectly. When adding a provider, assume it ratchets.
 
-   **A refresh is logged at INFO, in the core, so every platform gets it.** Start (and why), the
+   **A refresh is logged at INFO, in the core, so every platform gets it.** The
    outcome with the new validity window, and **whether the server rotated the token**, plus an
    `ERROR` when a rotation cannot be persisted (the account will fail to authenticate at the next
-   launch, which is not a warning), and a `WARN` naming `invalid_grant` when the stored token is
-   refused, which says whether the person is asked and when the next try is. A failed refresh logs **which side of `reach()` it fell on** and how long the account
-   will hold off, so a log can distinguish "the phone had no network" from "we may have just spent
-   the token": the two look identical otherwise, and only one of them explains a dead account. And
-   the line that says *why* a refresh is starting names a previous failure rather than reporting
-   "first use in this process": a failed refresh leaves nothing cached, so that message repeated
-   every attempt and made one retrying account read as several token sources, which cost an
-   investigation. This was `debug!` and therefore absent from every shipped log: an account
-   died of a refresh defect and the support log contained no line saying a refresh had ever
-   happened. Privacy is unchanged: the provider family, durations and outcomes, never an address
+   launch, which is not a warning), and a `WARN` when the provider refuses the grant, which says
+   whether the person is asked. Another failure says whether the request may have been processed or
+   was never sent, so a log can distinguish "the phone had no network" from "the token may be
+   spent". Privacy is unchanged: the provider family, durations and outcomes, never an address
    or a token ([`logging.md`](logging.md)).
 
 6. **`offline_access` is mandatory.** Without it no refresh token is issued and the account
@@ -439,33 +408,42 @@ capturing the redirect), because that is inherently platform-specific.
     a count and a reason, **never** the address.
 
     **"Sign in again" is never a cautious default: a grant is asked about after three refusals,
-    the last at least an hour after the first.** One `invalid_grant` proves little: a server can
-    give it for a while, or for a token whose replacement was lost. The core decides
-    (`GrantRefusals`), and every path that meets a refusal takes its answer: the dial at launch and
-    at a retry, the headless launch, a sync of mail, calendar or contacts, the token source trying
-    by itself, and a Zoom account's grant. The refusal that is one too many asks as it is
+    the last at least an hour after the first, and only while no access token works.** One
+    `invalid_grant` proves little: a server can give it for a while, or for a token whose
+    replacement was lost. Every path that meets a refusal takes the same answer: the dial at launch
+    and at a retry, the headless launch, a sync of mail, calendar or contacts, the token source
+    trying by itself, and a Zoom account's grant. The refusal that is one too many asks as it is
     answered, for the account and the shared stores it opens, not at the next launch.
-    - **What counts** is a `Dead` answer (rule 5) about the sign-in the account has. A sign-in
-      being tried is answered at once, to the person making it, and a late answer about a replaced
-      one counts for nothing.
-    - **A server that turns down a token just minted for it counts too**, towards the same three:
-      a new consent can grant what the old one lacked. Refusals within ten minutes of each other
-      are one, a pass that reached something is none, and a token the server accepts forgets them;
-      a renewal does not, since each of these tokens is one. Meanwhile no replacement is minted for
-      the account within ten minutes of the last, and an account that did not connect is dialled
-      again by itself after them, also once the person has been asked.
+    - **The provider's refusals and the mail server's are two counts, never added up.** Three of
+      either ask. The first are of the grant itself, at the token endpoint. The second are of
+      tokens just minted from it: a new consent can grant what the old one lacked.
+    - **What counts at the provider** is a refusal of the grant the account has. A sign-in being
+      tried is answered at once, to the person making it, and a late answer about a replaced one
+      counts for nothing. Errors of any other kind never ask, however long they last: the account
+      shows as one that cannot be reached, since a new sign-in may not mend it.
+    - **What counts at the mail server** (`GrantRefusals`): refusals within ten minutes of each
+      other are one, a pass that reached something is none, and a token the server accepts forgets
+      them; a renewal does not, since each of these tokens is one. A refused token is replaced once
+      it is two minutes old. An account that did not connect is dialled again by itself after ten
+      minutes, also once the person has been asked.
     - **Until then the account waits to connect**: its cached mail stays, it shows as one that
       cannot be reached, and nothing queued for it is tried, "Send now" included, so no change is
       given up for it. Trying to send marks the account at once, so its notice says why.
-    - **The token source tries again by itself**, a minute after the first refusal and every ten
-      minutes from then on, also once the person has been asked. An answer marked `temporary` is
-      not counted, and is tried again on the same footing.
-    - **A renewal, by whichever try, forgets the refusals**, withdraws the prompt, connects the
-      account and sends what was queued. A new sign-in and removing the account forget them too.
-    - **The count and the times of the first and the last refusal are kept in the preferences**
-      (`sign_in_refusals`), so a restart does not start them again. A first refusal in the future,
-      after the clock was set back, starts its hour again. The hour is the wall clock's, so a clock
-      set forward can bring the question early, but never before the third refusal.
+    - **The token source tries again by itself**: a minute after the first refusal, every ten
+      minutes from then on, and every hour and at each launch once the person has been asked. A
+      provider that asks to be left alone (`Retry-After`) is, for an hour at most.
+    - **A renewal, by whichever try, forgets the provider's refusals**, withdraws the prompt,
+      connects the account and sends what was queued. A new sign-in and removing the account forget
+      both counts.
+    - **Both counts outlive a restart**, with the times of the first and the last refusal: the
+      provider's in the state file ([`credential-record.md`](credential-record.md)), the mail
+      server's in the preferences (`sign_in_refusals`). A first refusal in the future, after the
+      clock was set back, starts its hour again. The hour is the wall clock's, so a clock set
+      forward can bring the question early, but never before the third refusal.
+    - **The waits outlive a restart too, and the access token does not**, since it is never stored.
+      So an account opened during a wait has no token until it ends: for up to two minutes after a
+      recovery from a lost answer, ten after a refusal, and an hour where the provider asked to be
+      left alone. It waits to connect meanwhile.
     - A shared store follows the grant of the account that opens it. A password or a pasted token
       is not renewed by anything, so its refusal is asked about at once.
 
@@ -780,7 +758,7 @@ A Zoom account makes video meetings and nothing else ([`conferencing.md`](confer
   ([`waiting.md`](waiting.md)), so the client's driver opens and hands back nothing of Zoom's own.
 - **The refresh token rotates on every refresh**, and lasts 90 days unused. Each rotation is
   written over the stored grant at once (rule 5), by a sink of the Zoom account's own, since the
-  account is not in the registry.
+  account is not in the registry. Renewal and its waits are those of a mail account (rule 12).
 - **One API host.** Every request goes to `https://api.zoom.us`, which Zoom serves for every
   region; the token answer's regional `api_url` is not read.
 - **A new sign-in may end the grant on another device.** A Zoom app signs a user in once unless
@@ -807,7 +785,8 @@ Legend: ✅ implemented · 🚧 code-complete, runtime unverified · ⬜ planned
 | A callback from another request said as one, the sign-in still offered (rule 3, `StaleSignIn`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Refresh token only, in OS keystore | ✅ | ✅ Keychain | ✅ Credential Manager | ✅ Android Keystore | ✅ Secret Service |
 | Token refresh + rotation persistence | ✅ refresh · rotation **verified live** (Graph + JMAP both rotate) | ✅ | ✅ refresh · rotation **verified live** `CredentialStoreSink` (Graph + JMAP) | ✅ verified on-device | ✅ verified live (Graph + JMAP) |
-| One refresh in flight per account (no replay on a ratcheting server, rule 5) | ✅ | — | — | — | — |
+| One refresh in flight per account, and a lost answer asked for again with the same token (rule 5) | ✅ | — | — | — | — |
+| A renewal under way is waited for as a pass or the app ends (rule 5) | ✅ | ✅ | ✅ (no worker; the app itself) | ✅ | ✅ |
 | A rotation is persistable from the first refresh (the store is a constructor param on **both** constructors, rule 5) | ✅ | ✅ | ✅ (no worker; the app itself) | ✅ | ✅ |
 | The **core** owns add/persist/rollback/erase; the host only implements `persist` + `delete` (rule 5) | ✅ | ✅ Keychain reports `OSStatus` | ✅ `CredentialStore` returns success | ✅ throws on a Keystore refusal | ✅ Secret Service reports a refusal |
 | Re-consent prompt for a withheld scope (calendar boot-probe · mail write/send point-of-use) | ✅ | ✅ | 🚧 | 🚧 | ✅ |
