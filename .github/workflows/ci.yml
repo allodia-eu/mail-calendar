@@ -243,7 +243,7 @@ jobs:
       # `needs: changes` above is for this one output, never for an area: the job runs whatever the
       # change set says, as the header explains.
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
@@ -321,7 +321,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
 
       - name: Install the editor's dev dependencies
         if: ${{ !cancelled() }}
@@ -363,13 +363,13 @@ jobs:
       # reads like the pin is wrong.
       - name: Install nightly rustfmt (pinned)
         id: nightly
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.nightly }}
           components: rustfmt
 
       - name: Install the pinned Rust + clippy
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           components: clippy
@@ -431,7 +431,7 @@ jobs:
         run: touch .env
 
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
@@ -618,7 +618,7 @@ jobs:
           delete-used-deriveddata-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Rust (${{ matrix.rust-target }})
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           targets: ${{ matrix.rust-target }}
@@ -781,7 +781,7 @@ jobs:
           global-json-file: global.json
 
       - name: Set up Rust (pinned + x64 MSVC target)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           targets: x86_64-pc-windows-msvc
@@ -888,7 +888,7 @@ jobs:
           java-version: '21'
 
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
@@ -1054,7 +1054,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           targets: x86_64-linux-android
@@ -1161,7 +1161,7 @@ jobs:
             at-spi2-core python3-pyatspi sway grim
 
       - name: Install the pinned Rust + clippy
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           components: clippy
@@ -1343,7 +1343,7 @@ jobs:
             desktop-file-utils appstream
 
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
@@ -1426,7 +1426,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the pinned Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
 
