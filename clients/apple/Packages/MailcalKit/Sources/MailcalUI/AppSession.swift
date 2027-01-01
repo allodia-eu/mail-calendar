@@ -39,6 +39,7 @@ public final class AppSession {
         #endif
         #if DEBUG
         TestAgent.start()
+        MainThreadTrace.start()
         #endif
         #if os(macOS)
         // Posted on the main thread as the process ends, so both saves are waited on here: a task

@@ -2,6 +2,7 @@
 
 #[cfg(debug_assertions)]
 mod dev;
+mod mode;
 mod stored;
 
 use std::{fs, path::PathBuf, sync::Arc};
@@ -12,6 +13,9 @@ use mailcal_bindings::{
     AccountCredentialStore, Appearance, DeviceClass, DeviceInfo, Intent, LogLevel, MailcalApp,
     Observer, Platform, PreferenceIntent, device_time_zone,
 };
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
+use mode::FIRST_RUN;
+use mode::{BootMode, boot_mode};
 pub(crate) use stored::LaunchFailure;
 use stored::{core_failed, stored_accounts};
 
@@ -36,41 +40,6 @@ impl std::fmt::Debug for BootedApp {
     }
 }
 
-/// Opens the debug namespace a fixture launch keeps its own credentials in.
-///
-/// These launches connect canned accounts rather than the developer's, so for a long time they
-/// were handed a store that refused every write; the safe answer while the only thing that could
-/// have been written was a fixture with no grant behind it. Signing in to an **Allodia account**
-/// is not that: it is a real grant, obtained by a real person, and refusing to keep it made the
-/// harness the one mode where signing in never stuck.
-///
-/// So the fixture launches get a real store on a namespace of their own, keyed by the dev account
-/// (`dev`, `dev-imap`, `dev-multi`), the shape the Windows client already uses. Nothing a harness
-/// run writes can land among the real accounts, and nothing it reads can see them.
-///
-/// A keyring that will not open is **not** fatal here, unlike the production path: a fixture
-/// launch has canned accounts to show either way, and a developer without a working Secret Service
-/// should still get an app. The sign-in card reports the refusal when they try to use it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BootMode {
-    Accounts,
-    #[cfg(debug_assertions)]
-    Demo,
-    #[cfg(debug_assertions)]
-    StalwartJmap,
-    /// The same harness over JMAP as **two** accounts ([`crate::dev_account`]).
-    #[cfg(debug_assertions)]
-    StalwartMulti,
-    #[cfg(debug_assertions)]
-    StalwartImap,
-    /// Alice's mailbox beside two calendar-and-contacts accounts ([`crate::dev_account`]).
-    #[cfg(debug_assertions)]
-    StalwartLinked,
-    /// The seeded, offline screenshot dataset ([`crate::showcase`]).
-    #[cfg(any(debug_assertions, feature = "dev-harness"))]
-    Showcase,
-}
-
 /// Builds either the Secret Service-backed production shape or a debug-only deterministic provider.
 ///
 /// **This is also where diagnostics begin, and everything before it is deliberately uncovered.**
@@ -92,19 +61,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
     };
     match boot_mode().map_err(LaunchFailure::CoreFailed)? {
         BootMode::Accounts => {
-            let (secrets, mut stored) = stored_accounts(SecretStore::open(), logger.as_ref())?;
-            let app = real_app(
-                observer,
-                logger,
-                log_level,
-                timezone,
-                std::mem::take(&mut stored.configs),
-                None,
-                Box::new(SecretSink::new(Arc::clone(&secrets))),
-            )?;
-            // After the core: it has logged these as left out and raised this launch's notice, and
-            // its logger is now in place.
-            stored::after_the_core(&secrets, &stored);
+            let (app, secrets) = stored_app(observer, logger, log_level, timezone, None)?;
             // Where this device remembers what it has synced with the account service, beside the
             // engine store; installing it is what lets the core keep the account list in step
             // with the person's other devices. Only here: a dev launch's accounts belong to the
@@ -119,6 +76,15 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                     "allodia: the sync state could not be read ({error}); not syncing this launch"
                 );
             }
+            Ok(BootedApp {
+                app,
+                secrets: Some(secrets),
+            })
+        }
+        #[cfg(any(debug_assertions, feature = "dev-harness"))]
+        BootMode::FirstRun => {
+            let (app, secrets) =
+                stored_app(observer, logger, log_level, timezone, Some(FIRST_RUN))?;
             Ok(BootedApp {
                 app,
                 secrets: Some(secrets),
@@ -236,6 +202,31 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
     }
 }
 
+/// The core on the accounts the keyring holds: the real ones, or those of a development
+/// `namespace`, which also names the store's directory.
+fn stored_app(
+    observer: Box<dyn Observer>,
+    logger: Box<FileLogger>,
+    log_level: LogLevel,
+    timezone: String,
+    namespace: Option<&str>,
+) -> Result<(Arc<MailcalApp>, Arc<SecretStore>), LaunchFailure> {
+    let (secrets, mut stored) = stored_accounts(SecretStore::open(namespace), logger.as_ref())?;
+    let app = real_app(
+        observer,
+        logger,
+        log_level,
+        timezone,
+        std::mem::take(&mut stored.configs),
+        namespace,
+        Box::new(SecretSink::new(Arc::clone(&secrets))),
+    )?;
+    // After the core: it has logged these as left out and raised this launch's notice, and its
+    // logger is now in place.
+    stored::after_the_core(&secrets, &stored);
+    Ok((app, secrets))
+}
+
 fn real_app(
     observer: Box<dyn Observer>,
     logger: Box<FileLogger>,
@@ -293,6 +284,8 @@ pub(crate) fn stored_appearance() -> Appearance {
 fn store_dir(mode: BootMode) -> Option<PathBuf> {
     match mode {
         BootMode::Accounts => Some(data_dir(None)),
+        #[cfg(any(debug_assertions, feature = "dev-harness"))]
+        BootMode::FirstRun => Some(data_dir(Some(FIRST_RUN))),
         #[cfg(debug_assertions)]
         BootMode::StalwartJmap => Some(data_dir(Some("dev"))),
         #[cfg(debug_assertions)]
@@ -330,122 +323,8 @@ fn os_version() -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-#[cfg(debug_assertions)]
-fn boot_mode() -> Result<BootMode, String> {
-    resolve_boot_mode(
-        std::env::var("MAILCAL_DEV_ACCOUNT").ok().as_deref(),
-        crate::showcase::is_on(),
-    )
-}
-
-#[cfg(all(not(debug_assertions), feature = "dev-harness"))]
-fn boot_mode() -> Result<BootMode, String> {
-    if crate::showcase::is_on() {
-        return Ok(BootMode::Showcase);
-    }
-    match std::env::var("MAILCAL_DEV_ACCOUNT").ok().as_deref() {
-        None | Some("personal") => Ok(BootMode::Accounts),
-        Some(other) => Err(format!(
-            "MAILCAL_DEV_ACCOUNT={other} is unavailable in an optimized fixture build; use showcase"
-        )),
-    }
-}
-
-#[cfg(not(any(debug_assertions, feature = "dev-harness")))]
-const fn boot_mode() -> Result<BootMode, String> {
-    Ok(BootMode::Accounts)
-}
-
 /// Refuses a fixture this client cannot boot, so `main` can exit before the window exists.
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 pub(crate) fn check_dev_account() -> Result<(), String> {
     boot_mode().map(|_| ())
-}
-
-/// Showcase wins over a dev account, because the two say different things and only one of them is
-/// safe to get wrong: a capture run that quietly opened the harness would photograph a mailbox
-/// nobody wrote the copy for, and one that quietly opened `personal` would photograph real mail.
-///
-/// An unrecognised value is an **error**, never a fall-through to the stored accounts. The switch
-/// is offered by `scripts/dev/boot.sh` for every platform, so a mode this client has not
-/// implemented arrives here routinely; and answering it by opening the developer's own mailbox
-/// looks, to the operator who asked for a harness, exactly like a harness that seeded nothing.
-#[cfg(debug_assertions)]
-fn resolve_boot_mode(value: Option<&str>, showcase: bool) -> Result<BootMode, String> {
-    if showcase {
-        return Ok(BootMode::Showcase);
-    }
-    match value {
-        None | Some("personal") => Ok(BootMode::Accounts),
-        Some("demo") => Ok(BootMode::Demo),
-        Some("stalwart") => Ok(BootMode::StalwartJmap),
-        Some("stalwart-multi") => Ok(BootMode::StalwartMulti),
-        Some("stalwart-imap") => Ok(BootMode::StalwartImap),
-        Some("stalwart-linked") => Ok(BootMode::StalwartLinked),
-        Some(other) => Err(format!(
-            "MAILCAL_DEV_ACCOUNT={other} is not a fixture this client can boot \
-             (demo, stalwart, stalwart-multi, stalwart-imap, stalwart-linked, personal)"
-        )),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BootMode, resolve_boot_mode};
-
-    #[test]
-    fn only_known_debug_values_select_fixture_accounts() {
-        assert_eq!(resolve_boot_mode(Some("demo"), false), Ok(BootMode::Demo));
-        assert_eq!(
-            resolve_boot_mode(Some("stalwart"), false),
-            Ok(BootMode::StalwartJmap)
-        );
-        assert_eq!(
-            resolve_boot_mode(Some("stalwart-multi"), false),
-            Ok(BootMode::StalwartMulti)
-        );
-        assert_eq!(
-            resolve_boot_mode(Some("stalwart-imap"), false),
-            Ok(BootMode::StalwartImap)
-        );
-        assert_eq!(
-            resolve_boot_mode(Some("stalwart-linked"), false),
-            Ok(BootMode::StalwartLinked)
-        );
-    }
-
-    /// Only an explicit request opens the developer's own mailbox.
-    #[test]
-    fn the_stored_accounts_need_asking_for() {
-        assert_eq!(resolve_boot_mode(None, false), Ok(BootMode::Accounts));
-        assert_eq!(
-            resolve_boot_mode(Some("personal"), false),
-            Ok(BootMode::Accounts)
-        );
-    }
-
-    /// `boot.sh` offers every mode on every platform, so a fixture this client has not implemented
-    /// arrives here in normal use. Answering it with the stored accounts shows the operator their
-    /// real mail under the impression it is a harness seeded with nothing.
-    #[test]
-    fn an_unimplemented_fixture_refuses_instead_of_opening_real_accounts() {
-        let refusal = resolve_boot_mode(Some("stalwart-quad"), false)
-            .expect_err("an unimplemented fixture must not resolve to a boot mode");
-        assert!(refusal.contains("stalwart-quad"), "{refusal}");
-        assert!(refusal.contains("stalwart-multi"), "{refusal}");
-    }
-
-    #[test]
-    fn showcase_outranks_every_dev_account_including_personal() {
-        assert_eq!(resolve_boot_mode(None, true), Ok(BootMode::Showcase));
-        assert_eq!(
-            resolve_boot_mode(Some("stalwart"), true),
-            Ok(BootMode::Showcase)
-        );
-        // The one that matters: a capture run must never open the developer's real accounts.
-        assert_eq!(
-            resolve_boot_mode(Some("personal"), true),
-            Ok(BootMode::Showcase)
-        );
-    }
 }

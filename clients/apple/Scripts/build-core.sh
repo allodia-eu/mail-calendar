@@ -7,7 +7,7 @@
 # Run this once after cloning, and again whenever the Rust FFI changes. The xcframework and
 # the generated bindings are git-ignored (rebuilt from the Rust source of truth).
 #
-# Usage: build-core.sh [--slices <list>] [--no-device] [--release]
+# Usage: build-core.sh [--slices <list>] [--no-device] [--release] [--dev-harness]
 #   --slices      Which slices to build and package, comma-separated from `device` (a physical
 #                 iPhone/iPad), `sim` (the iOS simulator), `macos` (Apple silicon) and `macos-intel`.
 #                 Default: the first three. Naming both Mac slices merges them into one universal
@@ -28,8 +28,9 @@
 #                 run on a real iPhone/iPad (see .agents/skills/ios-device-bgsync).
 #   --release     Build the optimised `release` profile instead of `debug`. The packaging path
 #                 (Scripts/package.sh) uses this so the shipped app carries an optimised core;
-#                 the dev loop (build-and-run.sh) stays on debug. `dev-harness` is off by default
-#                 and never passed here, so release adds no feature juggling, only the profile.
+#                 the dev loop (build-and-run.sh) stays on debug.
+#   --dev-harness With --release, keep the development switches a debug core has anyway. The result
+#                 is a development core (docs/ai.md rule 5), which an archive refuses to carry.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"        # clients/apple
@@ -55,6 +56,7 @@ TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 # also the target/ sub-directory each slice's artifacts land in.
 PROFILE=debug
 CARGO_PROFILE_ARGS=()
+DEV_HARNESS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -66,8 +68,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-device) TARGETS=(aarch64-apple-ios-sim aarch64-apple-darwin) ;;
     --release) PROFILE=release; CARGO_PROFILE_ARGS=(--release) ;;
-    -h|--help) sed -n '10,21p' "$0"; exit 0 ;;
-    *) echo "build-core: unknown option '$1' (want: --slices, --no-device, --release)" >&2; exit 2 ;;
+    --dev-harness) DEV_HARNESS=1 ;;
+    -h|--help) sed -n '10,33p' "$0"; exit 0 ;;
+    *) echo "build-core: unknown option '$1' (want: --slices, --no-device, --release, --dev-harness)" >&2; exit 2 ;;
   esac
   shift
 done
@@ -98,6 +101,7 @@ BINDINGS_CRATE_TYPES=(--lib --crate-type staticlib --crate-type cdylib)
 source "$ROOT/scripts/dev/lib.sh"
 CORE_FEATURES=()
 CORE_FEATURE_LIST="$(core_cargo_features)"
+[[ "$DEV_HARNESS" -eq 0 ]] || CORE_FEATURE_LIST="${CORE_FEATURE_LIST:+$CORE_FEATURE_LIST,}dev-harness"
 if [[ -n "$CORE_FEATURE_LIST" ]]; then
   CORE_FEATURES=(--features "$CORE_FEATURE_LIST")
 fi

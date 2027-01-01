@@ -303,10 +303,11 @@ flatpak run --env=MAILCAL_SHOWCASE=en <app-id>          # or nl, de, fr, es, it,
 ```
 
 That is a real Flatpak on the seeded showcase dataset, with no keyring and no real mail, which is
-what a store video or a sandbox-only bug wants. `MAILCAL_DEV_ACCOUNT` still refuses in this build and
-says so; showcase is the only fixture an optimised build offers. It is a development core, which
-offers the writing assistant to everyone, so it is asked for by that name and never shipped
-([`BUILDING.md`](../../BUILDING.md), "A package never carries a development core").
+what a store video or a sandbox-only bug wants. `MAILCAL_DEV_ACCOUNT` names no canned account in
+this build and says so; besides showcase it takes `first-run`, an empty namespace for accounts added
+by hand. It is a development core, which offers the writing assistant to everyone, so it is asked
+for by that name and never shipped ([`BUILDING.md`](../../BUILDING.md), "A package never carries a
+development core").
 
 The manifest that publishes Allodia's build is deliberately not in this tree. It states an
 application id and a download host as literals, which is the one thing `branding/` exists to

@@ -5,6 +5,7 @@
 #   clients/linux/build-and-run.sh --host     # against this distribution's GTK (faster loop)
 #   clients/linux/build-and-run.sh --detach   # return once the window is up, app left running
 #   clients/linux/build-and-run.sh --headless # the same, on a private compositor of our own
+#   clients/linux/build-and-run.sh --release  # optimised, still a development core: for timing it
 #
 # The client runs in the foreground: the script holds the terminal until the app quits, and Ctrl+C
 # stops it. `--detach` is for a caller that wants to drive the app rather than watch it. It waits
@@ -40,14 +41,17 @@ source "$ROOT/scripts/dev/linux_session.sh"
 TARGET=sdk
 DETACH=0
 HEADLESS=0
+PROFILE=debug
+CARGO_PROFILE=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --host) TARGET=host; shift ;;
     --sdk) TARGET=sdk; shift ;;
     --detach) DETACH=1; shift ;;
     --headless) HEADLESS=1; DETACH=1; shift ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
-    *) die "unknown argument '$1' (--host|--sdk|--detach|--headless)" ;;
+    --release) PROFILE=release; CARGO_PROFILE=(--release); shift ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    *) die "unknown argument '$1' (--host|--sdk|--detach|--headless|--release)" ;;
   esac
 done
 
@@ -157,7 +161,7 @@ if [[ "$TARGET" == sdk ]]; then
     : or build against this distribution's GTK with --host, knowing that is not what ships."
   fi
   info "building inside the GNOME $(sdk_runtime_version) SDK: $(sdk_versions)"
-  sdk_cargo build -p mailcal-linux -p mailcal-mcp-shim --features "$FEATURES"
+  sdk_cargo build -p mailcal-linux -p mailcal-mcp-shim "${CARGO_PROFILE[@]}" --features "$FEATURES"
   info "Launching Allodia Mail & Calendar (GNOME $(sdk_runtime_version) runtime)"
   info "Logs: $log (rotates .1-.3, ~4 MB cap): read them: scripts/dev/logs.sh linux --dump"
   # The binary links the runtime's libraries, including a newer libc than the host's, so it starts
@@ -173,12 +177,12 @@ if [[ "$TARGET" == sdk ]]; then
     [[ -n "${!name:-}" ]] && exec_env+=("--env=$name=${!name}")
   done
   if [[ "$DETACH" == 1 ]]; then
-    launch_detached "$(sdk_target_dir)/debug/mailcal-linux" \
-      sdk_exec "${exec_env[@]}" "$(sdk_target_dir)/debug/mailcal-linux"
+    launch_detached "$(sdk_target_dir)/$PROFILE/mailcal-linux" \
+      sdk_exec "${exec_env[@]}" "$(sdk_target_dir)/$PROFILE/mailcal-linux"
     exit 0
   fi
   # A shell function, so no `exec`: the launcher waits on flatpak instead of replacing itself.
-  sdk_exec "${exec_env[@]}" "$(sdk_target_dir)/debug/mailcal-linux"
+  sdk_exec "${exec_env[@]}" "$(sdk_target_dir)/$PROFILE/mailcal-linux"
   exit $?
 fi
 
@@ -196,12 +200,12 @@ warn "building against this distribution's GTK $(pkg-config --modversion gtk4) /
      a different build from the GNOME $(sdk_runtime_version) runtime the Flatpak links, however close the versions read.
      Drop --host to run against the runtime."
 info "Building the Linux client"
-(cd "$ROOT" && cargo build -p mailcal-linux -p mailcal-mcp-shim --features "$FEATURES")
+(cd "$ROOT" && cargo build -p mailcal-linux -p mailcal-mcp-shim "${CARGO_PROFILE[@]}" --features "$FEATURES")
 info "Launching Allodia Mail & Calendar (distribution GTK)"
 info "Logs: $log (rotates .1-.3, ~4 MB cap): read them: scripts/dev/logs.sh linux --dump"
 start_headless_session
 if [[ "$DETACH" == 1 ]]; then
-  launch_detached "$ROOT/target/debug/mailcal-linux" "$ROOT/target/debug/mailcal-linux"
+  launch_detached "$ROOT/target/$PROFILE/mailcal-linux" "$ROOT/target/$PROFILE/mailcal-linux"
   exit 0
 fi
-exec "$ROOT/target/debug/mailcal-linux"
+exec "$ROOT/target/$PROFILE/mailcal-linux"
