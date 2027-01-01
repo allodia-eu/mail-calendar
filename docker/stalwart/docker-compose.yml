@@ -166,7 +166,7 @@ services:
   # about (docs/certificate-exceptions.md).
   stalwart-oauth-front:
     # Pinned by multi-arch index digest, like ./Dockerfile's images.
-    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     # nginx resolves both servers' names once, when it starts. An `up` that recreates a server (a
     # bumped image) gives it a new address, which an nginx left running would still dial, and the
     # two servers can swap addresses, so the front serves the wrong one's metadata. `restart`
