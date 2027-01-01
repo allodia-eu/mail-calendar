@@ -74,7 +74,8 @@ struct ListViewMenuButton: View {
             .labelStyle(.iconOnly)
         }
         #if os(macOS)
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         #endif

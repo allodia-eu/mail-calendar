@@ -96,7 +96,7 @@ final class JmapSignIn: NSObject, ASWebAuthenticationPresentationContextProvidin
         try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: url,
-                callbackURLScheme: JmapOAuthConfig.callbackScheme
+                callback: .customScheme(JmapOAuthConfig.callbackScheme)
             ) { @Sendable callbackURL, error in
                 if let callbackURL {
                     logBrowserSignIn("jmap", "the browser came back with the redirect")

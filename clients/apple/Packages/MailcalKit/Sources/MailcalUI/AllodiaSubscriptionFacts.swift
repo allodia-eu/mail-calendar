@@ -142,27 +142,18 @@ func allodiaSellsHere(_ state: AllodiaSubscriptionState?) -> Bool {
 /// `18 september 2026`.
 private func allodiaInstant(_ raw: String) -> Date? {
     if let date = parseUtcInstant(raw) { return date }
-    for parser in allodiaIsoParsers {
-        if let date = parser.date(from: raw) { return date }
+    for style in allodiaIsoStyles {
+        if let date = try? style.parse(raw) { return date }
     }
     return allodiaDayParser.date(from: String(raw.prefix(10)))
 }
 
-/// Built once each: `ISO8601DateFormatter` loads ICU data on construction, the same cost the
-/// timestamp helpers carry a warning about. Fractional seconds are a separate parser rather than a
-/// flag, because the option makes a formatter **require** them rather than allow them, so one
-/// configuration cannot read both shapes.
-private nonisolated(unsafe) let allodiaIsoParsers: [ISO8601DateFormatter] = [
-    {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        return iso
-    }(),
-    {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return iso
-    }(),
+/// Not `ISO8601DateFormatter`, for the reason `TimeZoneViews.swift` gives. Fractional seconds are a
+/// separate style because the option **requires** them rather than allows them, so one style cannot
+/// read both shapes.
+private let allodiaIsoStyles = [
+    Date.ISO8601FormatStyle(),
+    Date.ISO8601FormatStyle(includingFractionalSeconds: true),
 ]
 
 /// A date with no time at all, which is what the service sends for a period that ends on a day

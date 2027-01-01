@@ -29,7 +29,8 @@ struct SearchScopeMenuButton: View {
             #endif
         }
         #if os(macOS)
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .menuIndicator(.visible)
         #endif
         .fixedSize()

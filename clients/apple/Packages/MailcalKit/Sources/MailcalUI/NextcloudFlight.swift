@@ -237,7 +237,7 @@ final class NextcloudBrowser: NSObject, ASWebAuthenticationPresentationContextPr
     func open(_ url: String, ended: @escaping @MainActor (NextcloudWakeSignal) -> Void) -> Bool {
         guard let parsed = URL(string: url) else { return false }
         let session = ASWebAuthenticationSession(
-            url: parsed, callbackURLScheme: Brand.appID
+            url: parsed, callback: .customScheme(Brand.appID)
         ) { @Sendable _, error in
             let closedByPerson = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
             Task { @MainActor in

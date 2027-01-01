@@ -118,7 +118,8 @@ struct SchedulingPersonLine: View {
         } label: {
             Image(systemName: "ellipsis.circle")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(row.shown)
@@ -188,7 +189,8 @@ private struct SchedulingAddField: View {
         } label: {
             Image(systemName: "building.2")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(L10n.scheduling_rooms_title())
