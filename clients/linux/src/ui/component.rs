@@ -124,6 +124,12 @@ impl AppModel {
         // The core installed the log sink on the way through, so GTK's own warnings and criticals
         // now have somewhere to land (crate::crash).
         crash::capture_toolkit_diagnostics();
+        if !mailcal_bindings::give_freed_memory_back() {
+            log::warn!(
+                "the system did not accept the app's memory settings; the app may use more memory \
+                 than usual while mail downloads"
+            );
+        }
         // The same moment, for the same reason: a fault record needs the file to exist. Linux has
         // no tombstone and no Error Reporting, so the shared log is the only place a segfault in
         // the core or in GTK leaves a trace the user can hand over.

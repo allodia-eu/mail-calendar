@@ -58,6 +58,7 @@ fn claim_desktop_identity() {
 }
 
 fn main() {
+    mailcal_bindings::give_freed_memory_back();
     claim_desktop_identity();
 
     // A showcase run pins the language for the session only, above the stored choice and without
