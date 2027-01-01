@@ -190,7 +190,7 @@ async fn post_token(
     let status = resp.status();
     // NOT `Transport`. We have the status line, so the server's handler ran and the refresh
     // token we presented is spent: a rotated replacement was in the body that just died on
-    // us. The caller must not re-present the old one; see `OAuthError::reach`.
+    // us. See [`OAuthError::ResponseLost`].
     let body = resp.text().await.map_err(OAuthError::ResponseLost)?;
     if !status.is_success() {
         // A server that is overloaded or failing refuses nothing, whatever its body says.
