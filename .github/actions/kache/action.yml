@@ -89,7 +89,7 @@ runs:
         KACHE_S3_ACCESS_KEY: ${{ inputs.access-key }}
         KACHE_S3_SECRET_KEY: ${{ inputs.secret-key }}
       with:
-        version: v2.5.1
+        version: v2.6.1
         s3-endpoint: ${{ env.KACHE_S3_ENDPOINT }}
         s3-region: ${{ env.KACHE_S3_REGION }}
         s3-bucket: ${{ env.KACHE_S3_BUCKET }}
