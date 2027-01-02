@@ -7,13 +7,13 @@
 //! and it either fails before a byte of IMAP or succeeds and leaves the greeting unanswered,
 //! which is the difference these tests read.
 
-use std::{fmt::Write as _, sync::Arc};
+use std::fmt::Write as _;
 
 use engine_core::ids::AccountId;
 use mailcal_account::{AccountConfig, AccountError, CertificateException, load_str};
-use rustls::pki_types::PrivatePkcs8KeyDer;
 use tokio::{io::AsyncWriteExt, net::TcpListener};
-use tokio_rustls::TlsAcceptor;
+
+mod tls_server;
 
 /// Starts a TLS server for `127.0.0.1` whose certificate is marked `CA:TRUE`: a certificate
 /// authority, served as the leaf, which no trust anchor can rescue. It closes
@@ -36,18 +36,7 @@ async fn bridge_shaped_server() -> (u16, rustls::pki_types::CertificateDer<'stat
     let certificate = params.self_signed(&key).expect("self-signed certificate");
     let der = certificate.der().clone();
 
-    let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("protocol versions")
-    .with_no_client_auth()
-    .with_single_cert(
-        vec![der.clone()],
-        PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-    )
-    .expect("server certificate and key");
-    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let acceptor = tls_server::acceptor(der.clone(), &key);
 
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let port = listener.local_addr().expect("local address").port();

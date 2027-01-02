@@ -14,13 +14,14 @@ use engine_api::{Engine, IgnoreCommits, MailSyncReport, StreamTuning, SyncObserv
 use engine_core::{ids::AccountId, mail::SystemKeyword, sync::SyncWindow, time::CalendarDate};
 use engine_provider::{MailEdit, Provider};
 use mailcal_account::{CertificateException, ImapConnections, connect_mail_providers, load_str};
-use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+use rustls::pki_types::CertificateDer;
 use time::{Date, Month, format_description::BorrowedFormatItem, macros::format_description};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
 };
-use tokio_rustls::TlsAcceptor;
+
+use crate::tls_server;
 
 /// A day as IMAP writes it.
 const DAY: &[BorrowedFormatItem<'_>] =
@@ -221,17 +222,7 @@ async fn serve(folder: Arc<Mutex<Folder>>) -> (u16, CertificateDer<'static>) {
     let key = rcgen::KeyPair::generate().unwrap();
     let params = rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()]).unwrap();
     let certificate = params.self_signed(&key).unwrap().der().clone();
-    let crypto = Arc::new(rustls::crypto::ring::default_provider());
-    let server = rustls::ServerConfig::builder_with_provider(crypto)
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![certificate.clone()],
-            PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-        )
-        .unwrap();
-    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let acceptor = tls_server::acceptor(certificate.clone(), &key);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
