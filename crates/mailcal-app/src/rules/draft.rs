@@ -108,9 +108,7 @@ impl Fresh {
     }
 
     fn removed(&mut self, at: usize) {
-        if at < self.0.len() {
-            self.0.remove(at);
-        }
+        self.0.try_remove(at);
     }
 }
 
@@ -173,10 +171,7 @@ impl Draft {
                 }
             }
             RuleEditorChange::RemoveCondition { list, row } => {
-                let rows = self.list(list);
-                if row < rows.len() {
-                    rows.remove(row);
-                }
+                self.list(list).try_remove(row);
             }
             RuleEditorChange::SetConditionKind { list, row, kind } => {
                 let operator = (defaults.operator)(kind);
@@ -236,9 +231,7 @@ impl Draft {
                 }
             }
             RuleEditorChange::RemoveAction { row } => {
-                if row < self.actions.len() {
-                    self.actions.remove(row);
-                }
+                self.actions.try_remove(row);
             }
             RuleEditorChange::SetActionKind { row, kind } => {
                 if self.refuses_kind(kind, Some(row)) {
@@ -286,8 +279,8 @@ impl Draft {
             }),
             RuleEditorChange::RemoveLabel { row, label } => {
                 edit_action(&mut self.actions, row, |row| {
-                    if row.labels.len() > 1 && label < row.labels.len() {
-                        row.labels.remove(label);
+                    if row.labels.len() > 1 {
+                        row.labels.try_remove(label);
                     }
                 });
             }
@@ -355,8 +348,7 @@ fn set(values: &mut [String], at: usize, text: String) {
 
 /// Removes the value at `at`, never the last one: a row that takes values keeps a field.
 fn remove(values: &mut Vec<String>, fresh: &mut Fresh, at: usize) {
-    if values.len() > 1 && at < values.len() {
-        values.remove(at);
+    if values.len() > 1 && values.try_remove(at).is_some() {
         fresh.removed(at);
     }
 }

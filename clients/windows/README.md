@@ -160,7 +160,7 @@ versa.
 Latest-only, no legacy: the app's compile + runtime closure is **.NET 10** exclusively (no
 .NET Framework). Verified on an `x86_64-pc-windows-msvc` host: Windows 11, VS Community
 2026 (18.12), .NET 10.0.404, the Windows App SDK `Mailcal.csproj` pins, Windows 11 SDK 26100,
-Rust 1.100.
+Rust 1.101.
 
 ## Packaging for the Microsoft Store
 

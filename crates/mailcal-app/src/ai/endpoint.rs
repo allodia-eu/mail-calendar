@@ -234,7 +234,7 @@ impl EndpointWork {
             kind,
             result,
         });
-        self.running = (!self.waiting.is_empty()).then(|| self.waiting.remove(0));
+        self.running = self.waiting.try_remove(0);
         if self.running.is_some() {
             self.outcome = None;
         }

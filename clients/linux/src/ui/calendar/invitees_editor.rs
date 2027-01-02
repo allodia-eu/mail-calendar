@@ -295,12 +295,7 @@ impl Section {
                 let Some(section) = weak.upgrade() else {
                     return;
                 };
-                {
-                    let mut invitees = section.invitees.borrow_mut();
-                    if index < invitees.len() {
-                        invitees.remove(index);
-                    }
-                }
+                section.invitees.borrow_mut().try_remove(index);
                 section.rebuild();
             });
         });

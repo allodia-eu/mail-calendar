@@ -19,8 +19,7 @@ pub(crate) fn relay(endpoint: &str) {
     // interleaved half-line would desynchronize the client's parser.
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut connection: Option<UnixStream> = None;
-    let stdin = std::io::stdin();
-    for line in BufReader::new(stdin.lock()).lines() {
+    for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
