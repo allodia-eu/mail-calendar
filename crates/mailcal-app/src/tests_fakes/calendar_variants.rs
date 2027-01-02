@@ -59,6 +59,19 @@ impl CalendarFake {
         }
     }
 
+    /// The same provider, whose server also lists events under `keys` that cannot be read for
+    /// `reason`.
+    pub(crate) fn with_unreadable(mut self, keys: &[&str], reason: &str) -> Self {
+        self.unreadable = keys
+            .iter()
+            .map(|key| {
+                let key = engine_api::ProviderKey::new(*key).unwrap();
+                engine_api::UnreadableItem::new(key, &reason)
+            })
+            .collect();
+        self
+    }
+
     /// The switch that makes every read fail, as a server that stopped answering does.
     pub(crate) fn outage(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
         std::sync::Arc::clone(&self.unreachable)

@@ -77,8 +77,8 @@ pub enum StylesWritten {
 
 /// Mints an opaque style id from the system CSPRNG: 16 bytes, URL-safe base64, as a signature's.
 pub(crate) fn mint_writing_style_id() -> WritingStyleId {
+    use aws_lc_rs::rand::{SecureRandom, SystemRandom};
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-    use ring::rand::{SecureRandom, SystemRandom};
 
     let mut bytes = [0u8; 16];
     SystemRandom::new()

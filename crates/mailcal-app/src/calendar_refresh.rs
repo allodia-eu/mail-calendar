@@ -2,12 +2,14 @@
 
 use std::time::Instant;
 
-use engine_api::{AccountId, EventScopePass, Horizon, Provider, TimeZoneId, UnexpandableEvent};
+use engine_api::{
+    AccountId, EventScopePass, Horizon, Provider, TimeZoneId, UnexpandableEvent, UnreadableItem,
+};
 
 use crate::{
     App, CalendarWriteStatus,
     accounts::Account,
-    calendar_unexpandable::unexpandable_line,
+    calendar_unexpandable::{unexpandable_line, unreadable_line},
     signin_expired::SignInsSeen,
     sync_account::{pass_verdict, reach_of, reach_of_api, reachability},
     use_problems::refresh::RefreshedUse,
@@ -30,6 +32,9 @@ struct CalendarPass {
     /// calendar materialises, so this is not a sync failure, but it draws *nowhere*, and dropping
     /// the report is what makes that unreproducible.
     refused: Vec<UnexpandableEvent>,
+    /// Every event the server sent that could not be read. The pass goes on without it and the
+    /// next one does not name it again.
+    unreadable: Vec<UnreadableItem>,
 }
 
 impl<P: Provider> App<P> {
@@ -104,6 +109,7 @@ impl<P: Provider> App<P> {
             total.busy += pass.busy;
             total.failed += pass.failed;
             total.refused.extend(pass.refused);
+            total.unreadable.extend(pass.unreadable);
         }
         log::info!(
             "refresh_calendar: {} calendar(s); {} synced, {} unchanged, {} busy, {} failed; \
@@ -118,6 +124,9 @@ impl<P: Provider> App<P> {
             if changed { "" } else { "; no redraw" }
         );
         if let Some(line) = unexpandable_line(&total.refused) {
+            log::warn!("refresh_calendar: {line}");
+        }
+        if let Some(line) = unreadable_line(&total.unreadable) {
             log::warn!("refresh_calendar: {line}");
         }
     }
@@ -177,6 +186,7 @@ impl<P: Provider> App<P> {
                         }
                     }
                     pass.refused.extend(report.events.unexpandable);
+                    pass.unreadable.extend(report.events.unreadable);
                 }
                 Err(engine_api::ApiError::Busy) => {
                     pass.busy += 1;

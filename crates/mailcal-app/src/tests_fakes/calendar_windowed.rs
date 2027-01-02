@@ -46,6 +46,7 @@ impl WindowedFetch {
         let ScopeSync {
             update: SyncUpdate::Snapshot { objects, .. },
             next_cursor,
+            ..
         } = sync
         else {
             return sync;

@@ -310,38 +310,38 @@ mapi-autodiscover = { git = "https://github.com/allodia-eu/mapi-client-rs", rev 
 # `.cargo/config.toml` in the directory ABOVE this checkout — see `.cargo/config.toml`, which is
 # tracked (it pins the Windows static-CRT rustflags) and so is no longer the place for it.
 # Re-pin: bump `rev` on every line below to the new engine commit (keep them identical).
-engine-api = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
-engine-core = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+engine-api = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
+engine-core = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # Zones and recurrence, over the bundled tz database: what places an instant on a day.
-engine-recurrence = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
-engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+engine-recurrence = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
+engine-provider = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # A message's HTML made safe to render: the sanitiser, the strict-CSP reading document, the print
 # page and the one link-scheme policy. The engine has hosts depend on it beside `engine-api`,
 # which does not wrap it.
-engine-html = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+engine-html = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # The one host-selected TLS policy shared across IMAP/CalDAV/JMAP/Graph.
-engine-tls = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c", features = ["tls-native-certs"] }
+engine-tls = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710", features = ["tls-native-certs"] }
 # Concrete provider adapters the account layer connects. IMAP first; CalDAV for calendar.
-provider-imap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
-provider-caldav = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+provider-imap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
+provider-caldav = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # The Microsoft Graph mail read/sync + writes adapter (bearer-token): metadata/body sync
 # plus mail edits (mark-read/flag, move, permanent delete). The account layer builds a
 # reconnecting wrapper over it and hands it the account's token source, which keeps the OAuth
 # token lifecycle in this core.
-provider-graph = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+provider-graph = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # The Google (Gmail + Google Calendar) native-API read/sync + write adapter (bearer-token),
 # the cloud-API counterpart of provider-graph. Gmail mail sync is account-global (one provider,
 # no per-folder fan-out); Google Calendar is IANA-native. The account layer builds a
 # reconnecting wrapper over it and hands it the account's token source, which keeps the OAuth
 # token lifecycle in this core.
-provider-google = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+provider-google = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # The JMAP mail read/sync + submission + calendar-read adapter (RFC 8620/8621). Takes a
 # base URL + credentials (HTTP Basic username/password, or an OAuth bearer token) and
 # discovers everything else from the session. The account layer injects the shared TLS policy
 # before connecting it directly.
-provider-jmap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+provider-jmap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # Zoom meetings made for an event through the Zoom REST API, under a token the core refreshes.
-provider-zoom = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c" }
+provider-zoom = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "97472dc86ba01175d4dc2fd299d7cf3eb35c0710" }
 # JSON Schema derivation for the MCP tool surface (crates/mailcal-mcp). MCP requires a
 # draft-2020-12 `inputSchema` per tool; deriving it from the same struct the handler deserializes
 # is what stops a client sending exactly what a tool documented and getting a parse error. The
@@ -394,12 +394,13 @@ rustls-pki-types = "1"
 # server its certificate-exception test dials. The two rustls crates are already in the
 # lock, declared with the same features the engine resolves, so nothing about a shipped
 # build changes; `rcgen` is new and brings `pem` and `yasna` with it.
-rustls = { version = "0.23.41", default-features = false, features = ["ring", "std", "tls12"] }
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["ring", "tls12"] }
-rcgen = "0.14"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws_lc_rs", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
 # SHA-256 + a system CSPRNG for PKCE (RFC 7636): the code-verifier's random bytes and the
-# S256 code-challenge. Already pulled in transitively by rustls, so this adds no new crate.
-ring = "0.17"
+# S256 code-challenge. The engine's TLS runs on the same crate, so this adds none. `prebuilt-nasm`
+# builds it on x86-64 Windows without NASM installed.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm"] }
 # base64url (no padding) for the PKCE verifier/challenge and the CSRF `state`.
 base64 = "0.23"
 # Builds the authorization-request URL with correct percent-encoding and parses the redirect

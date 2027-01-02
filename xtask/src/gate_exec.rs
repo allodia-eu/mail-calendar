@@ -18,10 +18,10 @@ use crate::{gate::Outcome, gate_sched::Ctx};
 ///
 /// The gate is that program, so every command it starts would inherit them, and a build script
 /// that reads one is rerun whenever its value changes: cargo compares the value in the
-/// environment cargo itself was started in. `ring` reads `CARGO_MANIFEST_DIR`, so a dependency the
-/// gate built and the same one built by a `cargo test` typed by hand were two different builds,
-/// and every switch between the two recompiled it and everything above it (the TLS stack, the
-/// engine and this workspace) in every feature set the gate builds.
+/// environment cargo itself was started in. With one that reads `CARGO_MANIFEST_DIR`, a dependency
+/// the gate built and the same one built by a `cargo test` typed by hand are two different builds,
+/// and every switch between the two recompiles it and everything above it in every feature set the
+/// gate builds.
 const SET_BY_CARGO_RUN: &[&str] = &[
     "CARGO",
     "CARGO_MANIFEST_DIR",

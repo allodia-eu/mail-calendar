@@ -178,8 +178,8 @@ fn to_slot(kind: SignatureSlotKind) -> SignatureSlot {
 /// renaming a signature cannot break the accounts pointing at it. Same shape as the analytics
 /// install id (`crate::telemetry`): 16 bytes, URL-safe base64, no padding.
 pub(crate) fn mint_signature_id() -> SignatureId {
+    use aws_lc_rs::rand::{SecureRandom, SystemRandom};
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-    use ring::rand::{SecureRandom, SystemRandom};
 
     let mut bytes = [0u8; 16];
     SystemRandom::new()

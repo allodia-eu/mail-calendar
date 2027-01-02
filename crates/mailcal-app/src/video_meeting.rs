@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use engine_api::{
     AccountId, Calendar, CalendarDateTime, Conference, ConferenceEdit, ConferenceOrigin,
     ConferenceService, Event, EventDraft, JitsiMeetings, MeetingKey, MeetingRequest,
@@ -12,7 +13,6 @@ use engine_api::{
 };
 use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting};
 use mailcal_rules::calendar::MeetingOption;
-use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::{Account, App, accounts::MeetingAccount, calendar_cache::CachedCalendar};
 

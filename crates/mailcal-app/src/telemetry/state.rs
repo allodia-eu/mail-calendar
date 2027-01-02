@@ -98,8 +98,8 @@ impl TelemetryState {
 /// device, the accounts, the addresses, or anything else; it identifies nothing but itself, and
 /// it exists only because the user said yes. (Same construction as the OAuth CSRF `state`.)
 fn mint_install_id() -> String {
+    use aws_lc_rs::rand::{SecureRandom, SystemRandom};
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-    use ring::rand::{SecureRandom, SystemRandom};
 
     let mut bytes = [0u8; 16];
     SystemRandom::new()
