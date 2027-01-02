@@ -10,6 +10,9 @@ use super::{
 };
 use crate::secrets::{SecretSink, SecretStore};
 
+#[path = "secret_kill_tests.rs"]
+mod kill_tests;
+
 /// A keyring path in a directory of the test's own, removed when the returned guard drops.
 fn scratch_keyring() -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().expect("create secure-store scratch directory");
