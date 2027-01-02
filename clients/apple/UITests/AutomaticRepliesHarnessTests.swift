@@ -69,7 +69,7 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
         try app.waitForFocus(in: web)
         try ShowcaseApp.attachHardwareKeyboard(app)
         try app.key("a", .command)
-        try app.type(words)
+        try app.typeKeys(words)
         XCTAssertTrue(
             web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
                 .waitForExistence(timeout: 5),

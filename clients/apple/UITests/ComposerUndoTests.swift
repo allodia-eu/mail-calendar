@@ -22,13 +22,13 @@ final class ComposerUndoTests: XCTestCase {
         try typeTwoRuns(into: web, in: app)
 
         XCTAssertTrue(
-            try app.chord("z", .command) { !text("beta", in: web).exists },
+            try app.chord("z", .command) { !text("qz", in: web).exists },
             "⌘Z did not take back the second run"
         )
-        XCTAssertTrue(text("alpha", in: web).exists, "⌘Z took back more than the second run")
+        XCTAssertTrue(text("q", in: web).exists, "⌘Z took back more than the second run")
 
         XCTAssertTrue(
-            try app.chord("z", [.command, .shift]) { text("alpha beta", in: web).exists },
+            try app.chord("z", [.command, .shift]) { text("qz", in: web).exists },
             "⇧⌘Z did not put the run back"
         )
     }
@@ -85,15 +85,16 @@ final class ComposerUndoTests: XCTestCase {
     }
 
     /// Two runs of typing in the body, a pause apart, so each is a step of its own
-    /// (`TYPING_PAUSE_MS`).
+    /// (`TYPING_PAUSE_MS`). Each is one key, because XCUITest now and then loses a key from a longer
+    /// text, and one the signature below the caret does not hold.
     private func typeTwoRuns(into web: XCUIElement, in app: App) throws {
         try ShowcaseApp.composerBody(app).tap()
         try app.waitForFocus(in: web)
-        try app.type("alpha")
-        XCTAssertTrue(text("alpha", in: web).waitForExistence(timeout: 5), "nothing was typed")
+        try app.typeKeys("q")
+        XCTAssertTrue(text("q", in: web).waitForExistence(timeout: 5), "nothing was typed")
         Thread.sleep(forTimeInterval: 1.5)
-        try app.type(" beta")
-        XCTAssertTrue(text("alpha beta", in: web).waitForExistence(timeout: 5), "nothing was typed")
+        try app.typeKeys("z")
+        XCTAssertTrue(text("qz", in: web).waitForExistence(timeout: 5), "nothing was typed")
     }
 
     /// Text in the message, which only XCUITest can read.

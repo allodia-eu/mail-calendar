@@ -231,8 +231,8 @@ final class App {
 
     /// Types `text` one key at a time, as a person types, each key once the screen is still: each
     /// keystroke asks the core again, and a key that lands while a recipient pill or the suggestion
-    /// list moves the field is lost. Never into a message body, where a pause between keys is the
-    /// end of an undo step (`TYPING_PAUSE_MS`).
+    /// list moves the field is lost. In a message body the pause between two keys can end an undo
+    /// step (`TYPING_PAUSE_MS`).
     func typeKeys(_ text: String) throws {
         try waitForFocus()
         for key in text {

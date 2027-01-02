@@ -42,9 +42,8 @@ pub(super) async fn opened(rules: &Arc<FakeRules>, labels: Arc<FakeLabels>) -> A
         )],
         &surfaces,
     );
-    app.refresh_account(&AccountId::try_from("mail").unwrap())
-        .await;
-    act(&app, RulesIntent::Opened).await;
+    Box::pin(app.refresh_account(&AccountId::try_from("mail").unwrap())).await;
+    Box::pin(act(&app, RulesIntent::Opened)).await;
     app
 }
 
