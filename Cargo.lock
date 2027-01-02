@@ -867,6 +867,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-oauth"
+version = "0.1.0"
+source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c#8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "engine-http",
+ "engine-provider",
+ "engine-tls",
+ "futures-util",
+ "httpdate",
+ "psl",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tower-layer",
+ "tower-service",
+ "url",
+]
+
+[[package]]
 name = "engine-provider"
 version = "0.1.0"
 source = "git+https://github.com/allodia-eu/email-calendar-sync-engine?rev=8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c#8fb4b197a0ccc9c4bbd33a3e1e429949d6ae579c"
@@ -2326,6 +2350,7 @@ dependencies = [
  "engine-api",
  "engine-core",
  "engine-html",
+ "engine-oauth",
  "engine-provider",
  "engine-tls",
  "futures",
@@ -2343,6 +2368,7 @@ dependencies = [
  "provider-zoom",
  "rcgen 0.14.10",
  "reqwest",
+ "ring",
  "rustls",
  "rustls-pki-types",
  "serde",
@@ -3334,9 +3360,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.266"
+version = "2.1.284"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7f5c6a15f97e7cce4912311348122307cfa7c32b2449155b1fcad0fa914cdc2"
+checksum = "c1efa97a61df3b3d545f834703de3e5557f9f3669f7795e66c7bbac012a89afe"
 dependencies = [
  "psl-types",
 ]

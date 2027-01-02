@@ -40,7 +40,10 @@ pub use calendar::connect_graph_calendar_provider;
 pub use contacts::connect_graph_contact_providers;
 #[cfg(test)]
 pub(crate) use token_source::test_support;
-pub use token_source::{GraphTokenSource, RefusedGrant, SignInCredential, SignInNumber, TokenSink};
+pub use token_source::{
+    GraphTokenSource, RefreshStates, RefusedGrant, SignInCredential, SignInNumber, SignInRecord,
+    SignInStore, TokenSink,
+};
 
 use crate::{
     AccountError,

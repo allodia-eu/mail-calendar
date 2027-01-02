@@ -103,6 +103,38 @@ async fn a_rotated_jmap_token_reaches_the_host_store_as_the_new_config() {
     );
 }
 
+/// An earlier release opens the document after this one has renewed the sign-in: what is known
+/// about renewals is stored elsewhere, and the token is all that moves here.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+)]
+#[tokio::test]
+async fn a_rotation_changes_the_token_in_the_document_and_not_one_byte_more() {
+    let (id, registry) = oauth_jmap_account();
+    let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+    let sink = sink(
+        &registry,
+        Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
+    );
+    let sign_in = sink.store.registry().sign_in(id.as_str());
+    sink.store
+        .store_account(id.as_str())
+        .expect("the document as it was");
+    sink.refresh_token_rotated(&id, sign_in, "rotated-refresh")
+        .await;
+
+    let written = recorder.0.lock().expect("recorder mutex poisoned");
+    let [(_, before), (_, after)] = written.as_slice() else {
+        panic!("two documents, not {}", written.len());
+    };
+    assert_eq!(before.matches("original-refresh").count(), 1);
+    assert_eq!(
+        *after,
+        before.replace("original-refresh", "rotated-refresh")
+    );
+}
+
 /// Both halves advance together: the in-memory registry, so the *rest of this session* keeps
 /// refreshing from the current token, and the host store, so the *next launch* does. The
 /// pair used to come apart: the registry always advanced, the store only if the host had

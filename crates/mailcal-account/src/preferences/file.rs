@@ -55,6 +55,29 @@ pub fn save_preferences(path: impl AsRef<Path>, prefs: &Preferences) -> io::Resu
 /// Writes `body` beside `path` and renames it over the file, creating parent directories as
 /// needed, so a reader sees the old file or the new one and never one cut short.
 pub(crate) fn replace_file(path: &Path, body: &str) -> io::Result<()> {
+    fs::rename(staged(path, body)?, path)
+}
+
+/// As [`replace_file`], and on the disk before it returns.
+pub(crate) fn replace_file_flushed(path: &Path, body: &str) -> io::Result<()> {
+    let staged = staged(path, body)?;
+    // Opened for writing: Windows flushes no handle that may only read.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&staged)?
+        .sync_all()?;
+    fs::rename(&staged, path)?;
+    // The rename is an entry of the directory. Not every file system flushes one when asked, and
+    // the file is whole either way.
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        let _ = fs::File::open(parent).and_then(|parent| parent.sync_all());
+    }
+    Ok(())
+}
+
+/// Writes `body` beside `path`, and says where.
+fn staged(path: &Path, body: &str) -> io::Result<PathBuf> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -62,5 +85,5 @@ pub(crate) fn replace_file(path: &Path, body: &str) -> io::Result<()> {
     staged.push(".saving");
     let staged = PathBuf::from(staged);
     fs::write(&staged, body)?;
-    fs::rename(&staged, path)
+    Ok(staged)
 }

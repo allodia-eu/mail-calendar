@@ -551,6 +551,50 @@ functions live in `mailcal-account`, and `mailcal-bindings` only exports them:
 `AccountCredentialStore` keeps taking the TOML document until the shared crate refreshes. `persist` of a whole
 document must go then: it carries a token that the crate may since have replaced.
 
+### The state file
+
+A record also holds what is known about renewing a sign-in. Until a host stores whole records, the core keeps the parts
+of one in three places (`grant_store.rs` and `refresh_state.rs` in `mailcal-account`):
+
+| Part of the record | Where |
+|---|---|
+| `refresh_token` | The account's document, in the host's store |
+| `access_token`, `obtained_at`, `expires_at`, `access_refused`, `generation` | Memory |
+| `sending`, `refusals`, `recovered_at`, `not_before`, `failing_since`, `notice` | `sign-in-refresh.json`, in the data directory |
+
+⚠️ **Nothing reads or writes the file yet**: token sources refresh with the core's own code, and refusals are counted
+in the preferences.
+
+**The file holds no secret.** It has account ids, as the preferences do, times and counts, and for each entry the
+SHA-256 of the refresh token it describes. Its rules:
+
+1. **One owner per data directory**, shared by every core of the process (`RefreshStates::of`), with one lock around
+   read, change and write.
+2. **Written beside and renamed over**, so a kill leaves the old file or the new one. An entry with `sending` is flushed
+   to the disk before the write is reported done, because the token goes out after that.
+3. **An entry describes one refresh token.** When its fingerprint is not that of the account's token, it says nothing,
+   and the next write replaces it.
+4. **After an answer with a new token, the host is told first and the file is written second.** A kill between the two
+   leaves an entry for the old token, which rule 3 drops.
+5. **A file that is missing or cannot be read means that nothing is known**, never that somebody is signed out. So an
+   update starts without one, and an earlier release ignores it and finds the documents it always did.
+6. **Removing an account removes its entry, and so does a new sign-in.** Only the sign-in an account has writes its
+   entry: an answer that arrives after either, or for a sign-in that is only being tried, changes memory alone.
+
+**When the file cannot be written**, the request that was to be noted is not sent, and is tried later. A new token is
+the exception: the host has been told by then, and what the file says is about the token before it, so the renewal
+goes on.
+
+Two promises of section 2 are weaker here:
+
+- **`replace` succeeds although the host's store refused the new token.** The token is in memory, and the document is
+  offered again as above ("A document the store refuses is offered again by itself"). A process that ends before the
+  store takes it loses the token.
+- **The refresh guard is a lock of the process.** No host has a lock that two processes share for this, and the port to
+  its store has no `read`, so a second process would present the token it read at its launch even if it had waited. The
+  lock of the state file is the process's too: of two writes at once, the later is kept whole. See "Several processes"
+  below.
+
 ### Several cores in one process
 
 A process can hold more than one core over the same data directory: the app's, and that of a background pass which
