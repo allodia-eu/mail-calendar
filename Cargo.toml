@@ -367,7 +367,7 @@ log = { version = "0.4", features = ["std"] }
 libc = "0.2"
 # The Windows half of the same record: a vectored exception handler, which is what a native fault
 # arrives as there. Features are chosen per-crate, because they decide what is compiled.
-windows-sys = "0.61"
+windows-sys = "0.101"
 # Concurrency combinators (`join_all`) so the app drives every folder/account sync at
 # once rather than serially on one core.
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }

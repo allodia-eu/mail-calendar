@@ -5,18 +5,17 @@
 //! The server here is an HTTPS server on `127.0.0.1` whose certificate the account has accepted,
 //! and it answers every request by sending it on to a plaintext address off this device.
 
-use std::sync::Arc;
-
 use mailcal_account::{
     AccountError, CertificateException, InsecureCause, connect_caldav,
     connect_carddav_contact_providers, load_str,
 };
-use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+use rustls::pki_types::CertificateDer;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use tokio_rustls::TlsAcceptor;
+
+mod tls_server;
 
 /// Starts an HTTPS server for `127.0.0.1` that redirects every request to plaintext, and returns
 /// its port and the certificate it serves.
@@ -25,18 +24,7 @@ async fn https_leading_to_plaintext() -> (u16, CertificateDer<'static>) {
     let params =
         rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()]).expect("certificate params");
     let der = params.self_signed(&key).expect("certificate").der().clone();
-    let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("protocol versions")
-    .with_no_client_auth()
-    .with_single_cert(
-        vec![der.clone()],
-        PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-    )
-    .expect("server certificate and key");
-    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let acceptor = tls_server::acceptor(der.clone(), &key);
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let port = listener.local_addr().expect("local address").port();
     tokio::spawn(async move {

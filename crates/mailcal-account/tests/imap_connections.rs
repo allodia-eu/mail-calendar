@@ -17,12 +17,12 @@ use mailcal_account::{
     AccountConfig, CertificateException, ImapConnections, connect_imap_mailbox,
     connect_imap_watcher, connect_mail_providers, load_str,
 };
-use rustls::pki_types::PrivatePkcs8KeyDer;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
 };
-use tokio_rustls::TlsAcceptor;
+
+mod tls_server;
 
 /// The folder list the server reports. Archive is tagged `\All`, as some servers do for a real
 /// folder, Starred is a `\Flagged` view of mail filed elsewhere, and two folders carry no role.
@@ -62,18 +62,7 @@ async fn imap_server() -> (
         rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()]).expect("certificate params");
     let certificate = params.self_signed(&key).expect("self-signed certificate");
     let der = certificate.der().clone();
-    let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("protocol versions")
-    .with_no_client_auth()
-    .with_single_cert(
-        vec![der.clone()],
-        PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-    )
-    .expect("server certificate and key");
-    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let acceptor = tls_server::acceptor(der.clone(), &key);
 
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let port = listener.local_addr().expect("local address").port();

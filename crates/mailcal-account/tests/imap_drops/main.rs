@@ -4,4 +4,6 @@
 mod backfill;
 mod feed;
 mod server;
+#[path = "../tls_server/mod.rs"]
+mod tls_server;
 mod widening;
