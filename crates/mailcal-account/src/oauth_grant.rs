@@ -235,7 +235,7 @@ pub fn oauth_token_source(
         account,
         username,
         credential
-            .unwrap_or_else(|| SignInCredential::new(grant.refresh_token.expose().to_owned())),
+            .unwrap_or_else(|| SignInCredential::stored(grant.refresh_token.expose().to_owned())),
         sink,
         protocol,
     )

@@ -38,7 +38,6 @@
 use mailcal_account::{JmapAccountConfig, OAuthGrant, Secret};
 use mailcal_oauth::OAuthClient;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::{MailcalApp, MailcalError};
 
@@ -323,41 +322,14 @@ impl MailcalApp {
             pending.token_endpoint,
             pending.resource.as_deref().unwrap_or("(none)"),
         );
-        let tokens = self
-            .runtime
-            .block_on(|| {
-                oauth.complete(
-                    &callback_url,
-                    &pending.state,
-                    &pending.verifier,
-                    OffsetDateTime::now_utc(),
-                )
-            })
-            .map_err(|err| {
-                // The single most valuable line in the whole flow for support: the server's own
-                // machine-readable reason. `invalid_target` means the RFC 8707 resource indicator
-                // was missing or wrong; `invalid_grant` means the code was stale or replayed.
-                // Without this the user only ever sees "signing in didn't work".
-                log::warn!("jmap oauth: token exchange FAILED; {err}");
-                crate::error::exchange_error(&err)
-            })?;
-        // `offline_access` is always requested, so a refresh token is mandatory; without one
-        // the account would stop syncing about an hour after setup, which is far worse to
-        // debug than failing here.
-        let refresh_token = tokens.refresh_token.ok_or_else(|| {
-            log::warn!(
-                "jmap oauth: exchange succeeded but the server issued NO refresh token; granted                  scope(s): [{}]",
-                tokens.scope,
-            );
-            MailcalError::Connect(
-                "the server issued no refresh token (offline_access was requested)".to_owned(),
+        let (refresh_token, tokens) = self.runtime.block_on(|| {
+            self.registry.exchange_code(
+                "jmap oauth",
+                &oauth,
+                &callback_url,
+                (&pending.state, &pending.verifier),
             )
         })?;
-        log::info!(
-            "jmap oauth: sign-in complete; access token valid until {}, granted scope(s): [{}]",
-            tokens.expires_at,
-            tokens.scope,
-        );
         let (email, base_url, grant) =
             pending.into_grant(refresh_token.expose().to_owned(), tokens.username.clone());
         let config = JmapAccountConfig {
@@ -496,5 +468,28 @@ mod tests {
             shape: mailcal_account::AccountShape::default(),
         };
         assert!(!format!("{config:?}").contains("rt-value"));
+    }
+
+    /// As for IMAP: the account connects with the access token the exchange returned.
+    #[test]
+    fn a_completed_sign_in_connects_without_renewing_its_token() {
+        let (endpoint, renewals) = crate::tests_credential_ordering::rotating_token_endpoint("rt");
+        let app = crate::app_accounts_consent::tests::app("jmap-oauth-first-token");
+        let pending = PendingJmapLogin {
+            base_url: "http://127.0.0.1:1".to_owned(),
+            token_endpoint: endpoint,
+            ..pending()
+        };
+        let config = app
+            .complete_jmap_login(
+                serde_json::to_string(&pending).unwrap(),
+                "eu.allodia.mailcal://jmap-oauth?code=c&state=state-xyz".to_owned(),
+            )
+            .expect("the exchange succeeds");
+
+        let added = app.add_account(config).err();
+
+        assert!(matches!(added, Some(MailcalError::Connect(_))), "{added:?}");
+        assert_eq!(renewals.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 }

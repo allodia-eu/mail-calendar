@@ -1,4 +1,4 @@
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, atomic::Ordering, mpsc};
 
 use super::{OAuthAccount, PendingConsent, Provider, same_address};
 use crate::{
@@ -7,9 +7,10 @@ use crate::{
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
     },
+    tests_credential_ordering::{complete_a_sign_in, rotating_token_endpoint},
 };
 
-fn app(name: &str) -> Arc<MailcalApp> {
+pub(crate) fn app(name: &str) -> Arc<MailcalApp> {
     let (tx, _rx) = mpsc::channel();
     MailcalApp::new_accounts(
         Box::new(ChannelObserver { tx }),
@@ -101,18 +102,20 @@ fn completing_for_a_removed_account_is_refused_before_any_exchange() {
 /// Signing in again uses the token the sign-in minted. Refreshing it at once instead asks
 /// Microsoft for the grant before its consent has propagated, which answers the old, narrower
 /// grant, so a withheld calendar stayed withheld until the next launch.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
-)]
-#[tokio::test]
-async fn signing_in_again_uses_the_token_the_sign_in_minted_rather_than_refreshing() {
-    let entry = microsoft_entry();
-    let expires_at = time::OffsetDateTime::now_utc() + time::Duration::hours(1);
-    entry
-        .live
-        .seed_access_token("minted".to_owned(), expires_at);
-    let tokens = entry.live.tokens().expect("an account with a grant");
-    // A refresh would go to the network with a refresh token no server knows, and fail.
-    assert_eq!(tokens.access_token().await.unwrap(), "minted");
+#[test]
+fn signing_in_again_uses_the_token_the_sign_in_minted_rather_than_refreshing() {
+    let (endpoint, renewals) = rotating_token_endpoint("refresh");
+    let app = app("consent-first-token");
+    complete_a_sign_in(&app, endpoint);
+    let config = microsoft_entry().stored.to_toml().unwrap();
+    let config = crate::boot::StoredConfig::parse(&config).unwrap();
+    let prepared = app.prepare_account(config).expect("prepares");
+    let tokens = prepared.opened.live.tokens().cloned().expect("a grant");
+
+    // A refresh would go to Microsoft with a refresh token it does not know, and fail.
+    let token = app
+        .runtime
+        .block_on(|| async move { tokens.access_token().await });
+    assert_eq!(token.unwrap(), "AT-0");
+    assert_eq!(renewals.load(Ordering::SeqCst), 0);
 }

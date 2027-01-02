@@ -65,9 +65,7 @@ pub(crate) use showcase_staging::{
     ask_for_reconsent, ask_the_questions, pause_for_a_server_change,
 };
 use stored::{Prepared, prepare_accounts};
-pub(crate) use stored::{
-    PreparedAccount, StoredConfig, connect_graph_calendars, placeholder, prepare_stored_account,
-};
+pub(crate) use stored::{PreparedAccount, StoredConfig, connect_graph_calendars, placeholder};
 
 /// Builds a real account-backed app from the host's stored account `configs`: the body of
 /// [`MailcalApp::new_accounts`]; see that method for the full contract.

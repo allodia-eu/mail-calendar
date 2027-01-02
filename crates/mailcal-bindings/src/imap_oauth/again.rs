@@ -3,7 +3,6 @@
 
 use mailcal_account::{AccountConfig, AccountSetup, ImapAuthQuery, OAuthGrant};
 use mailcal_oauth::OAuthClient;
-use time::OffsetDateTime;
 
 use super::{
     ImapLoginStart, PendingImapLogin,
@@ -41,41 +40,15 @@ impl MailcalApp {
             "imap oauth: redirect received; exchanging the code at {}",
             pending.token_endpoint,
         );
-        let tokens = self
-            .runtime
-            .block_on(|| {
-                oauth.complete(
-                    &callback_url,
-                    &pending.state,
-                    &pending.verifier,
-                    OffsetDateTime::now_utc(),
-                )
-            })
-            .map_err(|err| {
-                // The server's own machine-readable reason, which is the single most useful
-                // line in the whole flow for support: `invalid_grant` means the code was
-                // stale or replayed, and a callback rejection names which check failed.
-                log::warn!("imap oauth: token exchange FAILED; {err}");
-                crate::error::exchange_error(&err)
-            })?;
-        // `offline_access` is always requested, so a refresh token is mandatory: without one
-        // the account stops syncing about an hour after setup, which is far worse to diagnose
-        // than failing here.
-        let refresh_token = tokens.refresh_token.ok_or_else(|| {
-            log::warn!(
-                "imap oauth: exchange succeeded but the server issued NO refresh token; granted scope(s): [{}]",
-                tokens.scope,
-            );
-            MailcalError::Connect(
-                "the server issued no refresh token (offline_access was requested)".to_owned(),
+        let (refresh_token, tokens) = self.runtime.block_on(|| {
+            self.registry.exchange_code(
+                "imap oauth",
+                &oauth,
+                &callback_url,
+                (&pending.state, &pending.verifier),
             )
         })?;
-        log::info!(
-            "imap oauth: sign-in complete; access token valid until {}, granted scope(s): [{}]",
-            tokens.expires_at,
-            tokens.scope,
-        );
-        let username = tokens.username.clone();
+        let username = tokens.username;
         let (setup, grant) =
             pending.into_grant(refresh_token.expose().to_owned(), username.clone());
         Ok(ImapSignedIn {

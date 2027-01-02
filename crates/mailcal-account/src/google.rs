@@ -70,7 +70,7 @@ pub fn google_token_source(
         account,
         &config.email,
         credential.unwrap_or_else(|| {
-            crate::SignInCredential::new(config.refresh_token.expose().to_owned())
+            crate::SignInCredential::stored(config.refresh_token.expose().to_owned())
         }),
         sink,
         "google",
@@ -419,7 +419,7 @@ mod tests {
             &provider,
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
-            crate::SignInCredential::new("refresh".to_owned()),
+            crate::SignInCredential::stored("refresh".to_owned()),
             None,
             "google",
         )

@@ -6,8 +6,9 @@ use std::{io::Write, net::TcpListener};
 use mailcal_account::GrantStanding;
 
 use super::{
-    super::read_request, Arc, Device, Duration, MailcalApp, Ordering, account, mpsc, replacing,
-    rotating_token_endpoint, tokens, wait_until, with_token,
+    super::{complete_a_sign_in, read_request},
+    Arc, Device, Duration, MailcalApp, Ordering, account, mpsc, replacing, rotating_token_endpoint,
+    tokens, wait_until, with_token,
 };
 
 /// A token endpoint that says which refresh token it was asked with, and answers with a new one a
@@ -125,7 +126,7 @@ fn a_renewal_cut_off_by_the_end_of_the_core_is_made_again_at_the_next_launch() {
 #[test]
 fn a_wider_grant_starts_on_its_own_token_and_is_the_one_presented_from_then_on() {
     let (endpoint, refreshes) = rotating_token_endpoint("wider");
-    let (config, id) = account("renewal-consent", endpoint);
+    let (config, id) = account("renewal-consent", endpoint.clone());
     let device = Device::new("renewal-consent");
     let app = device.app(&config);
     let note = || std::fs::read_to_string(device.dir.join("sign-in-refresh.json"));
@@ -135,9 +136,8 @@ fn a_wider_grant_starts_on_its_own_token_and_is_the_one_presented_from_then_on()
     assert!(refused, "the grant before is refused");
 
     let wider = with_token(&config, "wider");
+    complete_a_sign_in(&app, endpoint);
     let registered = replacing(&app, &wider);
-    let soon = time::OffsetDateTime::now_utc() + time::Duration::hours(1);
-    registered.seed_access_token("minted".to_owned(), soon);
     app.keep_registered(&registered).expect("kept");
 
     assert_eq!(note().expect("the file"), "{}");
@@ -147,7 +147,7 @@ fn a_wider_grant_starts_on_its_own_token_and_is_the_one_presented_from_then_on()
     let token = app
         .runtime
         .block_on(|| async move { source.access_token().await });
-    assert_eq!(token.expect("a token"), "minted");
+    assert_eq!(token.expect("a token"), "AT-0");
     assert_eq!(refreshes.load(Ordering::SeqCst), 0);
     assert_eq!(device.stored_token(&id), "wider");
     drop(registered);

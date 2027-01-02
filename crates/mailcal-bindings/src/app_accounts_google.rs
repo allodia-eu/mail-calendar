@@ -5,8 +5,6 @@
 
 use std::sync::Arc;
 
-use time::OffsetDateTime;
-
 use crate::{
     AccountRow, MailcalApp, MailcalError, account_registry::OpenedAccount, connection_log, google,
 };
@@ -38,15 +36,13 @@ impl MailcalApp {
     ) -> Result<AccountRow, MailcalError> {
         let started = std::time::Instant::now();
         log::info!("google: completing sign-in; exchanging code + address lookup");
-        let now = OffsetDateTime::now_utc();
-        let authorized = self
+        let mut config = self
             .runtime
-            .block_on(|| google::authorize(&pending, &callback_url, now))
+            .block_on(|| google::authorize(&self.registry, &pending, &callback_url))
             .map_err(|err| {
                 log::warn!("google: sign-in failed at token exchange / address lookup: {err}");
                 err
             })?;
-        let mut config = authorized.config;
         log::info!(
             "google: token exchange + address lookup ok in {}ms",
             started.elapsed().as_millis(),
@@ -66,19 +62,22 @@ impl MailcalApp {
             // A just-added account opens showing its folders (the persisted default).
             expanded: true,
         };
-        // Build the shared token source, seeded with the just-minted access token so the first sync
-        // needs no immediate refresh, and REGISTER before dialing: so a rotation during the dial
-        // has an entry to land in. The same `tokens` goes into the entry the dial
-        // reads back, so there is one refresher of this credential and not two. Nothing
-        // re-inserts the config afterwards: the sink may have advanced it, and writing the
-        // parsed copy back over that would restore the superseded token. Google re-issues a
-        // refresh token seldom, which is exactly why this path must not depend on noticing
-        // when it does.
+        // Build the shared token source on the credential the sign-in was issued, and REGISTER
+        // before dialing: so a rotation during the dial has an entry to land in. The same `tokens`
+        // goes into the entry the dial reads back, so there is one refresher of this credential and
+        // not two. Nothing re-inserts the config afterwards: the sink may have advanced it, and
+        // writing the parsed copy back over that would restore the superseded token. Google
+        // re-issues a refresh token seldom, which is exactly why this path must not depend on
+        // noticing when it does.
         let sink = crate::token_sink::token_sink(&self.credential_store);
-        let tokens =
-            mailcal_account::google_token_source(&config, account_id.clone(), Some(sink), None)
-                .map_err(|err| MailcalError::Connect(err.to_string()))?;
-        tokens.seed_access_token(authorized.access_token, authorized.expires_at);
+        let credential = self.registry.credential_of(&config.refresh_token);
+        let tokens = mailcal_account::google_token_source(
+            &config,
+            account_id.clone(),
+            Some(sink),
+            Some(credential),
+        )
+        .map_err(|err| MailcalError::Connect(err.to_string()))?;
         let registered = self.registry.pre_register(
             account_id.as_str().to_owned(),
             OpenedAccount::google(config, tokens).changing(settings),

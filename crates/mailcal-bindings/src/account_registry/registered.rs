@@ -35,12 +35,6 @@ impl Registered {
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
-
-    /// Starts it on the access token its sign-in minted.
-    #[cfg(test)]
-    pub(crate) fn seed_access_token(&self, token: String, expires_at: time::OffsetDateTime) {
-        self.live.seed_access_token(token, expires_at);
-    }
 }
 
 impl Drop for Registered {

@@ -24,7 +24,11 @@ password = "typed"
 "#;
 
 fn booted(name: &str) -> (Arc<MailcalApp>, String) {
-    let config = mailcal_account::load_str(MAILBOX).unwrap();
+    booted_over(name, MAILBOX)
+}
+
+fn booted_over(name: &str, mailbox: &str) -> (Arc<MailcalApp>, String) {
+    let config = mailcal_account::load_str(mailbox).unwrap();
     let (tx, _rx) = mpsc::channel();
     let app = MailcalApp::new_accounts(
         Box::new(ChannelObserver { tx }),
@@ -80,6 +84,10 @@ fn only_a_mailbox_s_calendar_or_contacts_can_be_signed_in_to() {
 
 /// A sign-in begun for `account_id`, whose redirect is expected to echo the state `s`.
 fn pending_for(account_id: &str) -> String {
+    pending_at(account_id, "https://127.0.0.1:1/token")
+}
+
+fn pending_at(account_id: &str, token_endpoint: &str) -> String {
     serde_json::json!({
         "account_id": account_id,
         "calendar": true,
@@ -88,7 +96,7 @@ fn pending_for(account_id: &str) -> String {
         "client_id": "c",
         "client_secret": null,
         "authorize_endpoint": "https://127.0.0.1:1/authorize",
-        "token_endpoint": "https://127.0.0.1:1/token",
+        "token_endpoint": token_endpoint,
         "redirect_uri": "mailcal.test://sign-in",
         "scopes": ["offline_access"],
         "resource": null,
@@ -137,6 +145,31 @@ fn a_redirect_from_another_sign_in_is_named_and_its_code_never_exchanged() {
         completed.err()
     );
     assert_eq!(app.accounts_snapshot().accounts.len(), 1);
+}
+
+/// The calendar account connects with the access token the exchange returned.
+#[test]
+fn a_completed_sign_in_connects_without_renewing_its_token() {
+    let (endpoint, renewals) = crate::tests_credential_ordering::rotating_token_endpoint("rt");
+    // A calendar server is given the token only once it asks for one.
+    let server = crate::dav_rediscovery::tests::answering(
+        b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nContent-Length: 0\r\n\
+          Connection: close\r\n\r\n",
+    );
+    let mailbox = MAILBOX.replace("https://127.0.0.1:1/dav", &server);
+    let (app, id) = booted_over("dav-oauth-first-token", &mailbox);
+
+    let completed = app.complete_separate_server_sign_in(
+        id.clone(),
+        pending_at(&id, &endpoint),
+        "mailcal.test://sign-in?code=c&state=s".to_owned(),
+    );
+
+    assert!(
+        matches!(completed, Err(MailcalError::SignInRefused { .. })),
+        "{completed:?}"
+    );
+    assert_eq!(renewals.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
 fn issuer(issuer: &str, protected: &[&str], scopes: &[&str]) -> mailcal_oauth::AuthServerMetadata {

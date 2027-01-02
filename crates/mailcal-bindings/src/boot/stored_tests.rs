@@ -8,7 +8,7 @@ use engine_provider::{CredentialSource, CredentialSubject};
 use mailcal_account::{SignInNumber, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
-use super::prepare_stored_account;
+use super::StoredConfig;
 use crate::ConnectedAccount;
 
 /// A sink that keeps nothing: nothing here refreshes.
@@ -55,7 +55,8 @@ scopes = ["offline_access"]
 #[test]
 fn an_oauth_jmap_accounts_token_source_signs_in_as_the_account() {
     let sink: Arc<dyn TokenSink> = Arc::new(NoSink);
-    let prepared = prepare_stored_account(PINNED_OAUTH_JMAP, &sink, None)
+    let prepared = StoredConfig::parse(PINNED_OAUTH_JMAP)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("a well-formed config prepares");
     let opened = &prepared.opened;
     let (ConnectedAccount::Jmap { config, .. }, Some(tokens)) =

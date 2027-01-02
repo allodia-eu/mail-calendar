@@ -259,7 +259,8 @@ fn rotating_calendar(server: &str, endpoint: String) -> (String, engine_api::Acc
 /// boot path does with a rotation the *provider stack* produced, and a hand-driven sink call skips
 /// every step where the ordering could go wrong. Returns the URL and the count of refreshes seen,
 /// so a test can tell "the rotation was dropped" from "no refresh ever happened", which look
-/// identical at the store.
+/// identical at the store. It also exchanges a sign-in's code, for `initial`, which counts as no
+/// refresh.
 pub(crate) fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
     token_endpoint(initial, false)
 }
@@ -283,7 +284,11 @@ fn token_endpoint(initial: &str, single_use: bool) -> (String, Arc<AtomicUsize>)
             let request = read_request(&mut stream);
             // Only count a request that actually presents the live refresh token, so a malformed
             // one cannot make the assertion above pass for the wrong reason.
-            let body = if request.contains(&format!("refresh_token={live}")) {
+            let body = if request.contains("grant_type=authorization_code") {
+                format!(
+                    r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"AT-0","refresh_token":"{live}"}}"#
+                )
+            } else if request.contains(&format!("refresh_token={live}")) {
                 seen.fetch_add(1, Ordering::SeqCst);
                 generation += 1;
                 if single_use {
@@ -309,6 +314,20 @@ fn token_endpoint(initial: &str, single_use: bool) -> (String, Arc<AtomicUsize>)
         }
     });
     (format!("http://{addr}/token"), refreshes)
+}
+
+/// Has a person complete a sign-in in `app` at the provider whose token endpoint is `endpoint`.
+pub(crate) fn complete_a_sign_in(app: &MailcalApp, endpoint: String) {
+    let mut provider = mailcal_oauth::OAuthProviderConfig::zoom("client", "mailcal.test://oauth");
+    provider.token_endpoint = endpoint;
+    let client = mailcal_oauth::OAuthClient::new(provider).expect("a client");
+    let redirect = "mailcal.test://oauth?code=c&state=s";
+    app.runtime
+        .block_on(|| {
+            app.registry
+                .exchange_code("test", &client, redirect, ("s", "v"))
+        })
+        .expect("the exchange succeeds");
 }
 
 /// Reads a whole small HTTP request, honouring `Content-Length`: a single `read` can stop on the

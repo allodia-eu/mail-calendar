@@ -68,8 +68,7 @@ impl MailcalApp {
             .edited_endpoints(&account_id, &endpoints.into())?;
         // A use switched on by the server just typed for it has nothing to fall back to.
         let must_connect: Vec<_> = must_connect.iter().copied().chain(added.iter()).collect();
-        let sink = crate::token_sink::token_sink(&self.credential_store);
-        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        let mut prepared = self.prepare_account(boot::StoredConfig::parse(&config_toml)?)?;
         prepared.opened.since = Some(since);
         let forget: Vec<_> = moved.iter().filter_map(domain_of).collect();
         let shared_before = self.registry.shared_children(&account_id);

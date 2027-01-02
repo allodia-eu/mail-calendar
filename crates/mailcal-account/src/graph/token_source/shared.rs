@@ -18,8 +18,9 @@ use std::sync::{
 };
 
 use engine_core::ids::AccountId;
-use engine_oauth::{Clock, SystemClock};
+use engine_oauth::{Clock, SystemClock, Timestamp};
 use engine_provider::Secret;
+use mailcal_oauth::TokenSet;
 
 use super::{grant_store::SignInRecord, refresh_state::RefreshStates};
 
@@ -65,19 +66,43 @@ impl core::fmt::Debug for SignInCredential {
 }
 
 impl SignInCredential {
-    /// The credential of a sign-in whose refresh token is `refresh_token`. Nothing is minted yet,
-    /// and it is only being tried until an account [has](Self::restored) [it](Self::signed_in).
+    /// The credential of a sign-in of which only the refresh token is kept, as an account is
+    /// stored. Nothing is minted yet, and it is only being tried until an account
+    /// [has](Self::restored) [it](Self::signed_in).
     #[must_use]
-    pub fn new(refresh_token: String) -> Self {
-        Self::on_clock(refresh_token, Arc::new(SystemClock))
+    pub fn stored(refresh_token: String) -> Self {
+        Self::stored_on(Arc::new(SystemClock), refresh_token)
     }
 
-    pub(super) fn on_clock(refresh_token: String, clock: Arc<dyn Clock>) -> Self {
+    /// The credential of a sign-in a person has just completed, from the `tokens` its code
+    /// exchange returned: their access token is presented until it is about to expire, and only
+    /// then is another asked for. Tried until an account has it, as a [stored](Self::stored) one.
+    /// `None` without a refresh token, which leaves nothing to renew the sign-in with.
+    #[must_use]
+    pub fn issued(tokens: &TokenSet) -> Option<Self> {
+        Self::issued_on(Arc::new(SystemClock), tokens)
+    }
+
+    pub(super) fn stored_on(clock: Arc<dyn Clock>, refresh_token: String) -> Self {
+        let refresh_token = Secret::new(refresh_token);
         Self(SignInRecord::new(
             SignInNumber::next(),
-            &Secret::new(refresh_token),
+            &refresh_token,
+            None,
             clock,
         ))
+    }
+
+    pub(super) fn issued_on(clock: Arc<dyn Clock>, tokens: &TokenSet) -> Option<Self> {
+        let refresh_token = Secret::new(tokens.refresh_token.as_ref()?.expose());
+        let access_token = Secret::new(tokens.access_token.expose());
+        let expires_at = u64::try_from(tokens.expires_at.unix_timestamp()).unwrap_or_default();
+        Some(Self(SignInRecord::new(
+            SignInNumber::next(),
+            &refresh_token,
+            Some((&access_token, Timestamp::from_unix(expires_at))),
+            clock,
+        )))
     }
 
     /// Makes this the sign-in `account` was stored with, going on from what `states` knows about
@@ -122,15 +147,15 @@ mod tests {
 
     #[test]
     fn every_sign_in_has_a_number_of_its_own() {
-        let first = SignInCredential::new("a".to_owned());
-        let second = SignInCredential::new("a".to_owned());
+        let first = SignInCredential::stored("a".to_owned());
+        let second = SignInCredential::stored("a".to_owned());
         assert!(first.number() < second.number());
         assert_eq!(first.clone().number(), first.number());
     }
 
     #[test]
     fn its_debug_shows_no_token() {
-        let shown = format!("{:?}", SignInCredential::new("s3cret".to_owned()));
+        let shown = format!("{:?}", SignInCredential::stored("s3cret".to_owned()));
         assert!(!shown.contains("s3cret"), "{shown}");
     }
 }

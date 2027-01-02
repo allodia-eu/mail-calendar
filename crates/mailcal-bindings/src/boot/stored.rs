@@ -24,36 +24,6 @@ use crate::{
     account_registry::{ConnectFailure, Live, OpenedAccount, SignIn},
 };
 
-/// Builds one stored account **offline**; its id, identity, and re-connection state derived from
-/// the config with no network at all.
-///
-/// Called for every account in both boot modes, before anything dials: the interactive app lists
-/// the placeholder and paints its cached mail immediately, and the headless worker dials it a
-/// moment later. The account comes back with empty providers (exactly like a failed dial), ready
-/// for the dial to fill in.
-///
-/// The token source it builds is the account's **only** one in this core, and the entry it returns
-/// carries it. A second source over the same refresh token would be two independent refreshers of
-/// one credential (the replay a ratcheting server revokes a grant for) which is why the dial
-/// reuses this one rather than building its own.
-///
-/// `sign_in` is the account's when the config keeps the sign-in it has, whose tokens the new
-/// source then shares; `None` for a sign-in of its own. Getting it wrong is silent for an hour and
-/// then permanent.
-///
-/// # Errors
-///
-/// Returns [`MailcalError`] only if the config cannot be loaded, its id cannot be derived, or its
-/// token source cannot be built; all fatal for that one account, which then cannot be listed at
-/// all.
-pub(crate) fn prepare_stored_account(
-    config_toml: &str,
-    sink: &Arc<dyn TokenSink>,
-    sign_in: Option<SignIn>,
-) -> Result<PreparedAccount, MailcalError> {
-    StoredConfig::parse(config_toml)?.prepare(sink, sign_in)
-}
-
 /// Why a stored config was left out at boot, worded for the diagnostic log.
 ///
 /// Never the error's own text: a TOML parse error quotes the line it failed on, and in a stored
@@ -109,17 +79,37 @@ impl StoredConfig {
         &self.id
     }
 
+    /// The refresh token of its grant; `None` for an account that signs in with a password.
+    pub(crate) fn refresh_token(&self) -> Option<&mailcal_account::Secret> {
+        self.stored.refresh_token()
+    }
+
     /// The id the account's own settings derive, whatever id is pinned; `None` when none derives.
     pub(crate) fn derived_account_id(&self) -> Option<AccountId> {
         self.stored.derived_account_id()
     }
 
-    /// Builds the account's one token source and the entry the registry takes, signed in as
-    /// [`prepare_stored_account`] says.
+    /// Builds one stored account **offline**; its id, identity, and re-connection state derived
+    /// from the config with no network at all.
+    ///
+    /// Called for every account in both boot modes, before anything dials: the interactive app
+    /// lists the placeholder and paints its cached mail immediately, and the headless worker dials
+    /// it a moment later. The account comes back with empty providers (exactly like a failed dial),
+    /// ready for the dial to fill in.
+    ///
+    /// The token source it builds is the account's **only** one in this core, and the entry it
+    /// returns carries it. A second source over the same refresh token would be two independent
+    /// refreshers of one credential (the replay a ratcheting server revokes a grant for) which is
+    /// why the dial reuses this one rather than building its own.
+    ///
+    /// `sign_in` is what the new source goes on with the tokens of: a sign-in just completed has
+    /// its first access token there. `None` for an account read from the host's store, which holds
+    /// the refresh token alone.
     ///
     /// # Errors
     ///
-    /// Returns [`MailcalError`] if the token source cannot be built.
+    /// Returns [`MailcalError`] if the token source cannot be built, which is fatal for that one
+    /// account: it cannot be listed at all.
     pub(crate) fn prepare(
         self,
         sink: &Arc<dyn TokenSink>,

@@ -32,7 +32,7 @@ Four properties. Break any of them and the failure is silent for hours and then 
 2. **Exactly one token source per account, ever.** Two sources over one refresh token are two
    independent refreshers of one credential, which is the replay a ratcheting server revokes a grant
    for.
-   → *Enforced by construction:* `prepare_stored_account` builds it, the registry holds it, and the
+   → *Enforced by construction:* `StoredConfig::prepare` builds it, the registry holds it, and the
    dial `Arc`-clones that one rather than building its own.
 3. **Nothing writes a config that was parsed before a dial.** A rotation during the dial has already
    advanced the registry's copy; re-inserting the pre-dial config puts the spent token back.

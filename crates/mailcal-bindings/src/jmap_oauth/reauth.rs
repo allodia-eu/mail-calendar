@@ -119,8 +119,7 @@ impl MailcalApp {
         //
         // The account keeps the sign-in it has until the new one is stored, so a failure leaves it
         // untouched.
-        let sink = crate::token_sink::token_sink(&self.credential_store);
-        let prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        let prepared = self.prepare_account(boot::StoredConfig::parse(&config_toml)?)?;
         self.install_signed_in_account(&account_id, prepared, "jmap oauth", &stored.email)?;
         log::info!("jmap oauth: re-authentication complete: the account is connected again");
         Ok(())

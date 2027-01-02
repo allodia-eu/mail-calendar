@@ -1,6 +1,6 @@
 //! Tests for what survives the browser hop, and what the completed sign-in stores.
 //!
-//! The network halves are not mocked: a fake authorization server answers whatever it is
+//! Discovery is not mocked: a fake authorization server answers whatever it is
 //! asked and would prove only that the code calls itself. What is worth pinning is the
 //! handle, because every field in it is one a server checks later and somewhere else: a
 //! dropped `redirect_uri` is rejected on the next refresh, a dropped `issuer` silently stops
@@ -229,4 +229,32 @@ fn the_authorization_request_names_each_vouched_resource_once() {
         .map(|(_, value)| value.into_owned())
         .collect();
     assert_eq!(named, ["imap.example.com", "https://dav.example.com"]);
+}
+
+/// The access token the exchange returned is the one the account connects with: a server that
+/// rotates would otherwise replace the refresh token while the account is still being set up.
+#[test]
+fn a_completed_sign_in_connects_without_renewing_its_token() {
+    let (endpoint, renewals) = crate::tests_credential_ordering::rotating_token_endpoint("rt");
+    let app = crate::app_accounts_consent::tests::app("imap-oauth-first-token");
+    let pending = PendingImapLogin {
+        imap_host: "127.0.0.1:1".to_owned(),
+        smtp_host: None,
+        caldav_base_url: None,
+        token_endpoint: endpoint,
+        issuer: None,
+        ..pending()
+    };
+    let config = app
+        .complete_imap_login(
+            serde_json::to_string(&pending).unwrap(),
+            "eu.allodia.mailcal://imap-oauth?code=c&state=state-xyz".to_owned(),
+        )
+        .expect("the exchange succeeds");
+
+    let added = app.add_account(config).err();
+
+    // The dial asks for the token before it opens the connection nobody answers.
+    assert!(matches!(added, Some(MailcalError::Connect(_))), "{added:?}");
+    assert_eq!(renewals.load(std::sync::atomic::Ordering::SeqCst), 0);
 }

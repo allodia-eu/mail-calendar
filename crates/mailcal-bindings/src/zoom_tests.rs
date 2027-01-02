@@ -371,7 +371,7 @@ fn a_grant_zoom_refused_is_a_notice_until_the_account_is_connected_again() {
         "it stays listed, with its Disconnect"
     );
 
-    app.keep_zoom_sign_in(&grant("alice"), None).unwrap();
+    app.keep_zoom_sign_in(&grant("alice")).unwrap();
     assert!(zoom_notices(&app).is_empty());
     assert_eq!(section(&app).accounts.len(), 2);
 }

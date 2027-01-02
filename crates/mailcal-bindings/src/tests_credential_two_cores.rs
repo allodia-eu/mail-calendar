@@ -89,10 +89,8 @@ fn with_token(config: &str, token: &str) -> String {
 
 /// Registers `config` over the account there is, as a replacement does before it connects.
 fn replacing(core: &MailcalApp, config: &str) -> Registered {
-    let sink = crate::token_sink::token_sink(&core.credential_store);
-    let origin = None;
-    let prepared =
-        crate::boot::prepare_stored_account(config, &sink, origin).expect("a well-formed config");
+    let config = crate::boot::StoredConfig::parse(config).expect("a well-formed config");
+    let prepared = core.prepare_account(config).expect("prepares");
     core.registry
         .pre_register(prepared.account.id.as_str().to_owned(), prepared.opened)
 }
