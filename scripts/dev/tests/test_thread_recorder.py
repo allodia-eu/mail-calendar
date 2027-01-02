@@ -91,6 +91,7 @@ class Holds(unittest.TestCase):
         self.assertIn("sync/folder_list", text)
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows refuses to rename a file that is open")
 class Tailing(unittest.TestCase):
     def test_a_rotation_loses_no_line_and_old_lines_are_not_read(self):
         with tempfile.TemporaryDirectory() as directory:

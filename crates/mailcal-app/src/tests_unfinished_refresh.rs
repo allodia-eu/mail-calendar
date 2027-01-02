@@ -7,6 +7,7 @@ use std::{
 };
 
 use engine_api::{AccountId, ProviderKey};
+use tokio::sync::Notify;
 
 use crate::{
     App, Intent, MailboxConnector,
@@ -17,6 +18,8 @@ use crate::{
 /// Serves one folder in which `deleted` is gone since the last sync.
 struct Deleting {
     deleted: Arc<Mutex<Vec<ProviderKey>>>,
+    /// Holds the folder's sync once the removal is stored.
+    held: Option<(Arc<Notify>, Arc<Notify>)>,
 }
 
 #[async_trait::async_trait]
@@ -25,7 +28,10 @@ impl MailboxConnector<FakeProvider> for Deleting {
         let provider = FakeProvider::folder(folder, Vec::new());
         let deleted = self.deleted.lock().unwrap().clone();
         provider.late_deletions().lock().unwrap().extend(deleted);
-        Some(provider)
+        Some(match &self.held {
+            Some((stored, finish)) => provider.held_after_commit(stored, finish),
+            None => provider,
+        })
     }
 }
 
@@ -48,15 +54,19 @@ async fn a_removal_stored_by_a_stopped_refresh_leaves_the_list_with_the_next_one
             at(message("m1", "a", "Goes"), 1),
             at(message("m2", "a", "Stays"), 2),
         ];
-        let provider = FakeProvider::with(mail).bound_to("a");
+        let (provider, committed, finish) = FakeProvider::blocking(mail);
+        let provider = provider.bound_to("a");
         let of_the_pass = provider.late_deletions();
         let deleted = Arc::default();
         let connector = Deleting {
             deleted: Arc::clone(&deleted),
+            held: Some((Arc::clone(&committed), Arc::clone(&finish))),
         };
         let accounts = vec![account("acct-1", provider)];
         let app = app_with_connector(accounts, connector, &Arc::default());
+        finish.notify_one();
         app.dispatch(Intent::RefreshMail).await;
+        committed.notified().await;
         assert!(listed(&app, "m1"));
 
         let told = if full_pass { &of_the_pass } else { &deleted };
@@ -69,12 +79,14 @@ async fn a_removal_stored_by_a_stopped_refresh_leaves_the_list_with_the_next_one
             } else {
                 Box::pin(app.sync_watched_folder(&id, "a"))
             };
-            while stored(&app, &id, "m1").await {
-                assert!(futures::poll!(&mut refresh).is_pending());
-                tokio::task::yield_now().await;
+            tokio::select! {
+                () = &mut refresh => panic!("the refresh is held once the removal is stored"),
+                () = committed.notified() => {}
             }
+            assert!(!stored(&app, &id, "m1").await);
             // The sync ends, and the list cannot be drawn without the accounts.
             let _held = app.accounts.write().await;
+            finish.notify_one();
             let drawn = tokio::time::timeout(Duration::from_millis(500), refresh).await;
             assert!(drawn.is_err());
         }
@@ -82,6 +94,7 @@ async fn a_removal_stored_by_a_stopped_refresh_leaves_the_list_with_the_next_one
 
         // The server names a removal once.
         told.lock().unwrap().clear();
+        finish.notify_one();
         app.sync_watched_folder(&id, "a").await;
         assert!(!listed(&app, "m1"), "full pass: {full_pass}");
     }
@@ -97,6 +110,7 @@ async fn a_removal_of_a_fast_account_leaves_the_list_though_a_slow_one_used_up_t
     let (slow, _, finish) = FakeProvider::blocking(vec![at(message("m2", "a", "Stays"), 2)]);
     let connector = Deleting {
         deleted: Arc::default(),
+        held: None,
     };
     let accounts = vec![account("acct-1", fast), account("acct-2", slow)];
     let app = app_with_connector(accounts, connector, &Arc::default());
