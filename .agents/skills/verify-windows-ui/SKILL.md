@@ -27,7 +27,7 @@ reimplemented in a script**:
 ```powershell
 ./clients/windows/build-and-run.ps1 -NoRun     # assertions run against the built exe
 scripts/dev/harness.sh up                      # only for a REAL transport (§3)
-winget install Microsoft.WinAppCLI             # 0.8 or later, once, for pressing by hand
+winget install Microsoft.WinAppCLI             # 0.9 or later, once, for pressing and recording by hand
 ```
 
 ## 0.5. A rule belongs in the suite
@@ -131,7 +131,7 @@ destructive against the **harness**.
 
 ### The pointer and the keyboard: `winapp.ps1`
 
-`Invoke-WinappClick` (`-Right`, `-Double`), `Invoke-WinappHover`, `Invoke-WinappDrag`,
+`Invoke-WinappClick` (`-Right`, `-Double`, `-Modifiers ctrl|shift`), `Invoke-WinappHover`, `Invoke-WinappDrag`,
 `Invoke-WinappWheel` (`-Horizontal` for the tilt wheel) and `Send-WinappKeys` take an element a
 script already found; `Invoke-WinappPress` takes a point. Each is one `winapp` process, about half a
 second (a hover adds its dwell), so never put one in a polling loop. The rules (detail in
@@ -141,6 +141,8 @@ second (a hover adds its dwell), so never put one in a polling loop. The rules (
   first. It throws for a row built below the fold and for an element under a flyout, rather than
   pressing whatever is on top. A part of a control (the header line of an open folder row, a spot in
   the composer's page) is `Invoke-WinappPress -Point`.
+- **Ctrl+click and Shift+click are `-Modifiers`, never `winapp ui click --modifiers`**: winapp lets the
+  keys go before a WinUI list has read them, so the click replaces the selection and reports success.
 - **The wheel has no point**, so it names the element by AutomationId (or name) with `--type` and
   `--class-name`; winapp refuses with `ambiguous_selector` when that answers for two elements.
 - **`-a <pid>` picks the foreground window** when the app has several; the bridge names the
@@ -156,7 +158,8 @@ By hand, `winapp ui` itself: `inspect -i` (interactive elements and their slugs)
 `get-property -p FontWeight`, `invoke --action toggle-on` (idempotent, fails rather than falling
 back), `click --at x,y`, `screenshot` (a window's open popups come out as separate panels beside it;
 `--capture-screen` shows a menu in place over the window), `record --cursor` for video with the
-pointer drawn. A text selector matches substrings: an exact AutomationId or name wins, and with
+pointer drawn and open menus in full (`--audio system` adds everything the machine plays, Narrator
+included, so other apps' sound too). A text selector matches substrings: an exact AutomationId or name wins, and with
 `--type` winapp refuses rather than guesses, so pass `--type` on every press. An element inside the
 composer's page cannot be pressed by selector ("belongs to a different process"); use `--at`. An
 element's AutomationId is its stable selector; others get per-run hashes. ⚠️ Read `inspect --json` under `windows[].elements[]`: `.elements` at the root is `$null`,
@@ -243,7 +246,9 @@ Both attach to the app as `control.ps1` or `showcase.ps1` launched it; neither n
 - `winapp devtools attach --pid <pid>`, then `devtools search --of-type Button`,
   `get-property <selector> --all` (each value with its source), `get-layout` and
   `diagnose-binding`: XAML properties, bindings and measured layout, which UI Automation does not
-  carry. `set-property` changes the running app only; nothing is written to source.
+  carry. `set-property` changes the running app only; nothing is written to source. It takes a theme
+  colour by name (`set-property <selector> Foreground '{ThemeResource <key>}'`), which follows light
+  and dark.
 - `winapp perf start -a <pid> --output <empty dir> --duration-sec 10`, drive the scenario, then
   `perf analyze <dir>`: layout, render and composition time on the UI thread, and the process's
   counters. It is elapsed occupancy, not a frame budget; `calendar-perf.ps1` measures frames. The
