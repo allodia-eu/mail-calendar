@@ -16,12 +16,13 @@
 //! [`AccountCredentialStore`](crate::AccountCredentialStore) is a robustness backstop that in
 //! practice rarely fires; the shared token sink (`crate::token_sink`) handles every provider.
 
-use mailcal_account::{Capabilities, Capability, GoogleConfig, Secret};
+use mailcal_account::{Capabilities, Capability, GoogleConfig};
 use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
-use crate::{AccountCapability, MailcalError, account_capability};
+use crate::{
+    AccountCapability, MailcalError, account_capability, account_registry::AccountRegistry,
+};
 
 /// What [`begin_google_login`] returns: the authorization URL to open in the system browser (or
 /// loopback flow), and an opaque `pending` handle the host holds until the redirect comes back.
@@ -146,15 +147,6 @@ pub(crate) fn start(
     })
 }
 
-/// The fruit of a completed flow: the account's config plus the fresh access token (and its
-/// expiry) from the code exchange, so the token source can be seeded without an immediate
-/// re-refresh.
-pub(crate) struct GoogleAuthorized {
-    pub(crate) config: GoogleConfig,
-    pub(crate) access_token: String,
-    pub(crate) expires_at: OffsetDateTime,
-}
-
 /// Validates the redirect, exchanges the authorization code for tokens, and looks up the
 /// account's own address (Gmail profile); everything needed to build a [`GoogleConfig`],
 /// without yet touching the app. Driven on the bindings runtime by `complete_google_login`.
@@ -164,10 +156,10 @@ pub(crate) struct GoogleAuthorized {
 /// Returns [`MailcalError::Config`] if `pending` is malformed, or [`MailcalError::Connect`] if
 /// the exchange fails, no refresh token was issued, or the profile lookup fails.
 pub(crate) async fn authorize(
+    registry: &AccountRegistry,
     pending: &str,
     callback_url: &str,
-    now: OffsetDateTime,
-) -> Result<GoogleAuthorized, MailcalError> {
+) -> Result<GoogleConfig, MailcalError> {
     let pending: PendingGoogleLogin =
         serde_json::from_str(pending).map_err(|err| MailcalError::Config(err.to_string()))?;
     let scopes: Vec<&str> = pending.scopes.iter().map(String::as_str).collect();
@@ -178,15 +170,14 @@ pub(crate) async fn authorize(
         &scopes,
     );
     let client = OAuthClient::new(provider).map_err(|err| MailcalError::Config(err.to_string()))?;
-    let tokens = client
-        .complete(callback_url, &pending.state, &pending.verifier, now)
-        .await
-        .map_err(|err| crate::error::exchange_error(&err))?;
-    // `access_type=offline` + `prompt=consent` were requested, so a refresh token is mandatory;
-    // without it the account would break an hour after setup.
-    let refresh_token = tokens.refresh_token.ok_or_else(|| {
-        MailcalError::Connect("Google issued no refresh token (access_type=offline)".to_owned())
-    })?;
+    let (refresh_token, tokens) = registry
+        .exchange_code(
+            "google",
+            &client,
+            callback_url,
+            (&pending.state, &pending.verifier),
+        )
+        .await?;
     // What consent actually granted, which a person can make narrower than was asked for.
     let granted = mailcal_oauth::GrantedScopes::from_response(&tokens.scope, &pending.scopes);
     let access_token = tokens.access_token.expose().to_owned();
@@ -203,7 +194,7 @@ pub(crate) async fn authorize(
         client_secret: pending.client_secret,
         redirect_uri: pending.redirect_uri,
         scopes: pending.scopes,
-        refresh_token: Secret::new(refresh_token.expose().to_owned()),
+        refresh_token,
         granted_scopes: Some(granted.as_slice().to_vec()),
         affiliation: None,
         shape: mailcal_account::AccountShape::default(),
@@ -223,9 +214,5 @@ pub(crate) async fn authorize(
     }
     config.shape.capabilities = chosen;
     crate::consent::refuse_an_empty_grant(&config.capabilities(), &config.withheld_capabilities())?;
-    Ok(GoogleAuthorized {
-        config,
-        access_token,
-        expires_at: tokens.expires_at,
-    })
+    Ok(config)
 }

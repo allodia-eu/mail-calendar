@@ -59,7 +59,7 @@ impl Setup {
     /// What a launch makes of a stored account with this refresh token.
     fn launched(&self, token: &str) -> Arc<SignInRecord> {
         let clock = Arc::new(engine_oauth::SystemClock);
-        let record = SignInRecord::new(SignInNumber::next(), &Secret::new(token), clock);
+        let record = SignInRecord::new(SignInNumber::next(), &Secret::new(token), None, clock);
         record.restored(Some(&self.states()), &self.account);
         record
     }

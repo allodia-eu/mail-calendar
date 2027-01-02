@@ -19,7 +19,8 @@ use crate::{
 /// the entry, and hands back the token, so a test can drive the ordering without a network.
 fn register_jmap(app: &MailcalApp, config_toml: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(config_toml, &sink, None)
+    let prepared = crate::boot::StoredConfig::parse(config_toml)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("a well-formed config prepares");
     app.registry
         .pre_register(prepared.account.id.as_str().to_owned(), prepared.opened)
@@ -209,7 +210,8 @@ fn a_rejected_replacement_keeps_the_registered_and_stored_password() {
     })
     .expect("valid account config");
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(&config_toml, &sink, None)
+    let prepared = crate::boot::StoredConfig::parse(&config_toml)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("stored account prepares");
     let account_id = prepared.account.id.as_str().to_owned();
     app.registry.register_stored(&account_id, prepared.opened);
@@ -410,7 +412,8 @@ server = \"https://cloud.example.net\"
 address = \"shown@example.net\"
 ";
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(config_toml, &sink, None)
+    let prepared = crate::boot::StoredConfig::parse(config_toml)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("the stored account prepares");
     let opened = prepared.opened;
     let (Some(config), Some(tokens)) = (opened.stored.imap_mail(), opened.live.tokens()) else {

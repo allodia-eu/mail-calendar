@@ -15,11 +15,10 @@ use std::sync::{Arc, Weak, atomic::AtomicBool};
 
 use engine_core::ids::AccountId;
 use engine_oauth::{
-    AddressPolicy, Grant, GrantId, Ports, RefreshGuard, Timestamp, TokenClient, TokenEndpoint,
+    AddressPolicy, Grant, GrantId, Ports, RefreshGuard, TokenClient, TokenEndpoint,
 };
 use engine_provider::{CredentialSubject, Secret};
 use mailcal_oauth::OAuthProviderConfig;
-use time::OffsetDateTime;
 
 use self::{
     grant_store::SignInStore,
@@ -95,8 +94,9 @@ impl GraphTokenSource {
             &config.provider_config(),
             account,
             &config.email,
-            credential
-                .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
+            credential.unwrap_or_else(|| {
+                SignInCredential::stored(config.refresh_token.expose().to_owned())
+            }),
             sink,
             "graph",
         )
@@ -177,13 +177,12 @@ impl GraphTokenSource {
         self.credential.clone()
     }
 
-    /// Seeds the access token and its expiry; used right after the sign-in code exchange, whose
-    /// fresh access token would otherwise be discarded and immediately re-refreshed on the first
-    /// sync. What was known about renewing the sign-in goes: a person who has just signed in does
-    /// not wait out a refusal from before.
-    pub fn seed_access_token(&self, access_token: String, expires_at: OffsetDateTime) {
+    /// Gives a test's source another access token, as if it had been issued just now. An account's
+    /// own comes from its sign-in ([`SignInCredential::issued`]) or a renewal.
+    #[cfg(feature = "test-support")]
+    pub fn seed_access_token(&self, access_token: String, expires_at: time::OffsetDateTime) {
         let expires_at = u64::try_from(expires_at.unix_timestamp()).unwrap_or_default();
-        let expires_at = Timestamp::from_unix(expires_at);
+        let expires_at = engine_oauth::Timestamp::from_unix(expires_at);
         self.credential
             .record()
             .seed(&Secret::new(access_token), expires_at);

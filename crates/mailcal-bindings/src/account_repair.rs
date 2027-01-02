@@ -6,8 +6,10 @@ use engine_api::AccountId;
 use mailcal_account::{AccountShape, Capability};
 
 use crate::{
-    MailcalApp, MailcalError, account_registry::Registered, account_sign_in::Replacement, boot,
-    connection_log,
+    MailcalApp, MailcalError,
+    account_registry::{Registered, SignIn},
+    account_sign_in::Replacement,
+    boot, connection_log,
 };
 
 impl MailcalApp {
@@ -35,13 +37,28 @@ impl MailcalApp {
             .registry
             .replacement_secret_toml(&account_id, &secret)
             .map_err(MailcalError::Config)?;
-        let sink = crate::token_sink::token_sink(&self.credential_store);
-        let prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        let prepared = self.prepare_account(boot::StoredConfig::parse(&config_toml)?)?;
         self.install_repaired_account(&account_id, prepared, "stored credential")
     }
 }
 
 impl MailcalApp {
+    /// Prepares `config`, an account being added or given another credential or other servers, on
+    /// the credential its grant [has](crate::account_registry::AccountRegistry::credential_of).
+    /// Only an account read back from the host's store is prepared without this.
+    pub(crate) fn prepare_account(
+        &self,
+        config: boot::StoredConfig,
+    ) -> Result<boot::PreparedAccount, MailcalError> {
+        let sign_in = config
+            .refresh_token()
+            .map(|token| SignIn::Grant(self.registry.credential_of(token)));
+        config.prepare(
+            &crate::token_sink::token_sink(&self.credential_store),
+            sign_in,
+        )
+    }
+
     /// Validates, persists and installs a prepared replacement, shared by browser JMAP re-auth and
     /// password/API-token repair so the two cannot disagree on rollback or account preservation.
     pub(crate) fn install_repaired_account(
@@ -244,8 +261,7 @@ impl MailcalApp {
             }
         };
         let config_toml = config_toml.map_err(|err| MailcalError::Config(err.to_string()))?;
-        let sink = crate::token_sink::token_sink(&self.credential_store);
-        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        let mut prepared = self.prepare_account(boot::StoredConfig::parse(&config_toml)?)?;
         prepared.opened.since = since;
         let registered = self.try_replacement(account_id, prepared)?;
         // A grant must open this account's own mailbox: a browser sign-in lets a person pick

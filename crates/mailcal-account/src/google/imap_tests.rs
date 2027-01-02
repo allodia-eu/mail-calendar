@@ -127,7 +127,7 @@ fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
         &provider,
         engine_core::ids::AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
         "alice@gmail.com",
-        crate::SignInCredential::new("refresh".to_owned()),
+        crate::SignInCredential::stored("refresh".to_owned()),
         None,
         "google",
     )

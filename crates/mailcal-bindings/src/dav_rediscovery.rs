@@ -260,4 +260,4 @@ fn moved_endpoints(
 
 #[cfg(test)]
 #[path = "dav_rediscovery_tests.rs"]
-mod tests;
+pub(crate) mod tests;

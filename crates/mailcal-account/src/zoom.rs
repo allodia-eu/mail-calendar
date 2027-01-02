@@ -127,7 +127,7 @@ pub fn zoom_token_source(
         account,
         &config.email,
         credential
-            .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
+            .unwrap_or_else(|| SignInCredential::stored(config.refresh_token.expose().to_owned())),
         sink,
         "zoom",
     )

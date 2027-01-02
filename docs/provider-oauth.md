@@ -97,7 +97,11 @@ capturing the redirect), because that is inherently platform-specific.
 
    **An access token is renewed in the last quarter of its life**, behind the caller's back; a
    caller waits for it only in the last minute, or when there is no token. A token that still works
-   is used until it expires, whatever a renewal was answered. When the provider **rotates** the
+   is used until it expires, whatever a renewal was answered. **The first one is the sign-in's own**,
+   for every provider: each route exchanges its code through `AccountRegistry::exchange_code`, which
+   keeps what was issued until an account is opened with that refresh token
+   (`AccountRegistry::credential_of`). The config a route makes holds the refresh token alone. When
+   the provider **rotates** the
    refresh token, the core re-persists the updated config through the same port, so the stored
    token never goes stale. **One port serves every family** (Microsoft, Google, an OAuth
    JMAP account): there were three, with identical signatures and identical one-line

@@ -63,17 +63,23 @@ impl core::fmt::Debug for SignInRecord {
 }
 
 impl SignInRecord {
-    /// The record of the sign-in `sign_in`, whose refresh token is `refresh_token`.
+    /// The record of the sign-in `sign_in`, whose refresh token is `refresh_token`, with the
+    /// access token `issued` beside it just now and when that expires, if one was.
     pub(super) fn new(
         sign_in: SignInNumber,
         refresh_token: &Secret,
+        issued: Option<(&Secret, Timestamp)>,
         clock: Arc<dyn Clock>,
     ) -> Arc<Self> {
+        let bytes = issued.map_or_else(
+            || plain(refresh_token),
+            |issued| with_access(refresh_token, issued, clock.now()),
+        );
         Arc::new(Self {
             sign_in,
             clock,
             kept: OnceLock::new(),
-            bytes: Mutex::new(Some(plain(refresh_token))),
+            bytes: Mutex::new(Some(bytes)),
             refreshing: Arc::default(),
         })
     }
@@ -139,23 +145,15 @@ impl SignInRecord {
         *self.bytes() = Some(plain(refresh_token));
     }
 
-    /// Puts the access token a sign-in has just brought in the record, good until `expires_at`, and
-    /// drops what was known: none of it is about the grant as it is now.
+    /// Has the grant be as if `access_token` had been issued beside its refresh token just now.
+    #[cfg(feature = "test-support")]
     pub(super) fn seed(&self, access_token: &Secret, expires_at: Timestamp) {
-        let now = self.clock.now();
         let mut bytes = self.bytes();
         let Some(parts) = bytes.as_deref().and_then(|it| Parts::of(it).ok()) else {
             return;
         };
-        let seeded = extended(bytes.as_deref(), |members| {
-            members.retain(|name, _| ["v", "generation", "refresh_token"].contains(&name.as_str()));
-            members.insert("access_token".to_owned(), access_token.expose().into());
-            members.insert("obtained_at".to_owned(), now.as_unix().into());
-            members.insert("expires_at".to_owned(), expires_at.as_unix().into());
-        });
-        // A token the engine would not store, an empty one for instance, is none.
-        *bytes = Some(seeded.unwrap_or_else(|| plain(&parts.token)));
-        // An entry left behind says nothing that the next write does not correct.
+        let issued = (access_token, expires_at);
+        *bytes = Some(with_access(&parts.token, issued, self.clock.now()));
         let _ = self.note(&parts.token, RefreshState::default());
     }
 
@@ -382,6 +380,20 @@ impl Parts {
 /// The record of a grant of which nothing is known but its `refresh_token`.
 fn plain(refresh_token: &Secret) -> Vec<u8> {
     GrantRecord::new(Some(refresh_token), None).to_bytes()
+}
+
+/// The record of a grant that was given `refresh_token` and the access token `issued`, with when
+/// that expires, at `now`.
+fn with_access(refresh_token: &Secret, issued: (&Secret, Timestamp), now: Timestamp) -> Vec<u8> {
+    let plain = plain(refresh_token);
+    let (access_token, expires_at) = issued;
+    let with_access = extended(Some(&plain), |members| {
+        members.insert("access_token".to_owned(), access_token.expose().into());
+        members.insert("obtained_at".to_owned(), now.as_unix().into());
+        members.insert("expires_at".to_owned(), expires_at.as_unix().into());
+    });
+    // A token the engine would not store, an empty one for instance, is none.
+    with_access.unwrap_or(plain)
 }
 
 /// `record` with what `change` makes of its members, when the engine can read that.

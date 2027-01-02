@@ -181,13 +181,11 @@ impl MailcalApp {
             .oauth_account(&pending.account_id)
             .filter(|account| account.provider == pending.provider)
             .ok_or_else(|| MailcalError::Config("that account is no longer set up".to_owned()))?;
-        let now = time::OffsetDateTime::now_utc();
         let signed_in = match pending.provider {
             Provider::Microsoft => self
                 .runtime
-                .block_on(|| microsoft::authorize(&pending.login, &callback_url, now))
-                .and_then(|authorized| {
-                    let mut config = authorized.config;
+                .block_on(|| microsoft::authorize(&self.registry, &pending.login, &callback_url))
+                .and_then(|mut config| {
                     same_address(&stored.email, &config.email)?;
                     crate::consent::keep_stored_shape(
                         &mut config.shape,
@@ -195,47 +193,39 @@ impl MailcalApp {
                     );
                     // A sign-in that could not ask keeps what was known.
                     config.affiliation = config.affiliation.or(stored.affiliation.clone());
-                    let toml = config
+                    config
                         .to_toml()
-                        .map_err(|err| MailcalError::Config(err.to_string()))?;
-                    Ok((toml, authorized.access_token, authorized.expires_at))
+                        .map_err(|err| MailcalError::Config(err.to_string()))
                 }),
             Provider::Google => self
                 .runtime
-                .block_on(|| google::authorize(&pending.login, &callback_url, now))
-                .and_then(|authorized| {
-                    let mut config = authorized.config;
+                .block_on(|| google::authorize(&self.registry, &pending.login, &callback_url))
+                .and_then(|mut config| {
                     same_address(&stored.email, &config.email)?;
                     crate::consent::keep_stored_shape(
                         &mut config.shape,
                         Some(stored.shape.clone()),
                     );
-                    let toml = config
+                    config
                         .to_toml()
-                        .map_err(|err| MailcalError::Config(err.to_string()))?;
-                    Ok((toml, authorized.access_token, authorized.expires_at))
+                        .map_err(|err| MailcalError::Config(err.to_string()))
                 }),
         };
-        let (config_toml, access_token, expires_at) = signed_in.inspect_err(|err| {
+        let config_toml = signed_in.inspect_err(|err| {
             log::warn!(
                 "consent: [{}] the sign-in did not complete ({err}); the stored grant is unchanged",
                 mailcal_account::account_log_handle(&pending.account_id),
             );
         })?;
-        let sink = crate::token_sink::token_sink(&self.credential_store);
-        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        // On the access token the sign-in was issued. A refresh in its place asks Microsoft for the
+        // grant before the consent has propagated, which answers the old, narrower grant: the dial
+        // then finds the calendar still withheld, and saves that grant over the wider one, so the
+        // prompt stays until a later launch.
+        let mut prepared = self.prepare_account(boot::StoredConfig::parse(&config_toml)?)?;
         prepared.opened.since = Some(mailcal_account::AccountShape {
             capabilities: Some(account_capability::from_names(&pending.uses)),
             ..stored.shape
         });
-        // A refresh in place of the token the sign-in just minted asks Microsoft for the grant
-        // before the consent has propagated, which answers the old, narrower grant: the dial then
-        // finds the calendar still withheld, and saves that grant over the wider one, so the
-        // prompt stays until a later launch.
-        prepared
-            .opened
-            .live
-            .seed_access_token(access_token, expires_at);
         let id = prepared.account.id.clone();
         self.install_repaired_account(&pending.account_id, prepared, pending.provider.label())?;
         // The new grant asks for mail's write and send scopes whenever the account is used for
@@ -259,4 +249,4 @@ fn same_address(stored: &str, signed_in: &str) -> Result<(), MailcalError> {
 
 #[cfg(test)]
 #[path = "app_accounts_consent_tests.rs"]
-mod tests;
+pub(crate) mod tests;

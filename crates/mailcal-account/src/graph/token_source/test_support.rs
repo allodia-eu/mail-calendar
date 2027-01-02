@@ -192,11 +192,24 @@ pub(crate) fn source_at(
 /// newer one would not be.
 pub(crate) async fn source_with_a_token(endpoint: String) -> Arc<GraphTokenSource> {
     let clock = HandClock::new();
-    let credential = crate::SignInCredential::on_clock("initial-refresh".to_owned(), clock.clone());
+    let credential =
+        crate::SignInCredential::stored_on(clock.clone(), "initial-refresh".to_owned());
     let source = source_sharing(credential, unique_account(), endpoint, None);
     source.access_token().await.expect("a token");
     clock.pass(3 * 60);
     source
+}
+
+/// What a sign-in's code exchange returned: `refresh_token`, and an access token good for an hour.
+pub(crate) fn exchanged(refresh_token: &str, access_token: &str) -> mailcal_oauth::TokenSet {
+    mailcal_oauth::TokenSet {
+        access_token: mailcal_oauth::Secret::new(access_token.to_owned()),
+        refresh_token: Some(mailcal_oauth::Secret::new(refresh_token.to_owned())),
+        expires_at: time::OffsetDateTime::now_utc() + time::Duration::hours(1),
+        scope: String::new(),
+        token_type: "Bearer".to_owned(),
+        username: None,
+    }
 }
 
 /// A source over a **named** account.
@@ -205,7 +218,7 @@ pub(crate) fn source_for(
     token_endpoint: String,
     sink: Option<Arc<dyn TokenSink>>,
 ) -> Arc<GraphTokenSource> {
-    let credential = crate::SignInCredential::new("initial-refresh".to_owned());
+    let credential = crate::SignInCredential::stored("initial-refresh".to_owned());
     source_sharing(credential, account, token_endpoint, sink)
 }
 

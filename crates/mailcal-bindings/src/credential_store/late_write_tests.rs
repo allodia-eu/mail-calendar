@@ -59,7 +59,8 @@ pub(crate) fn rotate(app: &MailcalApp, held: &str, new: &str) {
 /// Registers `config` over the account there is, as a replacement does before it connects.
 pub(crate) fn replacing(app: &MailcalApp, config: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(config, &sink, None)
+    let prepared = crate::boot::StoredConfig::parse(config)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("a well-formed config prepares");
     app.registry
         .pre_register(MAILBOX_ID.to_owned(), prepared.opened)

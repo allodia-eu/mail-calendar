@@ -107,6 +107,9 @@ pub(crate) struct AccountRegistry {
     /// The issuer each password account's provider names for it in its own autoconfig, once the
     /// sign-in options have looked, so starting the sign-in does not look again.
     sign_in_issuers: Mutex<HashMap<String, Option<String>>>,
+    /// Each sign-in just completed, beside its refresh token, until an account is opened with it
+    /// (`sign_in.rs`).
+    issued: Mutex<Vec<(mailcal_account::Secret, mailcal_account::SignInCredential)>>,
     /// Where each account's learned DAV principals are kept, once the boot has said
     /// (`dav_starts.rs`); `None` for a boot with nothing to keep them in.
     dav_starts: Mutex<Option<mailcal_account::DavStartsFile>>,

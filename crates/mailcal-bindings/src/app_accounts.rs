@@ -188,7 +188,6 @@ impl MailcalApp {
         // a socket is opened, and through exactly the code both boot modes use. The kind is
         // detected by parsing rather than passed in, so there is no `is_jmap` flag left to
         // get wrong.
-        let sink = crate::token_sink::token_sink(&self.credential_store);
         // The id is the mailbox, not the credential, so an account already set up as it is the
         // same mailbox twice.
         let stored = boot::StoredConfig::parse(&config_toml)?;
@@ -196,7 +195,7 @@ impl MailcalApp {
         if let Some(existing) = self.registry.already_set_up(stored.id(), derived.as_ref()) {
             return Err(refuse_already_set_up(existing));
         }
-        let prepared = stored.prepare(&sink, None)?;
+        let prepared = self.prepare_account(stored)?;
         let account_id = prepared.account.id.clone();
         let row = AccountRow {
             id: account_id.as_str().to_owned(),

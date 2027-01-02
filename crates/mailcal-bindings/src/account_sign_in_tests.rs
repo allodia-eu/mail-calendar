@@ -217,6 +217,34 @@ fn signing_in_again_asks_the_stored_issuer_for_the_accounts_own_address() {
     );
 }
 
+/// Signing in again connects with the access token the exchange returned.
+#[test]
+fn signing_in_again_connects_without_renewing_its_token() {
+    let (endpoint, renewals) = crate::tests_credential_ordering::rotating_token_endpoint("rt");
+    let (config, id) = imap_account("first-token", true);
+    let mut config = mailcal_account::load_str(&config).unwrap();
+    config.oauth.as_mut().unwrap().token_endpoint = endpoint;
+    let (app, _) = booted("sign-in-first-token", vec![config.to_toml().unwrap()]);
+    let start = app
+        .begin_account_sign_in(id.clone(), "mailcal.test://imap-oauth".to_owned())
+        .expect("a stored grant signs in again without discovery");
+    let url = url::Url::parse(&start.authorization_url).unwrap();
+    let state = url.query_pairs().find(|(key, _)| key == "state").unwrap().1;
+
+    let completed = app.complete_account_sign_in(
+        id,
+        start.pending,
+        format!("mailcal.test://imap-oauth?code=c&state={state}"),
+        None,
+    );
+
+    assert!(
+        matches!(completed, Err(MailcalError::Connect(_))),
+        "{completed:?}"
+    );
+    assert_eq!(renewals.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
 #[test]
 fn a_sign_in_the_server_issued_for_another_account_is_refused() {
     assert!(named_as(None, None, "alice@example.org").is_ok());

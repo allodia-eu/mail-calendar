@@ -15,8 +15,8 @@ use tempfile::TempDir;
 
 use super::{
     test_support::{
-        HandClock, dead_grant_token_endpoint, flaky_token_endpoint, form_value, source_at,
-        source_sharing, token_endpoint, unique_account,
+        HandClock, dead_grant_token_endpoint, exchanged, flaky_token_endpoint, form_value,
+        source_at, source_sharing, token_endpoint, unique_account,
     },
     *,
 };
@@ -81,7 +81,7 @@ impl Device {
 
     /// The account as a launch opens it, stored with `token`.
     fn launch(&self, token: &str) -> (Arc<GraphTokenSource>, Arc<Told>) {
-        let credential = SignInCredential::on_clock(token.to_owned(), self.clock.clone());
+        let credential = SignInCredential::stored_on(self.clock.clone(), token.to_owned());
         credential.restored(Some(&RefreshStates::of(self.dir.path())), &self.account);
         self.open(credential)
     }
@@ -231,7 +231,7 @@ async fn refusals_ask_nobody_while_an_access_token_works() {
     let (source, told) = device.launch("rt");
     source.seed_access_token(
         "AT-OLD".to_owned(),
-        OffsetDateTime::now_utc() + time::Duration::hours(10),
+        time::OffsetDateTime::now_utc() + time::Duration::hours(10),
     );
     device.clock.pass(8 * HOUR);
     for _ in 0..4 {
@@ -474,10 +474,8 @@ async fn a_new_sign_in_starts_with_nothing_known() {
     let (source, _) = device.launch("rt");
     assert!(source.access_token().await.is_err());
 
-    source.seed_access_token(
-        "AT-FRESH".to_owned(),
-        OffsetDateTime::now_utc() + time::Duration::hours(1),
-    );
+    let issued = SignInCredential::issued_on(device.clock.clone(), &exchanged("rt", "AT-FRESH"));
+    let (source, _) = device.open(issued.expect("a refresh token"));
     assert_eq!(source.access_token().await.unwrap(), "AT-FRESH");
     // A refresh this soon could answer the grant as it was before the consent.
     let minted = Secret::new("AT-FRESH");
@@ -487,7 +485,7 @@ async fn a_new_sign_in_starts_with_nothing_known() {
     // The same token given again: some providers do.
     let (source, _) = device.launch("rt");
     assert!(source.access_token().await.is_err());
-    let again = SignInCredential::on_clock("rt".to_owned(), device.clock.clone());
+    let again = SignInCredential::stored_on(device.clock.clone(), "rt".to_owned());
     again.signed_in(Some(&RefreshStates::of(device.dir.path())), &device.account);
     assert!(!again.record().is_waiting());
     let (next, _) = device.launch("rt");

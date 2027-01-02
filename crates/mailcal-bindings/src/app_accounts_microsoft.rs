@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use mailcal_account::GraphTokenSource;
-use time::OffsetDateTime;
 
 use crate::{
     AccountRow, MailcalApp, MailcalError, account_registry::OpenedAccount, connection_log,
@@ -41,12 +40,11 @@ impl MailcalApp {
     ) -> Result<AccountRow, MailcalError> {
         let started = std::time::Instant::now();
         log::info!("microsoft: completing sign-in; exchanging code + address lookup");
-        let now = OffsetDateTime::now_utc();
-        let authorized = match self
+        let mut config = match self
             .runtime
-            .block_on(|| microsoft::authorize(&pending, &callback_url, now))
+            .block_on(|| microsoft::authorize(&self.registry, &pending, &callback_url))
         {
-            Ok(authorized) => authorized,
+            Ok(config) => config,
             Err(err) => {
                 // A re-consent (or first connect) that failed to complete: the user declined, an
                 // org policy blocked the app, or the exchange/`/me` lookup failed. Log it for
@@ -61,7 +59,6 @@ impl MailcalApp {
                 return Err(err);
             }
         };
-        let mut config = authorized.config;
         log::info!(
             "microsoft: token exchange + address lookup ok in {}ms",
             started.elapsed().as_millis(),
@@ -81,16 +78,16 @@ impl MailcalApp {
             // A just-added account opens showing its folders (the persisted default).
             expanded: true,
         };
-        // Build the shared token source, seeded with the just-minted access token so the first sync
-        // needs no immediate refresh, and REGISTER before dialing: so a rotation during the dial
-        // has an entry to land in. The same `tokens` goes into the entry the dial
-        // reads back, so there is one refresher of this credential and not two. Nothing
-        // re-inserts the config afterwards: the sink may have advanced it, and writing the
-        // parsed-from-TOML copy back over that would restore the superseded token.
+        // Build the shared token source on the credential the sign-in was issued, and REGISTER
+        // before dialing: so a rotation during the dial has an entry to land in. The same `tokens`
+        // goes into the entry the dial reads back, so there is one refresher of this credential and
+        // not two. Nothing re-inserts the config afterwards: the sink may have advanced it, and
+        // writing the parsed-from-TOML copy back over that would restore the superseded token.
         let sink = crate::token_sink::token_sink(&self.credential_store);
-        let tokens = GraphTokenSource::new(&config, account_id.clone(), Some(sink), None)
-            .map_err(|err| MailcalError::Connect(err.to_string()))?;
-        tokens.seed_access_token(authorized.access_token, authorized.expires_at);
+        let credential = self.registry.credential_of(&config.refresh_token);
+        let tokens =
+            GraphTokenSource::new(&config, account_id.clone(), Some(sink), Some(credential))
+                .map_err(|err| MailcalError::Connect(err.to_string()))?;
         let shared_before = self.registry.shared_children(account_id.as_str());
         let registered = self.registry.pre_register(
             account_id.as_str().to_owned(),

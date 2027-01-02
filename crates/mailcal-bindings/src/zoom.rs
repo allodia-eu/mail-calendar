@@ -13,15 +13,14 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_account::{Secret, SignInCredential, SignInNumber, ZoomConfig};
+use mailcal_account::{SignInCredential, SignInNumber, ZoomConfig};
 use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::{
     MailcalApp, MailcalError,
     account_page::browser::{Began, Pending},
-    account_registry::ZoomGrant,
+    account_registry::{AccountRegistry, ZoomGrant},
     zoom_sink::ZoomSink,
 };
 
@@ -83,44 +82,33 @@ pub(crate) fn begin(redirect_uri: &str) -> Result<Began, MailcalError> {
     })
 }
 
-/// A completed exchange: the grant to keep, and the access token just issued with its expiry.
-struct Authorized {
-    config: ZoomConfig,
-    access_token: String,
-    expires_at: OffsetDateTime,
-}
-
 /// Checks the redirect, exchanges the code and asks Zoom whose account it is.
 async fn authorize(
+    registry: &AccountRegistry,
     pending: &str,
     callback_url: &str,
-    now: OffsetDateTime,
-) -> Result<Authorized, MailcalError> {
+) -> Result<ZoomConfig, MailcalError> {
     let pending: PendingZoomLogin =
         serde_json::from_str(pending).map_err(|err| MailcalError::Config(err.to_string()))?;
     let provider = OAuthProviderConfig::zoom(&pending.client_id, &pending.redirect_uri);
     let client = OAuthClient::new(provider).map_err(|err| MailcalError::Config(err.to_string()))?;
-    let tokens = client
-        .complete(callback_url, &pending.state, &pending.verifier, now)
-        .await
-        .map_err(|err| crate::error::exchange_error(&err))?;
-    let refresh_token = tokens
-        .refresh_token
-        .ok_or_else(|| MailcalError::Connect("Zoom issued no refresh token".to_owned()))?;
-    let access_token = tokens.access_token.expose().to_owned();
-    let email = mailcal_account::fetch_zoom_address(&access_token)
+    let (refresh_token, tokens) = registry
+        .exchange_code(
+            "zoom",
+            &client,
+            callback_url,
+            (&pending.state, &pending.verifier),
+        )
+        .await?;
+    let email = mailcal_account::fetch_zoom_address(tokens.access_token.expose())
         .await
         .map_err(|err| MailcalError::Connect(err.to_string()))?;
-    Ok(Authorized {
-        config: ZoomConfig {
-            email,
-            client_id: pending.client_id,
-            redirect_uri: pending.redirect_uri,
-            refresh_token: Secret::new(refresh_token.expose().to_owned()),
-            sign_in_ended: false,
-        },
-        access_token,
-        expires_at: tokens.expires_at,
+    Ok(ZoomConfig {
+        email,
+        client_id: pending.client_id,
+        redirect_uri: pending.redirect_uri,
+        refresh_token,
+        sign_in_ended: false,
     })
 }
 
@@ -161,23 +149,17 @@ impl MailcalApp {
         pending: &str,
         callback_url: &str,
     ) -> Result<(), MailcalError> {
-        let now = OffsetDateTime::now_utc();
-        let authorized = self
+        let config = self
             .runtime
-            .block_on(|| authorize(pending, callback_url, now))?;
-        let issued = (authorized.access_token, authorized.expires_at);
-        self.keep_zoom_sign_in(&authorized.config, Some(issued))
+            .block_on(|| authorize(&self.registry, pending, callback_url))?;
+        self.keep_zoom_sign_in(&config)
     }
 
     /// Stores the sign-in `config` is the grant of and connects it, in place of the one its
     /// account had. Nothing is connected when the host's store refused it.
-    fn keep_zoom_sign_in(
-        &self,
-        config: &ZoomConfig,
-        issued: Option<(String, OffsetDateTime)>,
-    ) -> Result<(), MailcalError> {
-        let credential = SignInCredential::new(config.refresh_token.expose().to_owned());
-        let ready = self.ready_zoom(config.clone(), credential, issued)?;
+    fn keep_zoom_sign_in(&self, config: &ZoomConfig) -> Result<(), MailcalError> {
+        let credential = self.registry.credential_of(&config.refresh_token);
+        let ready = self.ready_zoom(config.clone(), credential)?;
         let document = config
             .to_toml()
             .map_err(|err| MailcalError::Config(err.to_string()))?;
@@ -211,10 +193,10 @@ impl MailcalApp {
                 .map(|grant| (grant.config.clone(), grant.credential.clone()));
             let (config, credential) = held.unwrap_or_else(|| {
                 let token = config.refresh_token.expose().to_owned();
-                (config, SignInCredential::new(token))
+                (config, SignInCredential::stored(token))
             });
             self.registry.accounts().restored(id.as_str(), &credential);
-            let ready = self.ready_zoom(config, credential, None)?;
+            let ready = self.ready_zoom(config, credential)?;
             let moved = self.adopt_zoom(&ready);
             Ok::<_, MailcalError>((ready, moved))
         })?;
@@ -228,7 +210,6 @@ impl MailcalApp {
         &self,
         config: ZoomConfig,
         credential: SignInCredential,
-        issued: Option<(String, OffsetDateTime)>,
     ) -> Result<ReadyZoom, MailcalError> {
         let id = config
             .account_id()
@@ -239,9 +220,6 @@ impl MailcalApp {
             Some(credential.clone()),
         )
         .map_err(|err| MailcalError::Connect(err.to_string()))?;
-        if let Some((access_token, expires_at)) = issued {
-            tokens.seed_access_token(access_token, expires_at);
-        }
         self.registry.note_zoom_source(id.as_str(), &tokens);
         let meetings = mailcal_account::zoom_meetings(tokens)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;

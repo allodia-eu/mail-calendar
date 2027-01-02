@@ -88,7 +88,8 @@ fn a_stored_account_without_a_mailbox_boots_as_one() {
         std::sync::Arc::new(crate::tests::RecordingCredentialStore::default());
     let store = crate::credential_store::CredentialWrites::new(store, &registry);
     let sink = crate::token_sink::token_sink(&store);
-    let prepared = crate::boot::prepare_stored_account(DAV_ONLY, &sink, None)
+    let prepared = crate::boot::StoredConfig::parse(DAV_ONLY)
+        .and_then(|config| config.prepare(&sink, None))
         .expect("a calendar-only account prepares");
 
     assert_eq!(prepared.account.id.as_str(), "alice@dav:127.0.0.1:1");

@@ -10,12 +10,13 @@
 //! takes, so the credential has exactly one way in and out. All types here mirror the
 //! password-account setup in `setup.rs`.
 
-use mailcal_account::{Capabilities, Capability, MicrosoftConfig, Secret};
+use mailcal_account::{Capabilities, Capability, MicrosoftConfig};
 use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
-use crate::{AccountCapability, MailcalError, account_capability};
+use crate::{
+    AccountCapability, MailcalError, account_capability, account_registry::AccountRegistry,
+};
 
 /// The default tenant (both work and personal Microsoft accounts) when a host gives none.
 const DEFAULT_TENANT: &str = "common";
@@ -148,15 +149,6 @@ pub(crate) fn start(
     })
 }
 
-/// The fruit of a completed flow: the account's config plus the fresh access token (and
-/// its expiry) from the code exchange, so the token source can be seeded without an
-/// immediate re-refresh.
-pub(crate) struct MicrosoftAuthorized {
-    pub(crate) config: MicrosoftConfig,
-    pub(crate) access_token: String,
-    pub(crate) expires_at: OffsetDateTime,
-}
-
 /// Validates the redirect, exchanges the authorization code for tokens, and looks up the
 /// account's own address; everything needed to build a [`MicrosoftConfig`], without yet
 /// touching the app. Driven on the bindings runtime by `complete_microsoft_login`.
@@ -166,10 +158,10 @@ pub(crate) struct MicrosoftAuthorized {
 /// Returns [`MailcalError::Config`] if `pending` is malformed, or [`MailcalError::Connect`]
 /// if the exchange fails, no refresh token was issued, or the `/me` lookup fails.
 pub(crate) async fn authorize(
+    registry: &AccountRegistry,
     pending: &str,
     callback_url: &str,
-    now: OffsetDateTime,
-) -> Result<MicrosoftAuthorized, MailcalError> {
+) -> Result<MicrosoftConfig, MailcalError> {
     let pending: PendingLogin =
         serde_json::from_str(pending).map_err(|err| MailcalError::Config(err.to_string()))?;
     let scopes: Vec<&str> = pending.scopes.iter().map(String::as_str).collect();
@@ -180,15 +172,14 @@ pub(crate) async fn authorize(
         &scopes,
     );
     let client = OAuthClient::new(provider).map_err(|err| MailcalError::Config(err.to_string()))?;
-    let tokens = client
-        .complete(callback_url, &pending.state, &pending.verifier, now)
-        .await
-        .map_err(|err| crate::error::exchange_error(&err))?;
-    // `offline_access` was requested, so a refresh token is mandatory; without it the
-    // account would break an hour after setup.
-    let refresh_token = tokens.refresh_token.ok_or_else(|| {
-        MailcalError::Connect("Microsoft issued no refresh token (offline_access scope)".to_owned())
-    })?;
+    let (refresh_token, tokens) = registry
+        .exchange_code(
+            "microsoft",
+            &client,
+            callback_url,
+            (&pending.state, &pending.verifier),
+        )
+        .await?;
     // What consent actually granted, which a person can make narrower than was asked for.
     let granted = mailcal_oauth::GrantedScopes::from_response(&tokens.scope, &pending.scopes);
     let access_token = tokens.access_token.expose().to_owned();
@@ -212,7 +203,7 @@ pub(crate) async fn authorize(
         tenant: pending.tenant,
         redirect_uri: pending.redirect_uri,
         scopes: pending.scopes,
-        refresh_token: Secret::new(refresh_token.expose().to_owned()),
+        refresh_token,
         granted_scopes: Some(granted.as_slice().to_vec()),
         affiliation,
         shape: mailcal_account::AccountShape::default(),
@@ -222,9 +213,5 @@ pub(crate) async fn authorize(
         .as_deref()
         .map(account_capability::from_names);
     crate::consent::refuse_an_empty_grant(&config.capabilities(), &config.withheld_capabilities())?;
-    Ok(MicrosoftAuthorized {
-        config,
-        access_token,
-        expires_at: tokens.expires_at,
-    })
+    Ok(config)
 }

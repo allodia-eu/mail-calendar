@@ -47,7 +47,7 @@ fn refuse(app: &MailcalApp, sign_in: SignInNumber) {
 
 /// Keeps a sign-in that just completed.
 fn sign_in(app: &MailcalApp, token: &str) {
-    app.keep_zoom_sign_in(&grant(token), None).expect("kept");
+    app.keep_zoom_sign_in(&grant(token)).expect("kept");
 }
 
 fn stored(store: &HeldStore) -> ZoomConfig {
@@ -171,8 +171,8 @@ fn meetings_are_offered_exactly_while_a_sign_in_is_stored() {
     let offered = || !app.app.service_accounts().is_empty();
     let begin = |token: &str| {
         let config = grant(token);
-        let credential = SignInCredential::new(token.to_owned());
-        let ready = app.ready_zoom(config, credential, None).expect("ready");
+        let credential = SignInCredential::stored(token.to_owned());
+        let ready = app.ready_zoom(config, credential).expect("ready");
         app.adopt_zoom(&ready);
         ready
     };

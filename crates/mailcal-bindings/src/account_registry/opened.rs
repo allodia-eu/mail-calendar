@@ -9,7 +9,6 @@ use mailcal_account::{
     AccountShape, GoogleConfig, GraphTokenSource, ImapConnections, JmapAccountConfig,
     MicrosoftConfig, SignInCredential, SignInNumber,
 };
-use time::OffsetDateTime;
 
 use crate::ConnectedAccount;
 
@@ -70,13 +69,6 @@ impl Live {
     #[cfg(test)]
     pub(crate) fn tokens(&self) -> Option<&Arc<GraphTokenSource>> {
         self.tokens.as_ref()
-    }
-
-    /// Starts the account on an access token its sign-in just minted, as adding an account does.
-    pub(crate) fn seed_access_token(&self, access_token: String, expires_at: OffsetDateTime) {
-        if let Some(tokens) = &self.tokens {
-            tokens.seed_access_token(access_token, expires_at);
-        }
     }
 
     /// Whether this opens an account whose sign-in is `now`: once another core signed the account

@@ -7,8 +7,8 @@ use async_trait::async_trait;
 
 use super::{
     test_support::{
-        form_value, mock_token_endpoint, ratcheting_token_endpoint, source_at, source_for,
-        source_sharing, token_endpoint, unique_account,
+        HandClock, exchanged, form_value, mock_token_endpoint, ratcheting_token_endpoint,
+        source_at, source_for, source_sharing, token_endpoint, unique_account,
     },
     *,
 };
@@ -16,7 +16,7 @@ use crate::{GoogleConfig, OAuthGrant, ZoomConfig, http_fake::Reply};
 
 /// Has the next call go back to the server.
 fn expire(source: &GraphTokenSource) {
-    source.seed_access_token("expired".to_owned(), OffsetDateTime::UNIX_EPOCH);
+    source.seed_access_token("expired".to_owned(), time::OffsetDateTime::UNIX_EPOCH);
 }
 
 /// The sibling property: once a rotation has happened, a later refresh must present the
@@ -35,6 +35,31 @@ async fn a_later_refresh_presents_the_rotated_token() {
         "the second refresh presented a stale token and was rejected as a replay",
     );
     assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
+/// The access token a sign-in brought is used for as long as one a renewal brings.
+#[tokio::test]
+async fn a_completed_sign_in_asks_for_no_token_until_its_own_runs_out() {
+    let (endpoint, hits) = ratcheting_token_endpoint("rt");
+    let clock = HandClock::new();
+    let credential = SignInCredential::issued_on(clock.clone(), &exchanged("rt", "AT-0"))
+        .expect("a refresh token");
+    let source = source_sharing(credential, unique_account(), endpoint, None);
+
+    for _ in 0..2 {
+        assert_eq!(source.access_token().await.unwrap(), "AT-0");
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        clock.pass(30 * 60);
+    }
+    assert_eq!(source.access_token().await.unwrap(), "AT-1");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_sign_in_without_a_refresh_token_has_no_credential() {
+    let mut tokens = exchanged("rt", "AT-0");
+    tokens.refresh_token = None;
+    assert!(SignInCredential::issued(&tokens).is_none());
 }
 
 /// What a sink was told: each rotated refresh token, each scope set a refresh named, and the
@@ -99,7 +124,7 @@ async fn a_rotated_refresh_token_is_reported_to_the_sink() {
 async fn each_sink_is_told_which_sign_in_was_renewed() {
     let (endpoint, _hits) = ratcheting_token_endpoint("initial-refresh");
     let account = unique_account();
-    let credential = SignInCredential::new("initial-refresh".to_owned());
+    let credential = SignInCredential::stored("initial-refresh".to_owned());
     let number = credential.number();
     let sinks = [(); 2].map(|()| Arc::new(Recorder::default()));
     let [first, second] = sinks.each_ref().map(|sink| {
@@ -136,7 +161,7 @@ async fn a_new_sign_in_does_not_present_the_token_of_the_one_before() {
     let (endpoint, _hits) = ratcheting_token_endpoint("brand-new");
     let account = unique_account();
     let before = source_for(account.clone(), endpoint.clone(), None);
-    let credential = SignInCredential::new("brand-new".to_owned());
+    let credential = SignInCredential::stored("brand-new".to_owned());
     let after = source_sharing(credential, account, endpoint, None);
 
     after.access_token().await.expect("the new grant mints");

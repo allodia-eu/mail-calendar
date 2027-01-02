@@ -19,7 +19,6 @@ use std::sync::{Mutex, OnceLock};
 use mailcal_account::{AccountConfig, Capability, OAuthGrant, Secret};
 use mailcal_oauth::{DavUse, OAuthClient};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::{
     AccountCapability, MailcalApp, MailcalError, account_registry::SignInConfig,
@@ -234,31 +233,15 @@ impl MailcalApp {
         let oauth = OAuthClient::new(pending.grant(String::new(), None).provider_config())
             .map_err(|err| MailcalError::Config(err.to_string()))?;
         log::info!("dav oauth: redirect received; exchanging the code");
-        let tokens = self
-            .runtime
-            .block_on(|| {
-                oauth.complete(
-                    &callback_url,
-                    &pending.state,
-                    &pending.verifier,
-                    OffsetDateTime::now_utc(),
-                )
-            })
-            .map_err(|err| {
-                log::warn!("dav oauth: token exchange FAILED; {err}");
-                crate::error::exchange_error(&err)
-            })?;
-        let refresh_token = tokens.refresh_token.ok_or_else(|| {
-            log::warn!("dav oauth: the server issued no refresh token");
-            MailcalError::Connect(
-                "the server issued no refresh token (offline_access was requested)".to_owned(),
+        let (refresh_token, tokens) = self.runtime.block_on(|| {
+            self.registry.exchange_code(
+                "dav oauth",
+                &oauth,
+                &callback_url,
+                (&pending.state, &pending.verifier),
             )
         })?;
         named_as(tokens.username.as_deref(), None, &pending.login)?;
-        log::info!(
-            "dav oauth: sign-in complete; granted scope(s): [{}]",
-            tokens.scope
-        );
         let uses = pending
             .uses()
             .into_iter()
