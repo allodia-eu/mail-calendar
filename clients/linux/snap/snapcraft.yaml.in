@@ -76,6 +76,8 @@ parts:
     source: .
     build-packages:
       - curl
+      # Cargo fetches the engine with it.
+      - git
       - python3
       - desktop-file-utils
       - appstream

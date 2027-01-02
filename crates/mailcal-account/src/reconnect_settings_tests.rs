@@ -27,7 +27,7 @@ impl Sieve {
     fn next(&self) -> ProviderResult<()> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let mut script = self.script.lock().unwrap();
-        match (!script.is_empty()).then(|| script.remove(0)).flatten() {
+        match script.try_remove(0).flatten() {
             None => Ok(()),
             Some(FailureClass::InvalidState) => Err(ProviderError::needs_confirmation("sent")),
             Some(class) => Err(ProviderError::new(class, "scripted")),

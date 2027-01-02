@@ -125,11 +125,7 @@ impl HttpTransport for CannedTransport {
             body: serde_json::from_str(request.body).unwrap(),
         });
         let mut first = self.first.lock().unwrap();
-        if first.is_empty() {
-            self.answer.clone()
-        } else {
-            Ok(first.remove(0))
-        }
+        first.try_remove(0).map_or_else(|| self.answer.clone(), Ok)
     }
 }
 

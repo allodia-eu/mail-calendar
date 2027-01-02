@@ -64,7 +64,7 @@ version = "0.24.0"
 edition = "2024"
 # Every build compiles with the pin in rust-toolchain.toml, the Flatpak and snap included, so this
 # moves with it; clippy's `incompatible_msrv` keeps an API newer than this out until it does.
-rust-version = "1.100"
+rust-version = "1.101"
 publish = false
 # The application is GPL-3.0-only (docs/pledge.md, LICENSE). Stated here so `cargo metadata`
 # carries it, and in REUSE.toml for every non-Rust file; `reuse lint` gates the pair.
@@ -170,6 +170,10 @@ opt-level = 2
 # holds the per-platform picture.
 [profile.release]
 debug = "line-tables-only"
+# A panic names the file it came from, and a dependency's file sits under the builder's home
+# directory: `object` keeps that path out of what ships and of the diagnostic log. `all` would also
+# rewrite the paths in compiler messages, which editors open.
+trim-paths = "object"
 
 # A crash names our code, not rustls's. Measured on the arm64 Android cdylib, this override drops
 # 94.5 MiB of DWARF — every byte of it describing a frame no one reading a support log will act

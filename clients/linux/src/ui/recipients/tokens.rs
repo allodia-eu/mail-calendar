@@ -87,10 +87,9 @@ pub(super) fn accept(field: &str, email: &str) -> String {
 /// click on it are a frame apart, and a rebuild in between must not take the composer down.
 pub(super) fn remove(field: &str, index: usize) -> String {
     let mut recipients = committed(field);
-    if index >= recipients.len() {
+    if recipients.try_remove(index).is_none() {
         return field.to_owned();
     }
-    recipients.remove(index);
     field_text(&recipients, current_token(field))
 }
 
