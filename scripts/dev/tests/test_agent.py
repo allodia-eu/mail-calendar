@@ -9,6 +9,7 @@ a refusal exits 1 with its code first on stderr.
 
 from __future__ import annotations
 
+import gc
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import warnings
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any, Callable
@@ -226,6 +228,39 @@ class LineMode(unittest.TestCase):
         replies = lines(self.server.path, {"verb": "ping"}, {"verb": "ping"}, {"verb": "ping"})
         self.assertEqual([reply.get("code") for reply in replies], [None, "hung-up", None])
         self.assertEqual(self.server.connections, 2)
+
+
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no Unix sockets on this host")
+class Connections(unittest.TestCase):
+    """A connection left open is reported on stderr when it is collected, ahead of a refusal's code."""
+
+    def assert_closed(self, run: Callable[[str], Any], **server: Any) -> None:
+        stand = Server(stand_in, **server)
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                run(stand.path)
+                gc.collect()
+        finally:
+            stand.close()
+        self.assertEqual([str(w.message) for w in caught if w.category is ResourceWarning], [])
+
+    def test_an_answer_and_a_refusal_close_it(self) -> None:
+        def run(path: str) -> None:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                agent.main(["--socket", path, "ping"])
+                agent.main(["--socket", path, "press", "role=button"])
+
+        self.assert_closed(run)
+
+    def test_line_mode_closes_it_at_the_end_and_after_a_hang_up(self) -> None:
+        self.assert_closed(lambda path: lines(path, {"verb": "ping"}))
+        self.assert_closed(
+            lambda path: lines(path, {"verb": "ping"}, {"verb": "ping"}), hang_up_after=2
+        )
+
+    def test_an_app_that_is_not_there_leaves_none(self) -> None:
+        self.assert_closed(lambda path: lines(path + ".gone", {"verb": "ping"}, connect_ms=100))
 
 
 class Output(unittest.TestCase):

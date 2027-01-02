@@ -85,10 +85,11 @@ def connect(endpoint: str) -> BinaryIO:
     if os.name == "nt":
         name = endpoint if endpoint.startswith("\\\\") else rf"\\.\pipe\{endpoint}"
         return open(name, "r+b", buffering=0)  # noqa: SIM115: closed with the Agent
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.settimeout(TIMEOUT_SECONDS)
-    connection.connect(endpoint)
-    return connection.makefile("rwb", buffering=0)
+    # Closing the socket leaves the stream made from it open, and has the stream's own close end it.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(TIMEOUT_SECONDS)
+        connection.connect(endpoint)
+        return connection.makefile("rwb", buffering=0)
 
 
 class Agent:
@@ -209,6 +210,7 @@ def serve_lines(endpoint: str, source: TextIO, sink: TextIO, connect_ms: int = C
                 except Refused as refusal:
                     reply = refusal.reply
                 except HungUp:
+                    agent.stream.close()
                     agent = None
                     reply = {"ok": False, "code": "hung-up", "error": "the app went before it answered"}
                 except SystemExit as error:
@@ -217,6 +219,8 @@ def serve_lines(endpoint: str, source: TextIO, sink: TextIO, connect_ms: int = C
         reply = {"ok": bool(reply.get("ok")), **{k: v for k, v in reply.items() if k != "ok"}}
         sink.write(json.dumps(reply, ensure_ascii=False) + "\n")
         sink.flush()
+    if agent is not None:
+        agent.stream.close()
     return 0
 
 
@@ -276,6 +280,8 @@ def main(argv: list[str]) -> int:
             if reply.get(key):
                 print(f"{key}: {json.dumps(reply[key], indent=2, ensure_ascii=False)}", file=sys.stderr)
         return 1
+    finally:
+        agent.stream.close()
     if verb == "dump" and "text" in reply:
         sys.stdout.write(reply["text"])
     else:

@@ -45,7 +45,10 @@ final class MessageFileSheetTests: XCTestCase {
         // The system's open, as Files gives it: handed to the running app, not a relaunch.
         XCUIDevice.shared.system.open(url)
 
-        try app.wait(.text("Fwd: Quarterly plans"), "the file did not open")
+        // iOS picks the app, and a build under another brand on the same simulator claims `.eml` too.
+        try app.wait(
+            .text("Fwd: Quarterly plans"),
+            "the file did not open here; uninstall any other brand's build from this simulator")
         try app.wait(.button("Done"), "the sheet has no Done")
         for mailboxOnly in ["Archive", "Delete", "Reply", "More ways to reply"] {
             XCTAssertFalse(try app.exists(.button(mailboxOnly)), "\(mailboxOnly) is offered for a file")

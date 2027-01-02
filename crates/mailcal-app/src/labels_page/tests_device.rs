@@ -9,12 +9,12 @@ use super::{Fixture, LabelsIntent, fixture, id, names};
 /// A device account whose page is shown, with a label `receipts` this device named.
 async fn shown() -> Fixture {
     let fx = fixture();
-    fx.open().await;
-    fx.show("device").await;
-    fx.send(LabelsIntent::Create {
+    Box::pin(fx.open()).await;
+    Box::pin(fx.show("device")).await;
+    Box::pin(fx.send(LabelsIntent::Create {
         name: "Receipts".into(),
         colour: Some("#7a4fa6".into()),
-    })
+    }))
     .await;
     fx
 }

@@ -47,7 +47,11 @@ done
 
 cd "$HERE/Packages/MailcalKit"
 if [[ "$ON_IOS" -eq 0 ]]; then
-  exec swift test --scratch-path "$HERE/build/KitSPM"
+  # The keychain kill test goes by itself: it starts 250 processes and holds Swift's few task threads
+  # while each one lives, which on a three-core runner leaves the tests beside it waiting past their
+  # bounds.
+  swift test --scratch-path "$HERE/build/KitSPM" --skip KeychainKillTests
+  exec swift test --scratch-path "$HERE/build/KitSPM" --skip-build --filter KeychainKillTests
 fi
 
 ROOT="$(cd "$HERE/../.." && pwd)"
