@@ -9,7 +9,7 @@ use mailcal_account::{Secret, SignInCredential, SignInNumber, TokenSink, ZoomCon
 use crate::{
     MailcalApp, NoticeKind,
     account_registry::Offer,
-    credential_store::held_store::{HeldStore, app, app_in},
+    credential_store::held_store::{HeldStore, app},
 };
 
 const ID: &str = "alice@example.com@zoom.us";
@@ -42,7 +42,7 @@ fn rotate(app: &MailcalApp, sign_in: SignInNumber, new: &str) {
 fn refuse(app: &MailcalApp, sign_in: SignInNumber) {
     let id = AccountId::try_from(ID).unwrap();
     app.runtime
-        .block_on(|| async { app.zoom_sink().sign_in_refused(&id, sign_in).await });
+        .block_on(|| async { app.zoom_sink().sign_in_needed(&id, sign_in).await });
 }
 
 /// Keeps a sign-in that just completed.
@@ -64,8 +64,7 @@ fn says_it_ended(app: &MailcalApp) -> bool {
 #[test]
 fn a_refusal_stored_while_the_token_rotates_keeps_the_rotated_one() {
     let store = HeldStore::new();
-    let dir = crate::tests::refused_twice_before("zoom-late-refusal", ID);
-    let app = app_in(&dir, &store, Vec::new());
+    let app = app("zoom-late-refusal", &store, Vec::new());
     let sign_in = connected(&app, "z0");
     store.race(
         &app,

@@ -126,10 +126,12 @@ pub struct MailcalApp {
 }
 
 impl Drop for MailcalApp {
-    /// What the host's store refused is offered once more: nothing does so after this. A store that
-    /// does not answer may hold a task of the runtime too, so one bound is that of both.
+    /// Waits for the renewals under way, which end with the runtime, and offers once more what the
+    /// host's store refused: nothing does so after this. A store that does not answer may hold a
+    /// task of the runtime too, so one bound is that of all three.
     fn drop(&mut self) {
-        let until = self.credential_store.store_refused_at_the_end();
+        let finish = |until| self.finish_renewals(until);
+        let until = self.credential_store.store_refused_at_the_end(finish);
         self.runtime.shut_down_by(until);
     }
 }

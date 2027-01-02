@@ -26,7 +26,6 @@ use engine_provider::{
     ReportControls, ReportEvidence, ReportVerdicts,
 };
 use engine_tls::TlsClientConfig;
-use mailcal_oauth::OAuthClient;
 use provider_google::{GmailProvider, GoogleClient, GoogleError};
 use time::Date;
 
@@ -66,10 +65,8 @@ pub fn google_token_source(
     sink: Option<Arc<dyn TokenSink>>,
     credential: Option<crate::SignInCredential>,
 ) -> Result<Arc<GraphTokenSource>, AccountError> {
-    let oauth = OAuthClient::new(config.provider_config())
-        .map_err(|err| AccountError::Google(err.to_string()))?;
-    Ok(GraphTokenSource::from_parts(
-        oauth,
+    GraphTokenSource::from_parts(
+        &config.provider_config(),
         account,
         &config.email,
         credential.unwrap_or_else(|| {
@@ -77,7 +74,8 @@ pub fn google_token_source(
         }),
         sink,
         "google",
-    ))
+    )
+    .map_err(AccountError::Google)
 }
 
 /// The client a Google provider forwards through, each request asking `tokens` for the token.
@@ -400,7 +398,7 @@ pub fn connect_google_folder(
 #[cfg(test)]
 mod tests {
     use engine_core::sync::SyncScope;
-    use mailcal_oauth::{GOOGLE_SCOPES, OAuthClient, OAuthProviderConfig};
+    use mailcal_oauth::{GOOGLE_SCOPES, OAuthProviderConfig};
 
     use super::*;
 
@@ -418,13 +416,14 @@ mod tests {
             GOOGLE_SCOPES,
         );
         GraphTokenSource::from_parts(
-            OAuthClient::new(provider).unwrap(),
+            &provider,
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
             crate::SignInCredential::new("refresh".to_owned()),
             None,
             "google",
         )
+        .unwrap()
     }
 
     /// The same gap as the Graph wrapper's: Gmail's adapter saves and removes drafts, and this

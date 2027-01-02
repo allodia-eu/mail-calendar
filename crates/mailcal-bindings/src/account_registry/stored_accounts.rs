@@ -20,7 +20,8 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
-use mailcal_account::{AccountShape, Secret, SignInCredential, ZoomConfig};
+use engine_api::AccountId;
+use mailcal_account::{AccountShape, RefreshStates, Secret, SignInCredential, ZoomConfig};
 
 use super::{documents::Documents, opened::SignIn};
 use crate::ConnectedAccount;
@@ -34,6 +35,9 @@ pub(crate) struct StoredAccounts {
     waited: Mutex<BTreeMap<String, usize>>,
     documents: Arc<Documents>,
     zoom: Mutex<HashMap<String, ZoomGrant>>,
+    /// What is known about renewing each sign-in; `None` where there is no directory to keep it
+    /// in.
+    renewals: Option<Arc<RefreshStates>>,
 }
 
 impl std::fmt::Debug for StoredAccounts {
@@ -197,6 +201,7 @@ impl StoredAccounts {
         directory.accounts.upgrade().unwrap_or_else(|| {
             let accounts = Arc::new(Self {
                 documents: Arc::clone(&directory.documents),
+                renewals: Some(RefreshStates::of(data_dir)),
                 ..Self::default()
             });
             directory.accounts = Arc::downgrade(&accounts);
@@ -223,6 +228,34 @@ impl StoredAccounts {
         &self.documents
     }
 
+    /// Has `sign_in` go on, as the one stored for `id`, from what is known about renewing it.
+    /// Before anything asks it for a token.
+    pub(crate) fn restored(&self, id: &str, sign_in: &SignInCredential) {
+        if let Ok(id) = AccountId::try_from(id) {
+            sign_in.restored(self.renewals.as_ref(), &id);
+        }
+    }
+
+    /// Has `sign_in` be the one a person gave `id` just now: nothing known before is about it.
+    pub(crate) fn signed_in(&self, id: &str, sign_in: &SignInCredential) {
+        if let Ok(id) = AccountId::try_from(id) {
+            sign_in.signed_in(self.renewals.as_ref(), &id);
+        }
+    }
+
+    /// Forgets what is known about renewing the sign-in of `id`, which was removed.
+    pub(crate) fn forget_renewals(&self, id: &str) {
+        if let (Some(renewals), Ok(account)) = (&self.renewals, AccountId::try_from(id))
+            && let Err(err) = renewals.forget(&account)
+        {
+            log::warn!(
+                "oauth: [{}] what was noted about renewing a removed account's sign-in could not \
+                 be removed ({err})",
+                mailcal_account::account_log_handle(id),
+            );
+        }
+    }
+
     /// Lets go of every account, each under its write lock, as one that was erased.
     pub(crate) fn forget_every_one(&self) {
         let mut ids: BTreeSet<String> = self.documents.every_account();
@@ -233,6 +266,7 @@ impl StoredAccounts {
             self.writing(&id, || {
                 self.entries().forget(&id);
                 self.zoom().remove(&id);
+                self.forget_renewals(&id);
                 self.documents.erased(&id);
             });
         }

@@ -132,7 +132,7 @@ is recorded here.
    calendar and an address book on one DAV login do. When a server refuses a token the engine asks
    the source once for a replacement, which refreshes before the token's stated expiry; adapters
    refusing the same token share one refresh. A server that keeps refusing the account's tokens
-   costs one refresh every ten minutes at most: within them a refused replacement is not replaced,
+   costs one refresh every two minutes at most: within them a refused replacement is not replaced,
    and the request fails as `Authentication`, leaving the account one that cannot connect. Those
    refusals count towards asking the person to sign in again
    ([`provider-oauth.md`](provider-oauth.md) rule 12). A source that gives no credential

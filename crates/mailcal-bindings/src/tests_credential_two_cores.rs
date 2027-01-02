@@ -491,3 +491,6 @@ fn a_token_refused_to_the_last_core_is_stored_by_the_next() {
 
     assert!(stores_the_renewed_token(&device, &id));
 }
+
+#[path = "tests_credential_renewals.rs"]
+mod renewals;

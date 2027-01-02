@@ -1,12 +1,15 @@
-//! How often each account's stored grant was refused, or an access token it had just brought, and
-//! the one decision taken from both: whether the person is asked to sign in again
-//! (`docs/provider-oauth.md` rule 12).
+//! How often each account's server refused an access token its grant had just brought, and the one
+//! decision taken from that and from how the grant itself stands: whether the person is asked to
+//! sign in again (`docs/provider-oauth.md` rule 12).
 //!
-//! A refusal of the grant is counted as the token endpoint answers it, which on a headless launch
-//! is before there is an [`App`](crate::App), so this stands on its own until the app takes it over
-//! ([`App::count_refusals_in`](crate::App::count_refusals_in)). It is kept in the preferences and
-//! read from there each time: another core of the same process, or a background pass in one of its
-//! own, may have counted since.
+//! Each of the two is enough by itself and they are never added up: the provider counts its
+//! refusals of the grant in the sign-in's own record ([`AccountGrant::standing`]), and a server's
+//! say nothing about the grant.
+//!
+//! A headless launch dials before there is an [`App`](crate::App), so this stands on its own until
+//! the app takes it over ([`App::count_refusals_in`](crate::App::count_refusals_in)). It is kept in
+//! the preferences and read from there each time: another core of the same process, or a background
+//! pass in one of its own, may have counted since.
 
 use std::{
     collections::BTreeMap,
@@ -14,7 +17,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use mailcal_account::{Refusals, RefusedGrant, SignInRefusals, load_preferences};
+use mailcal_account::{GrantStanding, SignInRefusals, load_preferences};
 use time::OffsetDateTime;
 
 use crate::preferences_file::PreferencesFile;
@@ -26,6 +29,16 @@ impl Default for Clock {
     fn default() -> Self {
         Self(Arc::new(OffsetDateTime::now_utc))
     }
+}
+
+/// The grant an account signs in with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountGrant {
+    /// The account that holds it: the one that signs in with it, or for a shared store the one
+    /// that opens it.
+    pub account: String,
+    /// How it stands with its provider now.
+    pub standing: GrantStanding,
 }
 
 /// Every account's refusals, by the id of the account that holds the grant.
@@ -62,82 +75,42 @@ impl GrantRefusals {
         }
     }
 
-    /// Counts one refusal of `account`'s grant, and decides what comes of it.
-    pub fn refused(&self, account: &str) -> RefusedGrant {
-        let now = (self.clock.0)();
-        let refusals = self.change(account, |refusals| refusals.and_the_grant(now));
-        RefusedGrant {
-            ask: refusals.ask(),
-            next_try: refusals.next_try(),
-        }
-    }
-
     /// Notes that a server refused a sign-in that its account's token source had something to
-    /// present for, and answers whether the person is asked about it. `grant` names the account
-    /// whose grant it is: the refusal counts as one of an access token, unless enough was counted
-    /// already. `None` is a password or another secret nothing renews, which only the person can
-    /// replace.
-    pub fn refused_by_a_server(&self, grant: Option<&str>) -> bool {
-        let Some(account) = grant else {
+    /// present for, and answers whether the person is asked about it. `grant` is the one it signs
+    /// in with: the refusal counts as one of an access token, unless the person is asked already.
+    /// `None` is a password or another secret nothing renews, which only the person can replace.
+    pub fn refused_by_a_server(&self, grant: Option<&AccountGrant>) -> bool {
+        let Some(grant) = grant else {
             return true;
         };
+        if grant.standing == GrantStanding::Over {
+            return true;
+        }
         let now = (self.clock.0)();
-        let counted = self.change(account, |refusals| {
-            if refusals.ask() {
+        let counted = self.change(&grant.account, |refusals| {
+            if refusals.tokens.are_enough() {
                 refusals
             } else {
                 refusals.and_a_token(now)
             }
         });
-        counted.ask()
+        counted.tokens.are_enough()
     }
 
     /// Notes that the server of an account took an access token of `account`'s grant, which ends
-    /// the refusals of those before it.
-    pub fn accepted_by_a_server(&self, account: &str) {
-        self.change(account, |refusals| SignInRefusals {
-            tokens: Refusals::default(),
-            ..refusals
-        });
-    }
-
-    /// Notes that `account`'s grant was renewed, which ends the refusals of the grant and says
-    /// nothing about what a server makes of the token it brought. Whether there were any.
-    pub fn renewed(&self, account: &str) -> bool {
-        let mut any = false;
-        self.change(account, |refusals| {
-            any = !refusals.grant.is_empty();
-            SignInRefusals {
-                grant: Refusals::default(),
-                ..refusals
-            }
-        });
-        any
-    }
-
-    /// Forgets every refusal of `account`'s sign-in: it was replaced or removed.
+    /// the refusals of those before it. So does a new sign-in, and removing the account.
     pub fn forget(&self, account: &str) {
         self.change(account, |_| SignInRefusals::default());
-    }
-
-    /// Whether `account`'s grant, or the last access token it brought, was refused with nothing
-    /// accepted since.
-    #[must_use]
-    pub fn any(&self, account: &str) -> bool {
-        !self.read(&self.kept(), account).is_empty()
-    }
-
-    /// Whether `account`'s grant itself was refused and not renewed since.
-    #[must_use]
-    pub fn any_of_the_grant(&self, account: &str) -> bool {
-        !self.read(&self.kept(), account).grant.is_empty()
     }
 
     /// Whether a refused sign-in is one to ask the person about. `grant` is as in
     /// [`Self::refused_by_a_server`], which counts first.
     #[must_use]
-    pub fn ask(&self, grant: Option<&str>) -> bool {
-        grant.is_none_or(|account| self.read(&self.kept(), account).ask())
+    pub fn ask(&self, grant: Option<&AccountGrant>) -> bool {
+        grant.is_none_or(|grant| {
+            grant.standing == GrantStanding::Over
+                || self.read(&self.kept(), &grant.account).tokens.are_enough()
+        })
     }
 
     /// Writes to `file` from now on, with what was counted before.

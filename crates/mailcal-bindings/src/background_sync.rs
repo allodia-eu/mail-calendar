@@ -196,8 +196,7 @@ impl MailcalApp {
             .runtime
             .block_on(|| async move { app.run_background_sync(budget).await });
         // The process may be suspended or ended from here on.
-        self.credential_store
-            .store_refused_within(Offer::NotDeclined, crate::credential_store::LONGEST_WAIT);
+        self.finish_sign_ins(Offer::NotDeclined);
         outcome.into()
     }
 }

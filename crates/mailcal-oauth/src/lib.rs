@@ -35,7 +35,6 @@ mod grant;
 mod mail_providers;
 mod pkce;
 mod provider;
-mod reach;
 mod redirect;
 mod register;
 mod resource_probe;
@@ -54,7 +53,6 @@ pub use grant::{GrantRefusal, GrantedScopes};
 pub use mail_providers::{StaticMailProvider, provider_for_host, static_mail_providers};
 pub use pkce::{Pkce, random_state};
 pub use provider::{AuthStyle, GOOGLE_SCOPES, MICROSOFT_GRAPH_SCOPES, OAuthProviderConfig};
-pub use reach::TokenRequestReach;
 pub use redirect::is_callback;
 pub use register::{
     DavUse, MailProtocol, RegisteredClient, grants_dav_access, grants_mail_access, register_client,
@@ -109,7 +107,7 @@ pub enum OAuthError {
     /// server and its handler ran. On a refresh that means the presented refresh token is
     /// spent and any rotated replacement was in the body we just lost. Retrying with the
     /// old token is then a replay, and against a ratcheting server (Fastmail) a replay
-    /// revokes the grant. See [`OAuthError::reach`].
+    /// revokes the grant.
     #[error("oauth response lost after the server answered: {0}")]
     ResponseLost(#[source] reqwest::Error),
     /// The provider returned an OAuth error (RFC 6749 §5.2). What it means for the grant is

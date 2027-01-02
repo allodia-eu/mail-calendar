@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use engine_api::AccountId;
-use mailcal_account::{RefusedGrant, Secret, SignInNumber, TokenSink, ZoomConfig};
+use mailcal_account::{Secret, SignInNumber, TokenSink, ZoomConfig};
 use mailcal_oauth::GrantedScopes;
 
 use crate::{MailcalError, account_work::AccountWork, credential_store::CredentialWrites};
@@ -120,28 +120,16 @@ impl TokenSink for ZoomSink {
     ) {
     }
 
-    /// Counted and decided as a mail account's is (`docs/provider-oauth.md` rule 12): the grant is
-    /// stored as ended, and its notice raised, only once the person is to be asked.
-    async fn sign_in_refused(&self, account: &AccountId, sign_in: SignInNumber) -> RefusedGrant {
-        if !self.is_current(account, sign_in) {
-            return RefusedGrant::NOW;
-        }
-        let refusals = self.store.registry().refusals();
-        let refused = refusals.refused(account.as_str());
-        // Disconnected or connected again as it was counted: the count is about neither.
-        if !self.is_current(account, sign_in) {
-            refusals.forget(account.as_str());
-            return RefusedGrant::NOW;
-        }
-        if refused.ask {
+    /// Decided as a mail account's is (`docs/provider-oauth.md` rule 12): the grant is stored as
+    /// ended, and its notice raised, only once the person is to be asked.
+    async fn sign_in_needed(&self, account: &AccountId, sign_in: SignInNumber) {
+        if self.is_current(account, sign_in) {
             self.set_ended(account, sign_in, true);
         }
-        refused
     }
 
     async fn sign_in_renewed(&self, account: &AccountId, sign_in: SignInNumber, _: bool) {
         if self.is_current(account, sign_in) {
-            self.store.registry().refusals().renewed(account.as_str());
             self.set_ended(account, sign_in, false);
         }
     }

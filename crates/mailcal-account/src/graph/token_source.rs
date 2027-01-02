@@ -8,47 +8,42 @@
 //! It is the account's [`CredentialSource`](engine_provider::CredentialSource) too: one `Arc` per
 //! account, which every adapter of the account asks for the token it presents (`credential`).
 //!
-//! It used to own the account's **concurrency gate** too, and that was wrong in a way worth
-//! remembering: the semaphore was a field here, so two cores for one account meant two
-//! ceilings of four against a mailbox that allows four in total. The bound now lives where
-//! every request passes: the engine's `RequestGate`, built per account in
-//! [`crate::throttle`]. The number is stated by the adapter rather than by this host.
+//! When a token is renewed, and how often, is the engine's to decide ([`Grant`]); what each part of
+//! the sign-in is kept in, and what the host hears, is decided here.
 
 use std::sync::{Arc, Weak, atomic::AtomicBool};
 
 use engine_core::ids::AccountId;
-use engine_provider::CredentialSubject;
-use mailcal_oauth::OAuthClient;
-use time::{Duration, OffsetDateTime};
+use engine_oauth::{
+    AddressPolicy, Grant, GrantId, Ports, RefreshGuard, Timestamp, TokenClient, TokenEndpoint,
+};
+use engine_provider::{CredentialSubject, Secret};
+use mailcal_oauth::OAuthProviderConfig;
+use time::OffsetDateTime;
 
+use self::{
+    grant_store::SignInStore,
+    host::{Host, Reports},
+};
 use crate::{AccountError, MicrosoftConfig};
 
 mod credential;
-mod failure;
 mod grant_store;
+mod host;
 mod refresh;
 mod refresh_state;
 mod retry;
 mod shared;
 mod sink;
 
-pub use grant_store::{SignInRecord, SignInStore};
 pub use refresh_state::RefreshStates;
-pub use shared::{SignInCredential, SignInNumber};
-pub use sink::{RefusedGrant, TokenSink};
-
-/// Refresh the access token this long **before** it actually expires, so a token never
-/// dies mid-request.
-const REFRESH_SKEW: Duration = Duration::minutes(5);
-
-/// How long after a token was minted in place of a refused one the next may be. A server that
-/// refuses the replacement too refuses what the grant brings, and each more costs a refresh, which
-/// a rotating issuer answers with a new refresh token.
-const REPLACE_EVERY: Duration = Duration::minutes(10);
+pub use shared::{GrantStanding, SignInCredential, SignInNumber};
+pub use sink::TokenSink;
 
 /// A shared, self-refreshing source of Graph access tokens for one account.
 pub struct GraphTokenSource {
-    oauth: OAuthClient,
+    /// The engine's refresh over `credential`.
+    grant: Grant,
     pub(super) account: AccountId,
     /// The account id, as the engine keys what is authenticated.
     subject: CredentialSubject,
@@ -59,20 +54,14 @@ pub struct GraphTokenSource {
     /// answers half the question. Safe to log: it names the protocol and nothing else.
     pub(super) provider: &'static str,
     pub(super) sink: Option<Arc<dyn TokenSink>>,
-    /// The sign-in's token state and its refresh single-flight; **shared with every other token
-    /// source for this sign-in in this process**, not owned.
-    ///
-    /// Owning it was the bug. Without the single-flight, every provider that found the access
-    /// token stale posted its own refresh with the *same* refresh token; a server that rotates
-    /// then sees a **replay**, and one that ratchets; Fastmail answers `invalid_grant;
-    /// ratchet or client_id mismatch`; revokes the entire grant. Owning the single-flight
-    /// fixed that within one core and left it wide open between two, which a host produces
-    /// routinely (see [`shared`]). Sharing the state closes both with the same mechanism.
+    /// The sign-in's tokens and the right to refresh them, shared with every other token source
+    /// for this sign-in in this process ([`shared`]).
     credential: SignInCredential,
-    /// Whether this source saw the refresh token refused, for good or for now, and has not told
-    /// the sink of a renewal since.
-    refused: AtomicBool,
-    /// Whether a task is trying a refused refresh token again (`retry`), so there is one.
+    /// What the host hears of each attempt.
+    host: Arc<Host>,
+    /// Whether the first request of a launch was made, or was not needed.
+    started: AtomicBool,
+    /// Whether a task is asking for a token again (`retry`), so there is one.
     retrying: AtomicBool,
     /// This source, for that task: it ends with the account's last use of the source.
     me: Weak<Self>,
@@ -102,43 +91,64 @@ impl GraphTokenSource {
         sink: Option<Arc<dyn TokenSink>>,
         credential: Option<SignInCredential>,
     ) -> Result<Arc<Self>, AccountError> {
-        let oauth = OAuthClient::new(config.provider_config())
-            .map_err(|err| AccountError::Graph(err.to_string()))?;
-        Ok(Self::from_parts(
-            oauth,
+        Self::from_parts(
+            &config.provider_config(),
             account,
             &config.email,
             credential
                 .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
             sink,
             "graph",
-        ))
+        )
+        .map_err(AccountError::Graph)
     }
 
-    /// Builds a token source from an already-constructed [`OAuthClient`]: the seam
-    /// offline tests use to point the refresh at a mock token endpoint. `username` is the name
-    /// the account signs in as.
-    #[must_use]
-    pub fn from_parts(
-        oauth: OAuthClient,
+    /// Builds a token source over the client registration and endpoints of `oauth`. `username` is
+    /// the name the account signs in as.
+    ///
+    /// # Errors
+    ///
+    /// Why no client can be made for that token endpoint, in words that hold no secret.
+    pub(crate) fn from_parts(
+        oauth: &OAuthProviderConfig,
         account: AccountId,
         username: &str,
         credential: SignInCredential,
         sink: Option<Arc<dyn TokenSink>>,
         provider: &'static str,
-    ) -> Arc<Self> {
-        Arc::new_cyclic(|me| Self {
-            oauth,
+    ) -> Result<Arc<Self>, String> {
+        let mut endpoint = TokenEndpoint::new(&oauth.token_endpoint, oauth.client_id.as_str())
+            .map_err(|err| err.to_string())?;
+        if let Some(secret) = &oauth.client_secret {
+            endpoint = endpoint.with_client_secret(Secret::new(secret.clone()));
+        }
+        if let Some(resource) = &oauth.resource {
+            endpoint = endpoint.with_resource(resource.clone());
+        }
+        let tls = crate::tls::tls_with(&[]).map_err(|err| err.to_string())?;
+        let client = TokenClient::new(tls, crate::user_agent(), AddressPolicy::Any);
+
+        let host = Host::new(account.clone(), provider, credential.clone(), sink.clone());
+        let record = credential.record();
+        let store = SignInStore::new(Arc::clone(record), account.clone(), sink.clone());
+        let ports = Ports::new(Arc::new(store), Arc::clone(record) as Arc<dyn RefreshGuard>)
+            .with_clock(Arc::clone(record.clock()))
+            .with_observer(Arc::new(Reports(Arc::clone(&host))));
+        // The store holds one grant, so the engine needs no name that says whose it is.
+        let grant = Grant::new(GrantId::new("sign-in"), endpoint, client, ports);
+        Ok(Arc::new_cyclic(|me| Self {
+            grant,
             subject: CredentialSubject::new(account.as_str()),
             username: username.to_owned(),
             account,
             provider,
             sink,
             credential,
-            refused: AtomicBool::new(false),
+            host,
+            started: AtomicBool::new(false),
             retrying: AtomicBool::new(false),
             me: me.clone(),
-        })
+        }))
     }
 
     /// The throttling config every provider built from this source must use: the shared
@@ -167,77 +177,16 @@ impl GraphTokenSource {
         self.credential.clone()
     }
 
-    /// Seeds the cached access token + expiry; used right after the sign-in code
-    /// exchange, whose fresh access token would otherwise be discarded and immediately
-    /// re-refreshed on the first sync.
+    /// Seeds the access token and its expiry; used right after the sign-in code exchange, whose
+    /// fresh access token would otherwise be discarded and immediately re-refreshed on the first
+    /// sync. What was known about renewing the sign-in goes: a person who has just signed in does
+    /// not wait out a refusal from before.
     pub fn seed_access_token(&self, access_token: String, expires_at: OffsetDateTime) {
-        let mut state = self
-            .credential
-            .state()
-            .lock()
-            .expect("token state mutex poisoned");
-        state.access_token = access_token;
-        state.expires_at = expires_at;
-        // A freshly signed-in account must not inherit a cool-down from the credential it
-        // replaced.
-        state.last_failure = None;
-        state.replaced_at = None;
-    }
-
-    /// A valid access token other than `refused`, which a server has just turned down.
-    ///
-    /// The cached token is dropped when it is still the refused one, so this refreshes even
-    /// before the token's stated expiry. Callers renewing the same refused token share one
-    /// refresh: the first replaces it, and the rest find the replacement cached. When `refused` is
-    /// still the current token within `REPLACE_EVERY` of the last replacement, it is answered
-    /// again, unrefreshed.
-    ///
-    /// # Errors
-    ///
-    /// As [`access_token`](Self::access_token).
-    pub(crate) async fn access_token_replacing(
-        &self,
-        refused: &str,
-    ) -> Result<String, AccountError> {
-        {
-            let mut state = self
-                .credential
-                .state()
-                .lock()
-                .expect("token state mutex poisoned");
-            if state.access_token == refused {
-                let now = OffsetDateTime::now_utc();
-                if state
-                    .replaced_at
-                    .is_some_and(|at| at <= now && now < at + REPLACE_EVERY)
-                {
-                    log::info!(
-                        "oauth: {} [{}]: a server refused an access token that was renewed for \
-                         it less than {} minutes ago; not renewing it again yet",
-                        self.provider,
-                        crate::account_log_handle(self.account.as_str()),
-                        REPLACE_EVERY.whole_minutes(),
-                    );
-                    return Ok(refused.to_owned());
-                }
-                state.access_token.clear();
-                state.replaced_at = Some(now);
-            }
-        }
-        self.access_token().await
-    }
-
-    /// Test-only: backdates the last replacement, so the pause after it can be driven past its end.
-    #[cfg(test)]
-    fn backdate_replacement(&self, by: Duration) {
-        let mut state = self
-            .credential
-            .state()
-            .lock()
-            .expect("token state mutex poisoned");
-        if let Some(at) = state.replaced_at.as_mut() {
-            *at -= by;
-        }
+        let expires_at = u64::try_from(expires_at.unix_timestamp()).unwrap_or_default();
+        let expires_at = Timestamp::from_unix(expires_at);
+        self.credential
+            .record()
+            .seed(&Secret::new(access_token), expires_at);
     }
 }
 

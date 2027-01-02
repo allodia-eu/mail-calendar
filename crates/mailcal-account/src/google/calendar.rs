@@ -223,13 +223,13 @@ pub async fn connect_google_calendar_provider(
 #[cfg(test)]
 mod tests {
     use engine_provider::WriteGuard;
-    use mailcal_oauth::{GOOGLE_SCOPES, OAuthClient, OAuthProviderConfig};
+    use mailcal_oauth::{GOOGLE_SCOPES, OAuthProviderConfig};
 
     use super::{super::client_connecting, *};
     use crate::{
         graph::test_support::{
             an_invitation, assert_calendar_reaches_the_delegate, dead_grant_token_endpoint,
-            mock_token_endpoint, source_at,
+            mock_token_endpoint, source_at, source_with_a_token,
         },
         http_fake,
     };
@@ -268,7 +268,7 @@ mod tests {
             mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
         let (base, received) = http_fake::serve(http_fake::refused_then(r#"{"items":[]}"#));
         let client = client_connecting(
-            source_at(endpoint, None),
+            source_with_a_token(endpoint).await,
             tls_with(&[]).unwrap(),
             move |source, tls, retry, agent| {
                 GoogleClient::with_base_and_source(source, &base, tls, retry, agent)
@@ -304,13 +304,14 @@ mod tests {
             GOOGLE_SCOPES,
         );
         GraphTokenSource::from_parts(
-            OAuthClient::new(provider).unwrap(),
+            &provider,
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
             crate::SignInCredential::new("refresh".to_owned()),
             None,
             "google",
         )
+        .unwrap()
     }
 
     #[test]

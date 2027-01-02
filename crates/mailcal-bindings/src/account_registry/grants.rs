@@ -2,15 +2,19 @@
 //! (`docs/provider-oauth.md` rule 12).
 
 use std::{
-    collections::HashSet,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
+    time::Instant,
 };
 
 use engine_api::AccountId;
-use mailcal_account::{RefusedGrant, SignInNumber};
-use mailcal_app::GrantRefusals;
+use mailcal_account::{GrantStanding, GraphTokenSource, SignInNumber};
+use mailcal_app::{AccountGrant, GrantRefusals};
 
-use super::{AccountRegistry, opened::SignIn};
+use super::{
+    AccountRegistry,
+    opened::{Live, SignIn},
+};
 use crate::ConnectedAccount;
 
 /// What became of an account's grant while no dial and no sync was there to say so.
@@ -34,6 +38,8 @@ pub(crate) struct Grants {
     renewed_mid_dial: Mutex<HashSet<String>>,
     /// The accounts whose server refuses what their grant brings, each to be dialled again later.
     dialled_later: Mutex<HashSet<String>>,
+    /// What each Zoom account of this core renews its sign-in through, held by its meetings.
+    zoom: Mutex<HashMap<String, Weak<GraphTokenSource>>>,
 }
 
 impl std::fmt::Debug for Grants {
@@ -68,9 +74,9 @@ impl AccountRegistry {
         lock(&self.grants.dialled_later)
     }
 
-    /// The account whose grant `id` signs in with: its own, or for a shared store its parent's.
-    /// `None` for one that signs in with a password or another stored secret.
-    pub(crate) fn grant_of(&self, id: &str) -> Option<String> {
+    /// The grant `id` signs in with: its own, or for a shared store its parent's. `None` for one
+    /// that signs in with a password or another stored secret.
+    pub(crate) fn grant_of(&self, id: &str) -> Option<AccountGrant> {
         let own = self.entries().get(id).map(ConnectedAccount::has_grant);
         let (owner, has_grant) = match own {
             Some(has_grant) => (id.to_owned(), has_grant),
@@ -80,60 +86,44 @@ impl AccountRegistry {
                 (parent, has_grant)
             }
         };
-        has_grant.then_some(owner)
+        if !has_grant {
+            return None;
+        }
+        let credential = match self.entries().sign_ins.get(&owner) {
+            Some(SignIn::Grant(credential)) => Some(credential.clone()),
+            _ => None,
+        };
+        Some(AccountGrant {
+            account: owner,
+            standing: credential.map_or(GrantStanding::Renews, |it| it.standing()),
+        })
     }
 
     /// Counts that a server refused the sign-in of `id`, and answers whether the person is to be
     /// asked to sign in again.
     pub(crate) fn note_server_refusal(&self, id: &str) -> bool {
         self.refusals()
-            .refused_by_a_server(self.grant_of(id).as_deref())
+            .refused_by_a_server(self.grant_of(id).as_ref())
     }
 
-    /// Counts a refusal of `account`'s grant. Only the sign-in the account has is counted: one
-    /// being tried is a person's to hear about now, and what becomes of one it no longer has says
-    /// nothing about the one it has.
-    pub(crate) fn note_grant_refused(
-        &self,
-        account: &AccountId,
-        sign_in: SignInNumber,
-    ) -> RefusedGrant {
-        if !self.signs_in_with(account, sign_in) {
-            return RefusedGrant::NOW;
-        }
-        let refused = self.refusals().refused(account.as_str());
-        // Removed or signed in again as it was counted: the count is about neither.
-        if !self.signs_in_with(account, sign_in) {
-            self.refusals().forget(account.as_str());
-            return RefusedGrant::NOW;
-        }
-        if refused.ask {
-            self.tell(account, GrantNews::Over);
-        }
-        refused
-    }
-
-    /// Has the person asked to sign in to `account` again, as was decided when `sign_in` was last
-    /// refused.
+    /// Has the person asked to sign in to `account` again, whose grant the provider refused once
+    /// too often. Only the sign-in the account has is asked about: one being tried is a person's to
+    /// hear about now, and what becomes of one it no longer has says nothing about the one it has.
     pub(crate) fn note_sign_in_needed(&self, account: &AccountId, sign_in: SignInNumber) {
         if self.signs_in_with(account, sign_in) {
             self.tell(account, GrantNews::Over);
         }
     }
 
-    /// Forgets the refusals of `account`'s grant, which was renewed, and has the account brought
-    /// back when there were any. `was_refused` is what the renewing source had seen itself.
+    /// Has `account` brought back, whose grant was renewed after this core had asked for a token
+    /// and there was none, as `had_none` says.
     pub(crate) fn note_grant_renewed(
         &self,
         account: &AccountId,
         sign_in: SignInNumber,
-        was_refused: bool,
+        had_none: bool,
     ) {
-        if !self.signs_in_with(account, sign_in) {
-            return;
-        }
-        let counted = self.refusals().renewed(account.as_str());
-        if !(counted || was_refused) {
+        if !(had_none && self.signs_in_with(account, sign_in)) {
             return;
         }
         log::info!(
@@ -141,6 +131,41 @@ impl AccountRegistry {
             mailcal_account::account_log_handle(account.as_str())
         );
         self.tell(account, GrantNews::Renewed);
+    }
+
+    /// Keeps what `account`, a Zoom one, renews its sign-in through, for as long as its meetings
+    /// do.
+    pub(crate) fn note_zoom_source(&self, account: &str, source: &Arc<GraphTokenSource>) {
+        lock(&self.grants.zoom).insert(account.to_owned(), Arc::downgrade(source));
+    }
+
+    /// Waits until `until` for the renewals under way in this core and for what they bring to be
+    /// handed to the host's store. One cut off is made again at the next launch.
+    pub(crate) async fn finish_renewals(&self, until: Instant) {
+        let mut sources: Vec<_> = self.live().values().filter_map(Live::source).collect();
+        sources.extend(lock(&self.grants.zoom).values().filter_map(Weak::upgrade));
+        // Each on a task of its own: a store that does not answer blocks the thread it is asked on,
+        // and the wait here could then not end.
+        let finished = sources
+            .into_iter()
+            .map(|source| tokio::spawn(async move { source.finish().await }));
+        let finished = futures::future::join_all(finished);
+        if tokio::time::timeout_at(until.into(), finished)
+            .await
+            .is_err()
+        {
+            log::info!(
+                "oauth: a renewal was still under way as the app stopped waiting; it is made again \
+                 if its answer is lost"
+            );
+        }
+    }
+
+    /// What `id` renews its sign-in through.
+    #[cfg(test)]
+    pub(crate) fn tokens(&self, id: &str) -> Arc<GraphTokenSource> {
+        let source = self.live().get(id).and_then(Live::source);
+        source.expect("an account of this core with a grant")
     }
 
     fn tell(&self, account: &AccountId, news: GrantNews) {
@@ -155,7 +180,7 @@ impl AccountRegistry {
     }
 }
 
-/// Locks a set of ids, poisoned or not: each is only ever added and taken out.
-fn lock(ids: &Mutex<HashSet<String>>) -> MutexGuard<'_, HashSet<String>> {
+/// Locks a set of accounts, poisoned or not: each is only ever added and taken out.
+fn lock<T>(ids: &Mutex<T>) -> MutexGuard<'_, T> {
     ids.lock().unwrap_or_else(PoisonError::into_inner)
 }

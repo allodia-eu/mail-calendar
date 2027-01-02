@@ -14,6 +14,7 @@ use std::sync::{
 };
 
 use engine_api::AccountId;
+use mailcal_account::GrantStanding;
 use mailcal_viewmodel::{QueuedRow, QueuedState};
 
 use super::{SubmitProvider, app_over, dispatch_until, plain_send};
@@ -72,8 +73,14 @@ async fn a_send_the_server_refused_is_kept_in_the_outbox() {
 #[tokio::test(start_paused = true)]
 async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
     let app = app_over(SubmitProvider::offline_for(1));
-    let refusals = Arc::new(crate::GrantRefusals::default());
-    app.count_refusals_in(Arc::clone(&refusals), |account| Some(account.to_owned()));
+    let standing = Arc::new(std::sync::Mutex::new(GrantStanding::Renews));
+    let now = Arc::clone(&standing);
+    app.count_refusals_in(Arc::default(), move |account| {
+        Some(crate::AccountGrant {
+            account: account.to_owned(),
+            standing: *now.lock().unwrap(),
+        })
+    });
     dispatch_until(&app, plain_send(), SendStatus::Queued)
         .await
         .await
@@ -81,7 +88,7 @@ async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
     let queued = outbox_holding(&app, 1).await[0].clone();
     assert_eq!(app.connectivity().unreachable_accounts, [""; 0]);
 
-    refusals.refused("acct-1");
+    *standing.lock().unwrap() = GrantStanding::Waits;
     app.dispatch(Intent::ReportNetworkReachable(false)).await;
     app.flush_outboxes().await;
     assert!(
@@ -102,7 +109,7 @@ async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
     assert_eq!((row.attempts, row.state), (1, QueuedState::Waiting));
     assert_eq!(app.connectivity().unreachable_accounts, ["acct-1"]);
 
-    refusals.renewed("acct-1");
+    *standing.lock().unwrap() = GrantStanding::Renews;
     let account = AccountId::try_from("acct-1").unwrap();
     app.refresh_reconnected_account(&account).await;
     outbox_holding(&app, 0).await;

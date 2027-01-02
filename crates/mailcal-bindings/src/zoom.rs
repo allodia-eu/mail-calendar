@@ -184,8 +184,8 @@ impl MailcalApp {
         let moved = self
             .credential_store
             .store_new(ready.id.as_str(), document, || {
-                // What was counted is about the sign-in this one replaces.
-                self.registry.refusals().forget(ready.id.as_str());
+                let accounts = self.registry.accounts();
+                accounts.signed_in(ready.id.as_str(), &ready.credential);
                 self.adopt_zoom(&ready)
             })?;
         log::info!(
@@ -213,6 +213,7 @@ impl MailcalApp {
                 let token = config.refresh_token.expose().to_owned();
                 (config, SignInCredential::new(token))
             });
+            self.registry.accounts().restored(id.as_str(), &credential);
             let ready = self.ready_zoom(config, credential, None)?;
             let moved = self.adopt_zoom(&ready);
             Ok::<_, MailcalError>((ready, moved))
@@ -241,6 +242,7 @@ impl MailcalApp {
         if let Some((access_token, expires_at)) = issued {
             tokens.seed_access_token(access_token, expires_at);
         }
+        self.registry.note_zoom_source(id.as_str(), &tokens);
         let meetings = mailcal_account::zoom_meetings(tokens)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
         Ok(ReadyZoom {
@@ -364,7 +366,7 @@ impl MailcalApp {
         let still = || self.zoom_sign_in(account) == sign_in;
         let erased = self.credential_store.erase_if(account, still, || {
             self.registry.accounts().zoom().remove(account);
-            self.registry.refusals().forget(account);
+            self.registry.accounts().forget_renewals(account);
             notices_moved = self.account_work.zoom.note_ended(account, address, false);
         });
         if notices_moved {

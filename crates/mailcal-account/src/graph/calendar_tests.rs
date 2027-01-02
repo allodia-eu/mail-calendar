@@ -9,7 +9,7 @@ use super::{
         client_connecting,
         token_source::test_support::{
             an_invitation, assert_calendar_reaches_the_delegate, dead_grant_token_endpoint,
-            mock_token_endpoint, source_at,
+            mock_token_endpoint, source_at, source_with_a_token,
         },
     },
     *,
@@ -113,7 +113,7 @@ async fn each_request_presents_the_current_token_and_a_refused_one_is_replaced()
     let (endpoint, minted) = mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
     let (base, received) = http_fake::serve(http_fake::refused_then(r#"{"value":[]}"#));
     let client = client_connecting(
-        source_at(endpoint, None),
+        source_with_a_token(endpoint).await,
         MailboxPrincipal::Me,
         tls_with(&[]).unwrap(),
         move |source, tls, retry, agent| {

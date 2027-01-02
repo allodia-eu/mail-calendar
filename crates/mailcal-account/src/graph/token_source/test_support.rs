@@ -8,11 +8,12 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 
 use engine_core::ids::AccountId;
-use mailcal_oauth::{OAuthClient, OAuthProviderConfig};
+use engine_oauth::{Clock, SystemClock, Timestamp};
+use mailcal_oauth::OAuthProviderConfig;
 
 use super::{GraphTokenSource, TokenSink};
 use crate::http_fake::{self, Reply, Seen};
@@ -66,8 +67,28 @@ pub(crate) fn dead_grant_token_endpoint() -> (String, Arc<AtomicUsize>) {
     })
 }
 
+/// A clock a test moves by hand, set to the time the test began.
+#[derive(Debug)]
+pub(crate) struct HandClock(AtomicU64);
+
+impl HandClock {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self(AtomicU64::new(SystemClock.now().as_unix())))
+    }
+
+    pub(crate) fn pass(&self, seconds: u64) {
+        self.0.fetch_add(seconds, Ordering::SeqCst);
+    }
+}
+
+impl Clock for HandClock {
+    fn now(&self) -> Timestamp {
+        Timestamp::from_unix(self.0.load(Ordering::SeqCst))
+    }
+}
+
 /// One `application/x-www-form-urlencoded` value out of a request body.
-fn form_value(body: &str, key: &str) -> Option<String> {
+pub(crate) fn form_value(body: &str, key: &str) -> Option<String> {
     body.split('&')
         .find_map(|pair| pair.strip_prefix(&format!("{key}=")))
         .map(str::to_owned)
@@ -167,6 +188,17 @@ pub(crate) fn source_at(
     source_for(unique_account(), token_endpoint, sink)
 }
 
+/// A source whose access token is three minutes old: one a server refuses is replaced, where a
+/// newer one would not be.
+pub(crate) async fn source_with_a_token(endpoint: String) -> Arc<GraphTokenSource> {
+    let clock = HandClock::new();
+    let credential = crate::SignInCredential::on_clock("initial-refresh".to_owned(), clock.clone());
+    let source = source_sharing(credential, unique_account(), endpoint, None);
+    source.access_token().await.expect("a token");
+    clock.pass(3 * 60);
+    source
+}
+
 /// A source over a **named** account.
 pub(crate) fn source_for(
     account: AccountId,
@@ -196,14 +228,8 @@ pub(crate) fn source_sharing(
         style: mailcal_oauth::AuthStyle::Microsoft,
         authorization_resources: Vec::new(),
     };
-    GraphTokenSource::from_parts(
-        OAuthClient::new(provider).unwrap(),
-        account,
-        SIGN_IN_NAME,
-        credential,
-        sink,
-        "graph",
-    )
+    GraphTokenSource::from_parts(&provider, account, SIGN_IN_NAME, credential, sink, "graph")
+        .unwrap()
 }
 
 /// Asserts that `provider`, built over a token source whose grant is dead, takes both draft verbs

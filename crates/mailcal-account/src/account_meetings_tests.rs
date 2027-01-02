@@ -9,7 +9,7 @@ use super::{AccountMeet, AccountTeams, TalkAtConnect, talk_at_connect, talk_sour
 use crate::{
     AccountSetup, Capability, ConnectionSecurity, NextcloudLogin, SetupCredential,
     build_config_toml,
-    graph::token_source::test_support::{mock_token_endpoint, source_at},
+    graph::token_source::test_support::{mock_token_endpoint, source_with_a_token},
     http_fake, load_str,
     tls::tls_with,
 };
@@ -182,7 +182,7 @@ async fn teams_and_meet_present_the_current_token_and_replace_a_refused_one() {
     for (service, answer) in [("teams", teams), ("meet", meet)] {
         let (endpoint, minted) =
             mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
-        let tokens = source_at(endpoint, None);
+        let tokens = source_with_a_token(endpoint).await;
         let (base, received) = http_fake::serve(http_fake::refused_then(answer));
         let tls = tls_with(&[]).unwrap();
         let meetings: Box<dyn MeetingService> = if service == "teams" {

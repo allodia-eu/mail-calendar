@@ -34,7 +34,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use engine_api::AccountId;
-use mailcal_account::{RefusedGrant, SignInNumber, TokenSink};
+use mailcal_account::{SignInNumber, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
 use crate::{MailcalError, account_registry::Answered, credential_store::CredentialWrites};
@@ -141,21 +141,16 @@ impl TokenSink for BindingTokenSink {
         registry.reopen_widened();
     }
 
-    /// Counts the refusal, and answers what comes of it.
-    async fn sign_in_refused(&self, account: &AccountId, sign_in: SignInNumber) -> RefusedGrant {
-        self.store.registry().note_grant_refused(account, sign_in)
-    }
-
     /// Has the person asked, in the core this sink reports to.
     async fn sign_in_needed(&self, account: &AccountId, sign_in: SignInNumber) {
         self.store.registry().note_sign_in_needed(account, sign_in);
     }
 
-    /// Forgets the refusals before it, and has the account brought back when there were any.
-    async fn sign_in_renewed(&self, account: &AccountId, sign_in: SignInNumber, was_refused: bool) {
+    /// Has the account brought back, when it was without a token.
+    async fn sign_in_renewed(&self, account: &AccountId, sign_in: SignInNumber, had_none: bool) {
         self.store
             .registry()
-            .note_grant_renewed(account, sign_in, was_refused);
+            .note_grant_renewed(account, sign_in, had_none);
     }
 
     /// Stores whether the account is a personal one. Losing this write costs one more question

@@ -1,166 +1,22 @@
-//! Tests for [`super::GraphTokenSource`]: the refresh single-flight, the shared-failure
-//! memo, and the reach classification that decides whether re-presenting a refresh token is
-//! safe or is a replay. Its own file so the production type stays under the 500-line cap.
+//! Tests for [`super::GraphTokenSource`]: what each provider family sends to renew a sign-in, and
+//! what the host is told of it.
 
 use std::sync::{Mutex, atomic::Ordering};
 
 use async_trait::async_trait;
-use mailcal_oauth::TokenRequestReach;
 
 use super::{
-    failure::{FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN},
     test_support::{
-        flaky_token_endpoint, mock_token_endpoint, ratcheting_token_endpoint,
-        refused_token_endpoint, source_at, source_for, source_sharing, unique_account,
+        form_value, mock_token_endpoint, ratcheting_token_endpoint, source_at, source_for,
+        source_sharing, token_endpoint, unique_account,
     },
     *,
 };
+use crate::{GoogleConfig, OAuthGrant, ZoomConfig, http_fake::Reply};
 
-/// The other half of the bug the single-flight was written for, and the half it missed.
-///
-/// Serializing the refresh made concurrent callers share a *success*. On a failure it
-/// shared nothing: each waiter acquired the lock in turn, found no cached token, and
-/// posted its own refresh presenting the **same** refresh token. One failed refresh on a
-/// JMAP account, which runs mail, calendar and contacts providers over one token source;
-/// therefore became one request per waiting provider.
-///
-/// Every request after the first is a replay of a token that may already be spent, and a
-/// ratcheting server revokes the grant over exactly that. The previous test asserted
-/// `hits == 1` only on the path where the server answers, so this hole was invisible.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_failed_refresh_is_shared_with_queued_callers_and_never_reposted() {
-    // Fails every request it sees, so any second request is a real second request.
-    let (endpoint, hits) = flaky_token_endpoint(usize::MAX);
-    let source = source_at(endpoint, None);
-
-    let mut tasks = tokio::task::JoinSet::new();
-    for _ in 0..8 {
-        let source = Arc::clone(&source);
-        tasks.spawn(async move { source.access_token().await });
-    }
-    let results = tasks.join_all().await;
-
-    assert!(
-        results.iter().all(Result::is_err),
-        "the endpoint failed every request, so no caller can hold a token: {results:?}",
-    );
-    assert_eq!(
-        hits.load(Ordering::SeqCst),
-        1,
-        "each queued caller re-presented the same refresh token, that is the replay a \
-         ratcheting server revokes the grant over",
-    );
-}
-
-/// The classification that decides whether a retry is safe, driven end-to-end.
-///
-/// A connection nothing accepts fails before a byte of the request is written, so no
-/// server saw the refresh token and it is still good: the backgrounded-Android case,
-/// where the app's uid loses network access hundreds of times a day. It must carry the
-/// short cool-down, or the account would park itself over failures that never left the
-/// phone.
-#[tokio::test]
-async fn a_refusal_is_recorded_as_safe_to_retry_soon() {
-    let source = source_at(refused_token_endpoint(), None);
-    assert!(source.access_token().await.is_err());
-    assert_eq!(
-        source.last_failure(),
-        Some((
-            FailureKind::Unanswered(TokenRequestReach::NotSent),
-            NOT_SENT_COOLDOWN.whole_seconds(),
-        )),
-    );
-}
-
-/// Its opposite: the request was delivered and then the conversation died. The server may
-/// have refreshed and answered into a void, spending the token we presented: so this one
-/// must back off far longer, and must not be reported as an expired sign-in, which would
-/// put a re-authentication prompt in front of the user over a dropped packet.
-#[tokio::test]
-async fn a_delivered_request_that_dies_backs_off_without_prompting_a_reauth() {
-    let (endpoint, _hits) = flaky_token_endpoint(usize::MAX);
-    let source = source_at(endpoint, None);
-
-    let err = source.access_token().await.unwrap_err();
-    assert!(
-        matches!(err, AccountError::Graph(_)),
-        "a possibly-processed refresh is not proof of a dead grant: {err:?}",
-    );
-    assert_eq!(
-        source.last_failure(),
-        Some((
-            FailureKind::Unanswered(TokenRequestReach::MaybeProcessed),
-            MAYBE_PROCESSED_COOLDOWN.whole_seconds(),
-        )),
-    );
-}
-
-/// The cool-down releases, rather than wedging the account until it is restarted.
-#[tokio::test]
-async fn the_account_recovers_by_itself_once_the_cooldown_passes() {
-    // One failure, then a healthy server.
-    let (endpoint, hits) = flaky_token_endpoint(1);
-    let source = source_at(endpoint, None);
-
-    assert!(source.access_token().await.is_err());
-    assert_eq!(hits.load(Ordering::SeqCst), 1);
-
-    // Still inside the cool-down: no second request, and no user-visible change.
-    assert!(source.access_token().await.is_err());
-    assert_eq!(
-        hits.load(Ordering::SeqCst),
-        1,
-        "retried inside the cool-down"
-    );
-
-    source.backdate_failure(MAYBE_PROCESSED_COOLDOWN + Duration::seconds(1));
-    assert_eq!(
-        source.access_token().await.unwrap(),
-        "AT-OK",
-        "the account never retried and stayed broken until a restart",
-    );
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
-    assert!(
-        source.last_failure().is_none(),
-        "a success must clear the remembered failure",
-    );
-}
-
-/// The bug that killed a real Fastmail account, reduced to its mechanics.
-///
-/// Every provider on an OAuth account shares one token source: for JMAP that is mail,
-/// calendar and contacts, and they sync concurrently. With no single-flight, each one that
-/// finds the access token stale reads the *same* refresh token and posts its own refresh.
-/// Against a server that merely rotates, that is wasteful. Against one that **ratchets**
-/// (Fastmail: `invalid_grant; ratchet or client_id mismatch`) the replay revokes the whole
-/// grant, and the account is dead at the next launch; after working all session on the
-/// access token that was already cached.
-///
-/// So: concurrent callers must produce exactly **one** refresh request.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_callers_refresh_once_and_never_replay_a_rotated_token() {
-    let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
-    let source = source_at(endpoint, None);
-
-    let mut tasks = tokio::task::JoinSet::new();
-    for _ in 0..8 {
-        let source = Arc::clone(&source);
-        tasks.spawn(async move { source.access_token().await });
-    }
-    let results = tasks.join_all().await;
-
-    for result in &results {
-        assert!(
-            result.is_ok(),
-            "a concurrent caller replayed the refresh token and the server revoked the \
-             grant: {result:?}",
-        );
-    }
-    assert_eq!(
-        hits.load(Ordering::SeqCst),
-        1,
-        "one refresh must serve every waiting caller",
-    );
+/// Has the next call go back to the server.
+fn expire(source: &GraphTokenSource) {
+    source.seed_access_token("expired".to_owned(), OffsetDateTime::UNIX_EPOCH);
 }
 
 /// The sibling property: once a rotation has happened, a later refresh must present the
@@ -172,26 +28,13 @@ async fn a_later_refresh_presents_the_rotated_token() {
     let source = source_at(endpoint, None);
 
     assert_eq!(source.access_token().await.unwrap(), "AT-1");
-    // Expire the cache so the next call must go back to the server.
-    source.seed_access_token(String::new(), OffsetDateTime::UNIX_EPOCH);
+    expire(&source);
     assert_eq!(
         source.access_token().await.unwrap(),
         "AT-2",
         "the second refresh presented a stale token and was rejected as a replay",
     );
     assert_eq!(hits.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn access_token_refreshes_once_then_serves_from_cache() {
-    let body = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#;
-    let (endpoint, hits) = mock_token_endpoint(vec![body.to_owned()]);
-    let source = source_at(endpoint, None);
-
-    assert_eq!(source.access_token().await.unwrap(), "AT");
-    // A fresh token (1h) is cached: the second call must not hit the endpoint again.
-    assert_eq!(source.access_token().await.unwrap(), "AT");
-    assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
 /// What a sink was told: each rotated refresh token, each scope set a refresh named, and the
@@ -269,10 +112,10 @@ async fn each_sink_is_told_which_sign_in_was_renewed() {
         )
     });
 
-    let access = first.access_token().await.unwrap();
-    let access = second.access_token_replacing(&access).await.unwrap();
-    first.backdate_replacement(Duration::minutes(10));
-    first.access_token_replacing(&access).await.unwrap();
+    for source in [&first, &second, &first] {
+        source.access_token().await.unwrap();
+        expire(source);
+    }
 
     let told = sinks.map(|sink| {
         let sign_ins = sink.sign_ins.lock().unwrap().clone();
@@ -323,45 +166,88 @@ async fn a_refresh_that_names_no_scope_reports_none() {
     assert!(recorder.granted.lock().unwrap().is_empty());
 }
 
-/// A server that refuses a token before its stated expiry (revoked, or clocks that disagree)
-/// is asked again with a new one, not the cached one it just turned down.
-#[tokio::test]
-async fn a_refused_token_is_replaced_before_its_stated_expiry() {
-    let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
-    let source = source_at(endpoint, None);
-
-    assert_eq!(source.access_token().await.unwrap(), "AT-1");
-    assert_eq!(source.access_token_replacing("AT-1").await.unwrap(), "AT-2");
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
+/// A signed-in account of each family: what it is registered with, and its token source.
+fn every_family() -> Vec<(OAuthProviderConfig, Arc<GraphTokenSource>)> {
+    let microsoft = crate::load_microsoft_str(
+        "[microsoft]\nemail = \"a@example.net\"\nclient_id = \"microsoft\"\ntenant = \"common\"\n\
+         redirect_uri = \"app://oauth\"\nscopes = [\"Mail.Read\"]\nrefresh_token = \"r\"\n",
+    )
+    .unwrap();
+    let google: GoogleConfig = crate::load_google_str(
+        "[google]\nemail = \"a@example.net\"\nclient_id = \"google\"\nclient_secret = \"gs\"\n\
+         redirect_uri = \"app:/oauth\"\nscopes = [\"mail\"]\nrefresh_token = \"r\"\n",
+    )
+    .unwrap();
+    let zoom: ZoomConfig = crate::load_zoom_str(
+        "[zoom]\nemail = \"a@example.net\"\nclient_id = \"zoom\"\nredirect_uri = \"app://oauth\"\n\
+         refresh_token = \"r\"\n",
+    )
+    .unwrap();
+    let mail: OAuthGrant = toml::from_str(
+        "client_id = \"mail\"\nclient_secret = \"ms\"\nrefresh_token = \"r\"\nredirect_uri = \"app://oauth\"\n\
+         authorize_endpoint = \"https://mail.example.net/a\"\nscopes = [\"mail\"]\n\
+         token_endpoint = \"https://mail.example.net/t\"\nresource = \"https://mail.example.net/r\"\n",
+    )
+    .unwrap();
+    let id = unique_account;
+    vec![
+        (
+            microsoft.provider_config(),
+            GraphTokenSource::new(&microsoft, id(), None, None).unwrap(),
+        ),
+        (
+            google.provider_config(),
+            crate::google_token_source(&google, id(), None, None).unwrap(),
+        ),
+        (
+            zoom.provider_config(),
+            crate::zoom_token_source(&zoom, None, None).unwrap(),
+        ),
+        (
+            mail.provider_config(),
+            crate::oauth_token_source(&mail, id(), "a@example.net", None, None, "jmap").unwrap(),
+        ),
+    ]
 }
 
-/// A refusal of a token that has already been replaced costs nothing: the replacement is served
-/// from the cache, so a connection renewing late never presents the refresh token again.
+/// What each family sends to renew a sign-in, and that the token it is given reaches the host.
 #[tokio::test]
-async fn renewing_a_token_already_replaced_takes_the_replacement() {
-    let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
-    let source = source_at(endpoint, None);
+async fn every_family_renews_with_its_own_registration_and_stores_what_it_is_given() {
+    for (mut registration, source) in every_family() {
+        let sent = Arc::new(Mutex::new(String::new()));
+        let body = Arc::clone(&sent);
+        let (endpoint, _) = token_endpoint(move |request| {
+            body.lock().unwrap().clone_from(&request.body);
+            Reply::Json(
+                r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT","refresh_token":"new"}"#
+                    .to_owned(),
+            )
+        });
+        registration.token_endpoint = endpoint;
+        let host = Arc::new(Recorder::default());
+        let source = GraphTokenSource::from_parts(
+            &registration,
+            source.account.clone(),
+            "a@example.net",
+            source.sign_in_credential(),
+            Some(Arc::clone(&host) as Arc<dyn TokenSink>),
+            source.provider,
+        )
+        .unwrap();
+        assert_eq!(source.access_token().await.unwrap(), "AT");
 
-    source.access_token().await.unwrap();
-    source.access_token_replacing("AT-1").await.unwrap();
-    assert_eq!(source.access_token_replacing("AT-1").await.unwrap(), "AT-2");
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
-}
-
-/// Several connections refused with the same token renew it with one refresh between them.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_renewals_of_one_refused_token_refresh_once() {
-    let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
-    let source = source_at(endpoint, None);
-    source.access_token().await.unwrap();
-
-    let mut tasks = tokio::task::JoinSet::new();
-    for _ in 0..6 {
-        let source = Arc::clone(&source);
-        tasks.spawn(async move { source.access_token_replacing("AT-1").await });
+        let sent = sent.lock().unwrap().clone();
+        let field = |name: &str| form_value(&sent, name);
+        let encoded = |value: &String| value.replace(':', "%3A").replace('/', "%2F");
+        assert_eq!(field("grant_type").as_deref(), Some("refresh_token"));
+        assert_eq!(field("refresh_token").as_deref(), Some("r"));
+        assert_eq!(field("client_id"), Some(registration.client_id.clone()));
+        assert_eq!(field("client_secret"), registration.client_secret);
+        assert_eq!(
+            field("resource"),
+            registration.resource.as_ref().map(encoded)
+        );
+        assert_eq!(field("scope"), None, "{}", registration.client_id);
+        assert_eq!(*host.rotated.lock().unwrap(), ["new"]);
     }
-    for result in tasks.join_all().await {
-        assert_eq!(result.unwrap(), "AT-2");
-    }
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
 }

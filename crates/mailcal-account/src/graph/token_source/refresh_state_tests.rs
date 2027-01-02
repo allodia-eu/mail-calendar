@@ -186,6 +186,7 @@ fn only_what_describes_the_refresh_token_is_stored() {
         "obtained_at": 1, "expires_at": 2, "access_refused": true, "host_data": "s3cret",
         "sending": { "tries": 1, "last": 3 }, "refusals": { "count": 1, "first": 4, "last": 4 },
         "recovered_at": 5, "not_before": 6, "failing_since": 7, "notice": true,
+        "asked": true,
         "later": "s3cret",
     });
     let state = RefreshState::of(record.as_object().expect("an object"));

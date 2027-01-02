@@ -6,9 +6,10 @@ use std::sync::{
 };
 
 use engine_api::AccountId;
+use mailcal_account::GrantStanding;
 use time::{Duration, OffsetDateTime};
 
-use super::GrantRefusals;
+use super::{AccountGrant, GrantRefusals};
 use crate::{
     App, Intent,
     preferences_file::ScratchPreferences,
@@ -56,66 +57,79 @@ fn app_counting(
     let app = app_with_prefs(accounts, prefs.path(), &Arc::new(Mutex::new(Vec::new())));
     app.count_refusals_in(Arc::clone(refusals), |id| match id {
         "password" => None,
-        "shared" => Some("parent".to_owned()),
-        own => Some(own.to_owned()),
+        "shared" => Some(grant("parent", GrantStanding::Renews)),
+        own => Some(grant(own, GrantStanding::Renews)),
     });
     app
 }
 
-#[test]
-fn the_third_refusal_an_hour_after_the_first_is_the_one_to_ask_about() {
-    let clock = TestClock::started();
-    let refusals = clock.on(GrantRefusals::default());
-    for wait in [0, 1, 10, 10, 10, 10, 10] {
-        clock.pass(wait);
-        assert!(!refusals.refused("a").ask);
-        assert!(!refusals.ask(Some("a")));
+/// `account`'s grant, standing so with its provider.
+fn grant(account: &str, standing: GrantStanding) -> AccountGrant {
+    AccountGrant {
+        account: account.to_owned(),
+        standing,
     }
-    clock.pass(9);
-    assert!(refusals.refused("a").ask, "an hour after the first");
-    assert!(refusals.ask(Some("a")));
-    assert!(!refusals.ask(Some("b")), "another account's are its own");
 }
 
-/// Each kind of refusal ends with what disproves it: a renewal says nothing about what a server
-/// makes of the token it brought, nor a token accepted anything about the grant.
+/// What the provider makes of the grant and what a server makes of its tokens are two counts:
+/// either asks alone, and neither adds to the other.
 #[test]
-fn a_renewal_and_an_accepted_token_each_end_their_own_refusals() {
+fn the_grant_and_its_tokens_each_ask_by_themselves() {
+    use GrantStanding::{Over, Renews, Waits};
     let clock = TestClock::started();
     let refusals = clock.on(GrantRefusals::default());
-    refusals.refused("a");
-    assert!(!refusals.refused_by_a_server(Some("a")));
-    clock.pass(120);
 
-    assert!(refusals.renewed("a"));
-    assert!(!refusals.renewed("a"), "none of the grant's are left");
-    assert!(refusals.any("a") && !refusals.any_of_the_grant("a"));
-    assert!(!refusals.refused("a").ask, "the second");
-    refusals.accepted_by_a_server("a");
-    assert!(refusals.any_of_the_grant("a"));
-    assert!(refusals.renewed("a"));
-    assert!(!refusals.any("a"));
+    // The grant alone.
+    assert!(!refusals.ask(Some(&grant("a", Renews))));
+    assert!(!refusals.ask(Some(&grant("a", Waits))));
+    assert!(refusals.ask(Some(&grant("a", Over))));
+
+    // Two refusals of each, over more than an hour, are not three of either.
+    assert!(!refusals.refused_by_a_server(Some(&grant("a", Waits))));
+    clock.pass(61);
+    assert!(!refusals.refused_by_a_server(Some(&grant("a", Waits))));
+
+    // A refusal met once the grant is over is about the grant, and is not the token's third.
+    clock.pass(10);
+    assert!(refusals.refused_by_a_server(Some(&grant("a", Over))));
+    assert!(
+        !refusals.ask(Some(&grant("a", Renews))),
+        "the grant works again"
+    );
+
+    // The tokens alone, and another account's are its own.
+    assert!(refusals.refused_by_a_server(Some(&grant("a", Renews))));
+    assert!(refusals.ask(Some(&grant("a", Renews))));
+    assert!(!refusals.ask(Some(&grant("b", Renews))));
+    assert!(refusals.ask(None), "a password is the person's to replace");
 }
 
 /// Two accounts refused at once, on threads of their own, lose none of each other's refusals.
 #[test]
 fn two_accounts_counting_at_once_keep_every_refusal() {
     let prefs = ScratchPreferences::empty();
-    let refusals = Arc::new(GrantRefusals::stored_in(prefs.path()));
+    // Each refusal comes ten minutes after the last, whichever account's that was.
+    let clock = TestClock::started();
+    let ticking = clock.clone();
+    let refusals = GrantRefusals::stored_in(prefs.path()).on_clock(move || {
+        let minutes = ticking.0.fetch_add(MINUTE, Ordering::SeqCst) / MINUTE;
+        OffsetDateTime::UNIX_EPOCH + Duration::minutes(minutes * 10)
+    });
+    let refusals = Arc::new(refusals);
     let app = app_counting(Vec::new(), &prefs, &refusals);
     std::thread::scope(|scope| {
         for account in ["a", "b"] {
             let refusals = &refusals;
             scope.spawn(move || {
-                for _ in 0..50 {
-                    refusals.refused(account);
+                for _ in 0..2 {
+                    refusals.refused_by_a_server(Some(&grant(account, GrantStanding::Renews)));
                 }
             });
         }
     });
     app.settle_preferences();
     let stored = mailcal_account::load_preferences(prefs.path()).sign_in_refusals;
-    assert_eq!((stored["a"].grant.count, stored["b"].grant.count), (50, 50));
+    assert_eq!((stored["a"].tokens.count, stored["b"].tokens.count), (2, 2));
 }
 
 /// What a headless launch counts before there is an app to write it is written once there is.
@@ -124,16 +138,19 @@ fn refusals_are_kept_across_launches_and_only_for_their_own_account() {
     let prefs = ScratchPreferences::empty();
     let clock = TestClock::started();
     let launch = || Arc::new(clock.on(GrantRefusals::stored_in(prefs.path())));
+    let refused = |refusals: &GrantRefusals, account: &str| {
+        refusals.refused_by_a_server(Some(&grant(account, GrantStanding::Renews)))
+    };
     let stored = || {
         mailcal_account::load_preferences(prefs.path())
             .sign_in_refusals
             .get("a")
-            .map(|refusals| (refusals.grant.count, refusals.grant.first_at))
+            .map(|refusals| (refusals.tokens.count, refusals.tokens.first_at))
     };
 
     let first = launch();
-    first.refused("a");
-    first.refused("b");
+    refused(&first, "a");
+    refused(&first, "b");
     assert_eq!(stored(), None, "nothing writes it yet");
     let app = app_counting(Vec::new(), &prefs, &first);
     app.settle_preferences();
@@ -143,13 +160,13 @@ fn refusals_are_kept_across_launches_and_only_for_their_own_account() {
     clock.pass(30);
     let second = launch();
     let app = app_counting(Vec::new(), &prefs, &second);
-    assert!(!second.refused("a").ask);
+    assert!(!refused(&second, "a"));
     app.settle_preferences();
     assert_eq!(stored(), Some((2, first_at)));
 
     clock.pass(30);
     let third = launch();
-    assert!(third.refused("a").ask, "before any app is there");
+    assert!(refused(&third, "a"), "before any app is there");
     let app = app_counting(Vec::new(), &prefs, &third);
     assert!(app.asks_to_sign_in(&id("a")));
     assert!(!app.asks_to_sign_in(&id("b")));
@@ -157,7 +174,11 @@ fn refusals_are_kept_across_launches_and_only_for_their_own_account() {
     third.forget("a");
     app.settle_preferences();
     assert_eq!(stored(), None);
-    assert!(third.any("b"));
+    assert!(
+        mailcal_account::load_preferences(prefs.path())
+            .sign_in_refusals
+            .contains_key("b")
+    );
 }
 
 /// A refusal any pass meets goes through the one decision: until there were enough the account is
@@ -203,7 +224,7 @@ async fn a_pass_that_is_refused_asks_only_once_there_were_refusals_enough() {
 
     // The next token is renewed as the last was, and refused as the last was.
     assert!(!app.note_grant_renewed(&id("parent")));
-    refusals.accepted_by_a_server("parent");
+    refusals.forget("parent");
     assert!(app.note_grant_renewed(&id("parent")));
     assert!(!app.note_grant_renewed(&id("parent")));
     assert_eq!(app.connectivity().signin_expired_accounts, ["password"]);
@@ -249,12 +270,18 @@ async fn a_new_sign_in_forgets_the_refusals_of_the_one_before() {
         &prefs,
         &refusals,
     );
-    refusals.refused("parent");
-    refusals.refused("b");
+    let tokens = |account: &str| {
+        app.settle_preferences();
+        mailcal_account::load_preferences(prefs.path())
+            .sign_in_refusals
+            .contains_key(account)
+    };
+    app.note_server_refusal(&id("parent"));
+    app.note_server_refusal(&id("b"));
     app.clear_signin_expired(&id("shared"));
-    assert!(refusals.any("parent"), "it is not the shared store's grant");
+    assert!(tokens("parent"), "it is not the shared store's grant");
     app.clear_signin_expired(&id("parent"));
-    assert!(!refusals.any("parent"));
+    assert!(!tokens("parent"));
     app.remove_account(&id("b")).await;
-    assert!(!refusals.any("b"));
+    assert!(!tokens("b"));
 }

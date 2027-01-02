@@ -27,7 +27,7 @@
 use std::sync::Arc;
 
 use engine_core::ids::AccountId;
-use mailcal_oauth::{AuthStyle, OAuthClient, OAuthProviderConfig};
+use mailcal_oauth::{AuthStyle, OAuthProviderConfig};
 use serde::Deserialize;
 
 use crate::{AccountError, GraphTokenSource, Secret, SignInCredential, TokenSink};
@@ -230,17 +230,16 @@ pub fn oauth_token_source(
     credential: Option<SignInCredential>,
     protocol: &'static str,
 ) -> Result<Arc<GraphTokenSource>, AccountError> {
-    let oauth = OAuthClient::new(grant.provider_config())
-        .map_err(|err| AccountError::Jmap(err.to_string()))?;
-    Ok(GraphTokenSource::from_parts(
-        oauth,
+    GraphTokenSource::from_parts(
+        &grant.provider_config(),
         account,
         username,
         credential
             .unwrap_or_else(|| SignInCredential::new(grant.refresh_token.expose().to_owned())),
         sink,
         protocol,
-    ))
+    )
+    .map_err(AccountError::Jmap)
 }
 
 #[cfg(test)]

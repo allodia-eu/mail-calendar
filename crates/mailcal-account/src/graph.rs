@@ -41,8 +41,7 @@ pub use contacts::connect_graph_contact_providers;
 #[cfg(test)]
 pub(crate) use token_source::test_support;
 pub use token_source::{
-    GraphTokenSource, RefreshStates, RefusedGrant, SignInCredential, SignInNumber, SignInRecord,
-    SignInStore, TokenSink,
+    GrantStanding, GraphTokenSource, RefreshStates, SignInCredential, SignInNumber, TokenSink,
 };
 
 use crate::{

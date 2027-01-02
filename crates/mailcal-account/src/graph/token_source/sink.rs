@@ -3,28 +3,8 @@
 use async_trait::async_trait;
 use engine_core::ids::AccountId;
 use mailcal_oauth::GrantedScopes;
-use time::Duration;
 
 use super::SignInNumber;
-
-/// What the host makes of a refresh token the provider refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RefusedGrant {
-    /// Whether the person is to sign in again. Until they are, the account waits to connect, as
-    /// it does for a server that does not answer.
-    pub ask: bool,
-    /// How long the token endpoint is left alone before the same token is tried again.
-    pub next_try: Duration,
-}
-
-impl RefusedGrant {
-    /// For a sign-in the person is making as it is refused: they are told now, and nothing is
-    /// counted.
-    pub const NOW: Self = Self {
-        ask: true,
-        next_try: Duration::minutes(10),
-    };
-}
 
 /// A host sink for a **rotated** refresh token: Microsoft may return a new refresh token
 /// on each refresh and eventually invalidate the old one, so the host must overwrite the
@@ -55,26 +35,15 @@ pub trait TokenSink: Send + Sync {
         granted: &GrantedScopes,
     );
 
-    /// Reports that the provider refused `account`'s stored refresh token, once per request it
-    /// refused. The host decides whether that is enough to ask the person to sign in again.
-    async fn sign_in_refused(&self, _account: &AccountId, _sign_in: SignInNumber) -> RefusedGrant {
-        RefusedGrant::NOW
-    }
-
-    /// Reports that the person has to sign in to `account` again, as the host decided: once each
-    /// time the source tries the refused token by itself, so a host is told that heard of the
-    /// refusal from no request of its own.
+    /// Reports that the person has to sign in to `account` again: as the provider gives the refusal
+    /// that is one too many, and again each time the source asks by itself while that stands, so a
+    /// host is told whose own source did not meet the refusal.
     async fn sign_in_needed(&self, _account: &AccountId, _sign_in: SignInNumber) {}
 
     /// Reports that `account`'s sign-in was renewed, on every refresh that worked and after what
-    /// else that refresh brought. `was_refused` says whether this source had seen it refused
-    /// since the last one, or told that it is not taken for now.
-    async fn sign_in_renewed(
-        &self,
-        _account: &AccountId,
-        _sign_in: SignInNumber,
-        _was_refused: bool,
-    ) {
+    /// else that refresh brought. `had_none` says whether this source was asked for a token
+    /// since the last one and had none to give, other than for want of a network.
+    async fn sign_in_renewed(&self, _account: &AccountId, _sign_in: SignInNumber, _had_none: bool) {
     }
 
     /// Reports who `account` belongs to, once Graph was asked

@@ -14,7 +14,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::{
-    super::test_support::{ratcheting_token_endpoint, source_for, token_endpoint, unique_account},
+    super::test_support::{ratcheting_token_endpoint, token_endpoint, unique_account},
     *,
 };
 use crate::http_fake::Reply;
@@ -58,14 +58,18 @@ impl Setup {
 
     /// What a launch makes of a stored account with this refresh token.
     fn launched(&self, token: &str) -> Arc<SignInRecord> {
-        let sign_in = SignInNumber::next();
-        self.states().keep(&self.account, sign_in);
-        let (states, account) = (self.states(), self.account.clone());
-        SignInRecord::new(states, account, sign_in, &Secret::new(token))
+        let clock = Arc::new(engine_oauth::SystemClock);
+        let record = SignInRecord::new(SignInNumber::next(), &Secret::new(token), clock);
+        record.restored(Some(&self.states()), &self.account);
+        record
     }
 
     fn store(&self, record: &Arc<SignInRecord>) -> SignInStore {
-        SignInStore::new(Arc::clone(record), Some(self.told.clone()))
+        SignInStore::new(
+            Arc::clone(record),
+            self.account.clone(),
+            Some(self.told.clone()),
+        )
     }
 
     fn told(&self) -> Vec<String> {
@@ -137,24 +141,6 @@ async fn a_refresh_notes_the_request_before_it_goes_out_and_clears_it_after() {
     for text in [noted, after, format!("{:?}", setup.store(&launched))] {
         assert!(!text.contains("rt-") && !text.contains("AT-"), "{text}");
     }
-}
-
-/// The document is the host's to write, from the one thing it is told: the release before this
-/// one reads what it always did.
-#[tokio::test]
-async fn the_host_is_told_what_it_is_told_today() {
-    let setup = Setup::new();
-    let (endpoint, _) = ratcheting_token_endpoint("initial-refresh");
-    let today = source_for(setup.account.clone(), endpoint, Some(setup.told.clone()));
-    today.access_token().await.expect("a token");
-
-    let (endpoint, _) = ratcheting_token_endpoint("initial-refresh");
-    let grant = setup.grant(&setup.launched("initial-refresh"), &endpoint);
-    grant.access_token().await.expect("a token");
-
-    let told = setup.told();
-    assert_eq!(told.len(), 2, "{told:?}");
-    assert_eq!(told[0], told[1]);
 }
 
 #[tokio::test]
@@ -265,7 +251,11 @@ async fn the_host_has_the_new_token_before_the_file_knows_of_it() {
         .expect("stored");
 
     let host = Arc::new(Silent::default());
-    let store = SignInStore::new(Arc::clone(&launched), Some(host.clone()));
+    let store = SignInStore::new(
+        Arc::clone(&launched),
+        setup.account.clone(),
+        Some(host.clone()),
+    );
     let next = record("rt-2", &json!({}));
     for times in 1..=2 {
         let mut writing = Box::pin(write(&store, &next));
@@ -288,7 +278,7 @@ async fn the_host_has_the_new_token_before_the_file_knows_of_it() {
 #[tokio::test]
 async fn the_new_token_is_in_memory_whatever_the_host_made_of_it() {
     let setup = Setup::new();
-    let store = SignInStore::new(setup.launched("rt-1"), None);
+    let store = SignInStore::new(setup.launched("rt-1"), setup.account.clone(), None);
     write(&store, &record("rt-2", &json!({})))
         .await
         .expect("stored");

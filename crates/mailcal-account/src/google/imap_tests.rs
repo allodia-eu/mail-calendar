@@ -1,11 +1,16 @@
 //! The Gmail IMAP side's decisions: when it opens, when it gives way to the API, which sign-in
 //! it dials with, and when its mail cannot be reached.
 
+use std::sync::atomic::Ordering;
+
 use engine_core::error::FailureClass;
-use engine_provider::{ProviderError, ReplyStatus};
+use engine_provider::{
+    CredentialProtocol, CredentialRequest, CredentialSource, Origin, ProviderError, ReplyStatus,
+};
 use provider_imap::{ImapError, ServerReply};
 
 use super::{GmailImapSlot, GmailMailRoute, Opened, REFUSALS_BEFORE_API, Side, decide};
+use crate::graph::test_support::{ratcheting_token_endpoint, source_at};
 
 fn failed(class: FailureClass) -> engine_provider::ProviderResult<Opened> {
     Err(ProviderError::new(class, "no"))
@@ -66,6 +71,33 @@ fn a_refused_login_moves_it_only_once_the_refusal_has_repeated() {
     assert!(matches!(answer, Ok(None)));
 }
 
+/// Gmail refuses every login of an account with IMAP turned off. Each dial presents the account's
+/// token again at once, so the third moves the account, and no wait for a newer token comes
+/// between.
+#[tokio::test]
+async fn three_logins_refused_in_a_row_move_it_without_a_wait_between_them() {
+    let (endpoint, renewals) = ratcheting_token_endpoint("initial-refresh");
+    let source = source_at(endpoint, None);
+    let origin = Origin::new("imaps", "imap.gmail.com", 993);
+    let login = CredentialRequest::new(CredentialProtocol::Imap, &origin);
+    let mut side = Side::Unknown(0);
+    for _ in 0..REFUSALS_BEFORE_API {
+        let Side::Unknown(refused) = side else {
+            panic!("moved too soon");
+        };
+        let opened = match source.credential(&login).await {
+            Ok(token) => {
+                assert!(source.replace(&token, &login).await.unwrap().is_none());
+                failed(FailureClass::Authentication)
+            }
+            Err(err) => Err(err),
+        };
+        (side, _) = decide(opened, refused);
+    }
+    assert!(matches!(side, Side::Api));
+    assert_eq!(renewals.load(Ordering::SeqCst), 1);
+}
+
 #[test]
 fn a_failure_that_may_pass_is_tried_again_and_counts_no_refusal() {
     for class in [
@@ -83,7 +115,7 @@ fn a_failure_that_may_pass_is_tried_again_and_counts_no_refusal() {
 /// A token source of its own, as each sign-in builds: signing in again builds a new one
 /// beside the old one, which stays alive until the account's old providers are replaced.
 fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
-    use mailcal_oauth::{GOOGLE_SCOPES, OAuthClient, OAuthProviderConfig};
+    use mailcal_oauth::{GOOGLE_SCOPES, OAuthProviderConfig};
 
     let provider = OAuthProviderConfig::google(
         "google-client",
@@ -92,13 +124,14 @@ fn sign_in() -> std::sync::Arc<crate::GraphTokenSource> {
         GOOGLE_SCOPES,
     );
     crate::GraphTokenSource::from_parts(
-        OAuthClient::new(provider).unwrap(),
+        &provider,
         engine_core::ids::AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
         "alice@gmail.com",
         crate::SignInCredential::new("refresh".to_owned()),
         None,
         "google",
     )
+    .unwrap()
 }
 
 /// Signing in again replaces the account's providers only after the new ones have connected,

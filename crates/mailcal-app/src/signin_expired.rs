@@ -1,6 +1,6 @@
 //! The accounts whose stored sign-in their server refused, each asked to sign in again.
 //!
-//! The refresh token was refused so often that it will not mint an access token again
+//! The provider refused the grant, or a server what it brings, so often that the person is asked
 //! ([`GrantRefusals`]), or a password is refused. Until a grant was refused often enough, the
 //! account is one that cannot connect, and nobody is asked anything: every refusal, wherever it was
 //! met, passes [`App::asks_to_sign_in`]. Nothing syncs until the user signs in again. Distinct
@@ -18,12 +18,13 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider};
+use mailcal_account::GrantStanding;
 
-use crate::{App, GrantRefusals, Surface};
+use crate::{AccountGrant, App, GrantRefusals, Surface};
 
-/// Which account's grant the account of an id signs in with: its own, or for a shared store that
-/// of the account that opens it. `None` for one that signs in with a secret nothing renews.
-type GrantOf = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+/// The grant the account of an id signs in with, as it stands now: its own, or for a shared store
+/// that of the account that opens it. `None` for one that signs in with a secret nothing renews.
+type GrantOf = Arc<dyn Fn(&str) -> Option<AccountGrant> + Send + Sync>;
 
 /// What a pass learned of its account ([`reachability`](crate::sync_account::reachability),
 /// [`pass_verdict`](crate::sync_account::pass_verdict)).
@@ -68,12 +69,12 @@ impl Expired {
 
 impl<P: Provider> App<P> {
     /// Has the refusals of a grant decide who is asked to sign in again, and keeps them in this
-    /// app's preferences from here on. `grant_of` names the account whose grant an account signs
-    /// in with, or `None` for a password.
+    /// app's preferences from here on. `grant_of` answers the grant an account signs in with, or
+    /// `None` for a password.
     pub fn count_refusals_in(
         &self,
         refusals: Arc<GrantRefusals>,
-        grant_of: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+        grant_of: impl Fn(&str) -> Option<AccountGrant> + Send + Sync + 'static,
     ) {
         refusals.keep_in(self.prefs.clone());
         self.expired().grants = Some((refusals, Arc::new(grant_of)));
@@ -84,7 +85,7 @@ impl<P: Provider> App<P> {
     #[must_use]
     pub fn asks_to_sign_in(&self, account: &AccountId) -> bool {
         self.grants()
-            .is_none_or(|(refusals, grant_of)| refusals.ask(grant_of(account.as_str()).as_deref()))
+            .is_none_or(|(refusals, grant_of)| refusals.ask(grant_of(account.as_str()).as_ref()))
     }
 
     /// Notes that a server refused what `account` signs in with, and answers whether the person is
@@ -98,7 +99,7 @@ impl<P: Provider> App<P> {
                     .refused_by_server
                     .insert(account.as_str().to_owned());
             }
-            refusals.refused_by_a_server(grant.as_deref())
+            refusals.refused_by_a_server(grant.as_ref())
         })
     }
 
@@ -108,12 +109,13 @@ impl<P: Provider> App<P> {
         self.expired().refused_by_server.contains(account.as_str())
     }
 
-    /// Whether the grant `account` signs in with was refused, or its server refuses what that
-    /// brings, and nothing worked since, so that nothing sent now would get through.
+    /// Whether the grant `account` signs in with brings no access token now, or its server refuses
+    /// what it brings, so that nothing sent now would get through.
     pub(crate) fn waits_for_its_grant(&self, account: &AccountId) -> bool {
         self.refused_by_its_server(account)
-            || self.grants().is_some_and(|(refusals, grant_of)| {
-                grant_of(account.as_str()).is_some_and(|grant| refusals.any_of_the_grant(&grant))
+            || self.grants().is_some_and(|(_, grant_of)| {
+                grant_of(account.as_str())
+                    .is_some_and(|grant| grant.standing != GrantStanding::Renews)
             })
     }
 
@@ -124,12 +126,12 @@ impl<P: Provider> App<P> {
             return false;
         };
         // A server may still refuse what the grant brings, often enough to ask about.
-        if refusals.ask(Some(account.as_str())) {
+        if grant_of(account.as_str()).is_some_and(|grant| refusals.ask(Some(&grant))) {
             return false;
         }
         let mut asked = false;
         for waiting in self.signin_expired_accounts() {
-            if grant_of(&waiting).as_deref() == Some(account.as_str()) {
+            if grant_of(&waiting).is_some_and(|grant| grant.account == account.as_str()) {
                 let cleared = self.expired().accounts.remove(&waiting);
                 asked |= cleared;
                 self.signin_works_again(cleared);
@@ -166,7 +168,7 @@ impl<P: Provider> App<P> {
             && let Some((refusals, grant_of)) = self.grants()
             && let Some(grant) = grant_of(account.as_str())
         {
-            refusals.accepted_by_a_server(&grant);
+            refusals.forget(&grant.account);
             self.expired().refused_by_server.remove(account.as_str());
         }
         if pass.expired == Some(true) && !self.note_server_refusal(account) {

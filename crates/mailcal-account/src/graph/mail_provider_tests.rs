@@ -23,7 +23,9 @@ use provider_graph::{GraphClient, MailboxPrincipal};
 
 use super::super::{
     GraphTokenSource, ReconnectingGraphProvider, client_connecting, principal,
-    token_source::test_support::{mock_token_endpoint, refused_token_endpoint, source_at},
+    token_source::test_support::{
+        mock_token_endpoint, refused_token_endpoint, source_at, source_with_a_token,
+    },
 };
 use crate::{
     http_fake::{self, Reply},
@@ -63,7 +65,8 @@ fn provider_at(
 /// replaced once and the request sent again, on the same client.
 #[tokio::test]
 async fn each_request_presents_the_current_token_and_a_refused_one_is_replaced() {
-    let (tokens, minted) = tokens(vec![http_fake::minted(1), http_fake::minted(2)]);
+    let (endpoint, minted) = mock_token_endpoint(vec![http_fake::minted(1), http_fake::minted(2)]);
+    let tokens = source_with_a_token(endpoint).await;
     let (base, received) = http_fake::serve(vec![
         Reply::RefusedBearer,
         Reply::Json(ME.to_owned()),
