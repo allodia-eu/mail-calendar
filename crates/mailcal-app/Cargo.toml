@@ -54,7 +54,7 @@ serde_json = { workspace = true }
 # A system CSPRNG + base64url for the analytics install id (16 random bytes), minted only at
 # the moment of consent. Same construction as the OAuth CSRF `state`; both are already in the
 # dependency graph via rustls, so neither adds a crate.
-ring = { workspace = true }
+aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
 
 [dev-dependencies]

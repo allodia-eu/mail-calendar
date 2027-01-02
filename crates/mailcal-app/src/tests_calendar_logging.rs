@@ -45,6 +45,24 @@ async fn a_calendar_source_that_fails_is_logged_with_its_reason() {
 }
 
 #[tokio::test]
+async fn an_event_that_cannot_be_read_is_logged_and_costs_only_itself() {
+    crate::tests_log_capture::install();
+    let provider = CalendarFake::with_events(vec![fakes::stored_event("standup", "\"v7\"")])
+        .with_unreadable(&["odd-1", "odd-2", "odd-3"], "bad start in this test");
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = calendar_app(vec![calendar_account("acct-a", provider)], &surfaces);
+
+    app.dispatch(Intent::RefreshCalendar).await;
+
+    assert_logged(
+        "refresh_calendar: skipped 3 event(s) that could not be read: bad start in this test x3",
+    );
+    let account = engine_api::AccountId::try_from("acct-a").unwrap();
+    let stored = app.engine.events(&account).await.unwrap();
+    assert_eq!(stored.len(), 1, "the event beside them is stored");
+}
+
+#[tokio::test]
 async fn a_failed_reconcile_is_logged_by_its_class_not_the_servers_words() {
     // A server's error body can name the resource the write made, and on CalDAV that address
     // carries the event's `UID`; the log keeps the failure's class only.

@@ -38,7 +38,7 @@ xtask = 'run --package xtask --quiet --'
 #
 # The two MSVC triples only: `+crt-static` is wrong for Apple and Android, which link libc
 # dynamically by contract. `cc` reads it back out of the target features, so libsqlite3-sys and
-# ring compile /MT too.
+# aws-lc-sys compile /MT too.
 #
 # ⚠️ A RUSTFLAGS environment variable suppresses `target.*.rustflags` outright, silently undoing
 # all of this; clients/windows/rust-crt.ps1 asserts on the built artifact to catch that.

@@ -1,4 +1,5 @@
-//! What an event the expander refused writes to the diagnostic log, as a pure function.
+//! What an event the calendar cannot show writes to the diagnostic log, as pure functions: one the
+//! expander refused, and one the server sent that could not be read.
 //!
 //! The line lives here rather than inline in [`crate::calendar_ops`] for the reason
 //! `mailcal_bindings::credential_log` gives: the privacy decision in a log line is one careless
@@ -12,6 +13,9 @@
 //! refusals out for exactly this reason; discarding them at the call site is the failure the
 //! report was added to prevent.
 //!
+//! An event that could not be read is missing, or is shown as it was before it changed, and only
+//! the pass that met it names it.
+//!
 //! # Why the event's key is not in it
 //!
 //! Counts and reasons only. The engine identifies each refusal by its `ProviderKey`, and on
@@ -22,7 +26,7 @@
 
 use std::collections::BTreeMap;
 
-use engine_api::UnexpandableEvent;
+use engine_api::{UnexpandableEvent, UnreadableItem};
 
 /// One line summarising the events the engine could not expand, or `None` when it expanded
 /// everything.
@@ -31,22 +35,38 @@ use engine_api::UnexpandableEvent;
 /// usually arrives alongside its siblings, and twenty identical lines bury the rest of the
 /// pass in a size-capped log.
 pub(crate) fn unexpandable_line(refused: &[UnexpandableEvent]) -> Option<String> {
-    if refused.is_empty() {
-        return None;
-    }
+    let reasons = tallied(refused.iter().map(|event| event.reason.as_str()))?;
+    Some(format!(
+        "{} event(s) cannot be shown: {reasons}",
+        refused.len()
+    ))
+}
+
+/// One line summarising the events the server sent that could not be read, or `None` when every
+/// one was.
+pub(crate) fn unreadable_line(unreadable: &[UnreadableItem]) -> Option<String> {
+    let reasons = tallied(unreadable.iter().map(UnreadableItem::reason))?;
+    Some(format!(
+        "skipped {} event(s) that could not be read: {reasons}",
+        unreadable.len()
+    ))
+}
+
+/// Each reason with how often it was given, or `None` when there is none.
+fn tallied<'a>(reasons: impl Iterator<Item = &'a str>) -> Option<String> {
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
-    for event in refused {
-        *tally.entry(event.reason.as_str()).or_default() += 1;
+    for reason in reasons {
+        *tally.entry(reason).or_default() += 1;
+    }
+    if tally.is_empty() {
+        return None;
     }
     let reasons = tally
         .iter()
         .map(|(reason, count)| format!("{reason} x{count}"))
         .collect::<Vec<_>>()
         .join(", ");
-    Some(format!(
-        "{} event(s) cannot be shown: {reasons}",
-        refused.len()
-    ))
+    Some(reasons)
 }
 
 #[cfg(test)]
@@ -84,6 +104,20 @@ mod tests {
         assert!(
             line.contains("RSCALE / non-Gregorian recurrence x1"),
             "{line}"
+        );
+    }
+
+    #[test]
+    fn unreadable_events_are_counted_by_reason_and_never_named() {
+        assert_eq!(unreadable_line(&[]), None);
+        let item = |key: &str| {
+            let key = ProviderKey::new(key).expect("a provider key");
+            UnreadableItem::new(key, &"bad start")
+        };
+        let items = [item("/dav/cal/someone%40example.com/a.ics"), item("b")];
+        assert_eq!(
+            unreadable_line(&items).as_deref(),
+            Some("skipped 2 event(s) that could not be read: bad start x2")
         );
     }
 

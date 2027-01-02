@@ -69,6 +69,7 @@ const ALLOWED: &[&str] = &[
 /// refused below any other crate, where nothing makes it optional.
 const REFUSED: &[&str] = &[
     "async-std",
+    "aws-lc-rs",
     "hyper",
     "libsqlite3-sys",
     "mio",

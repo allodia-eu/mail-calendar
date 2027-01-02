@@ -8,11 +8,11 @@
 //! back-channel token exchange. The `S256` method is the only one we use (never the
 //! `plain` fallback). A separate [`random_state`] value covers CSRF on the redirect.
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use ring::{
+use aws_lc_rs::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
 /// A PKCE verifier/challenge pair for one authorization request.
 ///

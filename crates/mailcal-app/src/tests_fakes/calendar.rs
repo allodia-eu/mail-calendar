@@ -27,7 +27,7 @@ use engine_provider::{
     CalendarListing, Capabilities, ConnectionInfo, DeleteTarget, DraftRecurrence, EventDeletion,
     EventDraft, EventEdit, EventRsvp, EventWriteReceipt, OverrideSurvival, PatchTarget, Provider,
     ProviderError, ProviderResult, ReplyDelivery, RsvpControls, RsvpResponse, ScopeSync,
-    WriteGuard,
+    UnreadableItem, WriteGuard,
 };
 
 use super::RecordingObserver;
@@ -145,6 +145,8 @@ pub(crate) struct CalendarFake {
     /// When set, each calendar's events sync under a scope of their own, as on CalDAV;
     /// otherwise every calendar shares one, as on JMAP.
     pub(super) per_calendar: bool,
+    /// Events the server lists that this provider cannot read.
+    pub(super) unreadable: Vec<UnreadableItem>,
     /// The collection tag the calendar list shows for each calendar, as a CalDAV listing does.
     pub(super) tags: BTreeMap<CalendarId, CollectionTag>,
     /// The calendar each event fetch named, in order.
@@ -193,6 +195,7 @@ impl CalendarFake {
             syncs: Arc::new(AtomicUsize::new(0)),
             calendar_users: CalendarUserAddresses::Unknown,
             per_calendar: false,
+            unreadable: Vec::new(),
             tags: BTreeMap::new(),
             event_fetches: Arc::new(Mutex::new(Vec::new())),
             windowed: Arc::default(),
@@ -258,7 +261,8 @@ impl CalendarFake {
         Ok(ScopeSync::new(
             SyncUpdate::snapshot(events, present),
             SyncState::new("ev-1"),
-        ))
+        )
+        .with_unreadable(self.unreadable.clone()))
     }
 }
 
