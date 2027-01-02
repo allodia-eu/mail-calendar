@@ -102,6 +102,16 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
 - **Bug fixes get a regression test** at the lowest shared layer that observes the contract
   (prefer `mailcal-app` or `mailcal-bindings` for client-visible behaviour). If none is practical,
   say why and record the manual verification path.
+- **No patchwork.** When a fix would add a second mechanism beside an existing one (another
+  retry, another version mark, another list of the same thing), refactor or streamline the existing
+  one instead, here or in the engine. A breaking change that leaves one rule in one place is
+  preferred to a workaround that leaves two.
+- **Behaviour no captured fixture covers is verified against the real thing**: the harness, a
+  test account, a device. "Nothing in the request changed" is not a reason to skip it. Plan the live
+  run with the change and run it unasked where the harness and test accounts allow it; when it
+  needs more (another sign-in, a person's own data, a write that cannot be undone), ask the person,
+  saying what the run would do, before calling the work done. The engine's `AGENTS.md` ("Test
+  against the real server") says how for a provider.
 - **Work leaves no known gaps.** A change is finished when nothing it found is left open (its own
   shortfall, the same fault on another platform, a script or doc it made wrong): close it in the
   same PR or one stacked on it. Not in a PR description, comment or "Known gaps" section. What this
