@@ -180,16 +180,24 @@ function Get-WinappPoint {
 <#
 .SYNOPSIS
 Clicks the middle of -Element with the mouse: a left click, a right click, or a double click.
+-Modifiers holds keys during it: ctrl adds a row to a selection, shift selects a range.
 #>
 function Invoke-WinappClick {
-  param([Parameter(Mandatory, Position = 0)] [object] $Element, [switch] $Right, [switch] $Double)
-  Invoke-WinappPress -Point (Get-WinappPoint $Element) -Window (Get-UiaWindowHandle $Element) -Right:$Right -Double:$Double
+  param(
+    [Parameter(Mandatory, Position = 0)] [object] $Element,
+    [switch] $Right,
+    [switch] $Double,
+    [ValidateSet('ctrl', 'shift')] [string[]] $Modifiers = @()
+  )
+  $press = @{ Point = Get-WinappPoint $Element; Window = Get-UiaWindowHandle $Element; Right = $Right; Double = $Double }
+  if ($Modifiers) { $press.Modifiers = $Modifiers }
+  Invoke-WinappPress @press
 }
 
 <#
 .SYNOPSIS
 Clicks the mouse at -Point (physical screen pixels) in -Window: a left click, a right click, or a
-double click.
+double click, with -Modifiers held during it.
 .DESCRIPTION
 For a press that has to land on a part of a control rather than its middle, the header line of an
 open folder row whose bounds take in its subfolders, or inside the composer's page, where winapp
@@ -200,13 +208,43 @@ function Invoke-WinappPress {
     [Parameter(Mandatory)] [int[]] $Point,
     [Parameter(Mandatory)] [long] $Window,
     [switch] $Right,
-    [switch] $Double
+    [switch] $Double,
+    [ValidateSet('ctrl', 'shift')] [string[]] $Modifiers = @()
   )
   $arguments = @('--at', "$($Point[0]),$($Point[1])")
   if ($Right) { $arguments += '--right' }
   if ($Double) { $arguments += '--double' }
   Show-WinappWindow $Window
-  [void](Invoke-Winapp click $arguments -Window $Window)
+  $held = [System.Collections.Generic.Stack[string]]::new()
+  try {
+    foreach ($key in $Modifiers) {
+      $held.Push($key)
+      Send-WinappModifier $key
+    }
+    [void](Invoke-Winapp click $arguments -Window $Window)
+    # The app reads the keys when it handles the click, which is after winapp has answered.
+    if ($held.Count) { Start-Sleep -Milliseconds 100 }
+  }
+  finally {
+    while ($held.Count) { Send-WinappModifier $held.Pop() -Up }
+  }
+}
+
+<#
+.SYNOPSIS
+Presses a modifier key, or with -Up lets it go.
+.DESCRIPTION
+Not winapp's own `click --modifiers`: it sends the keys and the click in one burst, and a WinUI list
+reads the keys only after they are up again, so a Ctrl+click there replaces the selection
+(microsoft/winappCli#1687).
+#>
+function Send-WinappModifier {
+  param(
+    [Parameter(Mandatory, Position = 0)] [ValidateSet('ctrl', 'shift')] [string] $Key,
+    [switch] $Up
+  )
+  $virtual = @{ shift = 0x10; ctrl = 0x11 }[$Key]
+  [Allodia.UiaDpi]::keybd_event($virtual, 0, $(if ($Up) { 2 } else { 0 }), [UIntPtr]::Zero)
 }
 
 <#

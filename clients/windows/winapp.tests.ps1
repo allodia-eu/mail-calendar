@@ -55,6 +55,10 @@ exit /b 3
 # Get-WinappPath answers from this once it is set, so nothing below reaches the real winapp.
 $script:WinappPath = $Stub
 $env:WINAPP_STUB_LOG = $Log
+# Keys are written to the same log, so their order around the click can be read, and none is pressed.
+function Send-WinappModifier([string] $Key, [switch] $Up) {
+  Add-Content -LiteralPath $Log -Value "$Key $(if ($Up) { 'up' } else { 'down' })"
+}
 
 <#
 .SYNOPSIS
@@ -84,6 +88,16 @@ try {
 
   $r = Invoke-Stubbed { Invoke-WinappPress -Point 1, 2 -Window 7 -Double }
   Assert-Equal 'ui click --at 1,2 --double -w 7 --json' $r.Asked[0] 'a double press says so'
+
+  $r = Invoke-Stubbed { Invoke-WinappPress -Point 1, 2 -Window 7 -Modifiers ctrl, shift }
+  Assert-Equal 'ctrl down|shift down|ui click --at 1,2 -w 7 --json|shift up|ctrl up' ($r.Asked -join '|') 'keys are held around the press'
+
+  $r = Invoke-Stubbed { Invoke-WinappPress -Point 1, 2 -Window 7 -Modifiers ctrl } -Mode 'error'
+  Assert-Equal 'ctrl up' $r.Asked[-1] 'a press that failed still lets its keys go'
+
+  $r = Invoke-Stubbed { Invoke-WinappPress -Point 1, 2 -Window 7 -Modifiers win }
+  Assert-Equal 0 $r.Asked.Count 'an unknown key presses nothing'
+  Assert-Equal $true ($r.Thrown -match 'Modifiers') "and is refused by name: '$($r.Thrown)'"
 
   # 2. A press is never repeated: it may have landed before the error was reported.
   $r = Invoke-Stubbed { Invoke-WinappPress -Point 1, 2 -Window 7 } -Mode 'error'
