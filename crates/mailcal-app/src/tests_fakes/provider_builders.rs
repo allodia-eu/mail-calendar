@@ -117,12 +117,22 @@ impl FakeProvider {
     pub(crate) fn blocking(messages: Vec<Message>) -> (Self, Arc<Notify>, Arc<Notify>) {
         let after_commit = Arc::new(Notify::new());
         let finish = Arc::new(Notify::new());
-        let mut provider = Self::with(messages);
-        provider.stream_gate = Some(StreamGate {
-            after_commit: Arc::clone(&after_commit),
-            finish: Arc::clone(&finish),
-        });
+        let provider = Self::with(messages).held_after_commit(&after_commit, &finish);
         (provider, after_commit, finish)
+    }
+
+    /// The same provider, notifying `after_commit` once its first email chunk is stored and then
+    /// waiting until `finish` is notified.
+    pub(crate) fn held_after_commit(
+        mut self,
+        after_commit: &Arc<Notify>,
+        finish: &Arc<Notify>,
+    ) -> Self {
+        self.stream_gate = Some(StreamGate {
+            after_commit: Arc::clone(after_commit),
+            finish: Arc::clone(finish),
+        });
+        self
     }
 
     /// A provider whose inbox holds `messages` and that advertises IMAP `IDLE` push, so

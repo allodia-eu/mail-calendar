@@ -17,6 +17,9 @@ import time
 import unittest
 from pathlib import Path
 
+if not hasattr(os, "sysconf"):
+    raise unittest.SkipTest("record-load.py reads /proc, which Windows does not have")
+
 _SPEC = importlib.util.spec_from_file_location(
     "record_load", Path(__file__).resolve().parents[1] / "record-load.py"
 )
